@@ -1,0 +1,236 @@
+// أيقونات خطية موحّدة (24×24، سماكة 1.75) — مرسومة للمشروع بلا مكتبة خارجية.
+import type { SVGProps } from "react";
+
+export type IconName =
+  | "dashboard"
+  | "stock"
+  | "catalog"
+  | "locations"
+  | "labels"
+  | "members"
+  | "setup"
+  | "stores"
+  | "logout"
+  | "menu"
+  | "close"
+  | "scan"
+  | "kit"
+  | "arrow"
+  | "report"
+  | "history"
+  | "plus"
+  | "download"
+  | "shield"
+  | "box"
+  | "tag"
+  | "tower"
+  | "truck"
+  | "pallet"
+  | "waves"
+  | "plug"
+  | "receipt"
+  | "tasks"
+  | "package";
+
+const PATHS: Record<IconName, React.ReactNode> = {
+  // حلقة المستودع: دائرة بمحطات
+  tower: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="4.5" r="1.6" />
+      <circle cx="18.5" cy="15.8" r="1.6" />
+      <circle cx="5.5" cy="15.8" r="1.6" />
+      <circle cx="12" cy="12" r="2.2" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M3 6h11v10H3z" />
+      <path d="M14 10h4l3 3v3h-7" />
+      <circle cx="7" cy="17.5" r="1.8" />
+      <circle cx="17.5" cy="17.5" r="1.8" />
+    </>
+  ),
+  pallet: (
+    <>
+      <path d="M5 4h14v9H5z" />
+      <path d="M12 4v9" />
+      <path d="M3 16h18M3 20h18M6 16v4M12 16v4M18 16v4" />
+    </>
+  ),
+  waves: (
+    <>
+      <path d="M3 8c3-3 6 3 9 0s6 3 9 0" />
+      <path d="M3 13c3-3 6 3 9 0s6 3 9 0" />
+      <path d="M3 18c3-3 6 3 9 0s6 3 9 0" />
+    </>
+  ),
+  plug: (
+    <>
+      <path d="M9 3v5M15 3v5" />
+      <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
+      <path d="M12 17v4" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </>
+  ),
+  tasks: (
+    <>
+      <path d="M4 6l1.5 1.5L8 5" />
+      <path d="M4 12l1.5 1.5L8 11" />
+      <path d="M4 18l1.5 1.5L8 17" />
+      <path d="M11 6h9M11 12h9M11 18h9" />
+    </>
+  ),
+  package: (
+    <>
+      <path d="M4 8l8-4 8 4v8l-8 4-8-4z" />
+      <path d="M4 8l8 4 8-4M12 12v8" />
+      <path d="M8 6l8 4" />
+    </>
+  ),
+  // رصيف: سقف وباب ورفّان
+  dashboard: (
+    <>
+      <path d="M3 10.5 12 4l9 6.5" />
+      <path d="M5 9v11h14V9" />
+      <path d="M9 20v-6h6v6" />
+    </>
+  ),
+  stock: (
+    <>
+      <path d="M3 7.5 12 3l9 4.5-9 4.5z" />
+      <path d="M3 12l9 4.5 9-4.5" />
+      <path d="M3 16.5 12 21l9-4.5" />
+    </>
+  ),
+  catalog: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  locations: (
+    <>
+      <path d="M4 20V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v15" />
+      <path d="M4 10h16M4 15h16M2 20h20" />
+    </>
+  ),
+  labels: (
+    <>
+      <path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12" />
+    </>
+  ),
+  members: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+    </>
+  ),
+  setup: (
+    <>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </>
+  ),
+  stores: (
+    <>
+      <path d="M4 9.5 5.5 4h13L20 9.5" />
+      <path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" />
+      <path d="M5.5 12v8h13v-8" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 8l-4 4 4 4M6 12h10" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  scan: (
+    <>
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+      <path d="M7 12h10" />
+    </>
+  ),
+  kit: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12h18" />
+    </>
+  ),
+  arrow: <path d="M15 6l-6 6 6 6" />,
+  history: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" />
+      <path d="M4 4v4.5h4.5M12 8v4l3 2" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  download: <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />,
+  shield: (
+    <>
+      <path d="M12 3l7 3v5c0 4.4-3 8.2-7 10-4-1.8-7-5.6-7-10V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M4 8l8-4 8 4v8l-8 4-8-4z" />
+      <path d="M4 8l8 4 8-4M12 12v8" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3 12V4h8l9 9-8 8z" />
+      <circle cx="7.5" cy="7.5" r="1.3" />
+    </>
+  ),
+  report: (
+    <>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-4" />
+    </>
+  ),
+};
+
+export function Icon({ name, className = "size-5", ...rest }: { name: IconName } & SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...rest}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}
+
+/** علامة "المستودع": باب رصيف بطرد بلون العلامة. */
+export function BrandMark({ className = "size-8" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
+      {/* الهوية النهارية: مربع فيروزي (لون صلب: معرّف التدرج المكرر يختفي حين تكون أول نسخة مخفية)، سقف أبيض، وباب نعناعي */}
+      <rect width="32" height="32" rx="9" fill="#0F766E" />
+      <path d="M7 13.5 16 8l9 5.5V24H7z" fill="none" stroke="#FFFFFF" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M11 24v-6.5h10V24" fill="none" stroke="#FFFFFF" strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="13.5" y="19.5" width="5" height="4.5" rx="0.8" fill="#99F6E4" />
+    </svg>
+  );
+}

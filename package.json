@@ -1,0 +1,41 @@
+{
+  "name": "warehouse",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "node db/migrate.ts",
+    "db:cloud-setup": "node db/cloud-setup.ts",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "better-auth": "1.7.29",
+    "bwip-js": "4.11.4",
+    "kysely": "0.29.9",
+    "next": "16.4.6",
+    "pg": "^8.16.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "fake-indexeddb": "^6.2.8",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^4.0.0"
+  }
+}

@@ -1,0 +1,296 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { EDITION } from "@/core/edition";
+import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
+import { SyncIndicator } from "@/components/offline/SyncIndicator";
+import { SoundToggle } from "@/components/ui/SoundToggle";
+import { MobileNav, SideNav, type NavItem } from "@/components/shell/Navigation";
+import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
+import { signOutAction } from "@/server/actions/auth";
+import { setUiModeAction } from "@/server/actions/ui-mode";
+import { getUiMode } from "@/server/ui-mode";
+import { getFeatures, getSession, getStoreContext, isPlatformAdmin } from "@/server/auth/session";
+import type { FeatureId } from "@/core/features";
+import { plexArabic, plexLatin } from "./fonts";
+import { MotionRuntime } from "@/components/motion/MotionRuntime";
+import { BottomTabs } from "@/components/shell/BottomTabs";
+import { TrialBanner } from "@/components/shell/TrialBanner";
+import "./globals.css";
+
+// وصف المشاركة: يظهر في معاينة الرابط على واتساب وتيليجرام وتويتر (صورة الغلاف + الشعار + العنوان).
+// APP_URL = العنوان العام للموقع (روابط الصور في المعاينة يجب أن تكون مطلقة).
+const SHARE_TITLE = "المستودع — نظام إدارة المستودعات والمخزون";
+const SHARE_DESCRIPTION = "سجّل ما يدخل وما يخرج بالمسح أو الصوت، واعرف ماذا ينقصك قبل أن ينفد — بالعربية بالكامل وحتى دون إنترنت.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100"),
+  title: { default: EDITION.fullName, template: `%s · ${EDITION.name}` },
+  description: SHARE_DESCRIPTION,
+  applicationName: EDITION.name,
+  openGraph: {
+    type: "website",
+    locale: "ar_SA",
+    siteName: EDITION.name,
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    url: "/",
+    images: [{ url: "/og-cover.jpg", width: 1200, height: 630, alt: "المستودع — مخزنك كله في مكانه، بضغطة واحدة" }],
+  },
+  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION, images: ["/og-cover.jpg"] },
+};
+
+export const viewport = { themeColor: "#0f766e" };
+
+// التنقل مجمّع حسب دورة المستودع؛ كل صفحة ميزة تختفي إن قُفلت ميزتها لهذا المتجر.
+const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRole; section: string; feature?: FeatureId }[] = [
+  { section: "الرئيسية", href: "/", label: "لوحة التحكم", icon: "dashboard", min: "staff" },
+  { section: "الرئيسية", href: "/tower", label: "برج المراقبة", icon: "tower", min: "staff", feature: "control_tower" },
+  { section: "الرئيسية", href: "/floor", label: "التشغيل الميداني", icon: "scan", min: "staff", feature: "floor_mode" },
+  { section: "الرئيسية", href: "/tasks", label: "المهام والإنتاجية", icon: "tasks", min: "staff", feature: "labor" },
+  { section: "الوارد", href: "/yard", label: "الأرصفة والشاحنات", icon: "truck", min: "staff", feature: "dock" },
+  { section: "الوارد", href: "/inbound", label: "الاستلام والتسكين", icon: "box", min: "staff", feature: "inbound" },
+  { section: "الوارد", href: "/returns", label: "المرتجعات", icon: "history", min: "staff", feature: "returns" },
+  { section: "المخزون", href: "/stock", label: "المخزون والحركات", icon: "stock", min: "staff" },
+  { section: "المخزون", href: "/locations", label: "المواقع", icon: "locations", min: "staff" },
+  { section: "المخزون", href: "/controls", label: "الحجر والسعة", icon: "shield", min: "staff", feature: "quarantine" },
+  { section: "المخزون", href: "/reservations", label: "الحجوزات والمتاح", icon: "tag", min: "staff", feature: "reservations" },
+  { section: "المخزون", href: "/transfers", label: "التحويلات", icon: "arrow", min: "staff", feature: "transfers" },
+  { section: "المخزون", href: "/counts", label: "الجرد الدوري", icon: "history", min: "staff", feature: "cycle_counts" },
+  { section: "المخزون", href: "/lpn", label: "الطبليات ووحدات القياس", icon: "pallet", min: "staff", feature: "lpn" },
+  { section: "الصادر", href: "/waves", label: "الموجات والدفعات", icon: "waves", min: "staff", feature: "waves" },
+  { section: "الصادر", href: "/picking", label: "التجهيز", icon: "scan", min: "staff", feature: "picking" },
+  { section: "الصادر", href: "/packing", label: "محطة التغليف", icon: "package", min: "staff", feature: "packing" },
+  { section: "الصادر", href: "/shipping", label: "الشحن والنقل", icon: "truck", min: "staff", feature: "shipping" },
+  { section: "الأصناف", href: "/catalog", label: "الكتالوج", icon: "catalog", min: "staff" },
+  { section: "الأصناف", href: "/labels", label: "الملصقات", icon: "labels", min: "staff", feature: "labels" },
+  { section: "التحليل", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
+  { section: "التحليل", href: "/slotting", label: "تحسين المواقع", icon: "locations", min: "manager", feature: "slotting" },
+  { section: "التحليل", href: "/audit", label: "سجل التدقيق", icon: "history", min: "manager", feature: "audit_log" },
+  { section: "التكامل", href: "/integrations", label: "API والتكامل", icon: "plug", min: "manager", feature: "api" },
+  { section: "التكامل", href: "/billing", label: "فوترة 3PL", icon: "receipt", min: "manager", feature: "billing" },
+  { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+];
+
+// الوضع البسيط: ست صفحات بكلمات يومية لمن لم يستخدم نظام مستودعات من قبل. كل ما سواها في «الوضع الكامل».
+const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: MemberRole; section: string; feature?: FeatureId }[] = [
+  { section: "الرئيسية", href: "/", label: "ماذا أفعل الآن؟", icon: "dashboard", min: "staff" },
+  { section: "العمل اليومي", href: "/stock", label: "سجّل دخول أو خروج بضاعة", icon: "scan", min: "staff" },
+  { section: "العمل اليومي", href: "/catalog", label: "الأصناف", icon: "catalog", min: "staff" },
+  { section: "العمل اليومي", href: "/locations", label: "أماكن التخزين", icon: "locations", min: "staff" },
+  { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "labels", min: "staff", feature: "labels" },
+  { section: "المتابعة", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
+  { section: "المتابعة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+];
+
+/** عناصر التنقل حسب الجلسة الموثّقة والدور في المتجر النشط وميزاته. */
+async function navItems(): Promise<NavItem[] | null> {
+  const session = await getSession();
+  if (!session) return null;
+  const admin = await isPlatformAdmin();
+  const adminItem: NavItem[] = admin
+    ? [
+        { href: "/admin", label: "إدارة المنصة", icon: "setup", section: "المنصة" },
+        { href: "/admin/customers", label: "العملاء", icon: "members", section: "المنصة" },
+      ]
+    : [];
+  const ctx = await getStoreContext();
+  if (!ctx) return [{ href: "/stores", label: "مستودعاتي", icon: "stores" }, ...adminItem];
+  const features = await getFeatures();
+  const source = (await getUiMode()) === "simple" ? SIMPLE_NAV : NAV;
+  return [
+    ...source.filter((n) => hasRole(ctx.role, n.min) && (!n.feature || features.has(n.feature))).map(({ href, label, icon, section }) => ({
+      href,
+      label,
+      icon,
+      section,
+    })),
+    ...adminItem,
+  ];
+}
+
+/** مفتاح الوضع: البسيط يعرض الأساسيات فقط، والكامل كل أدوات المستودعات الاحترافية. */
+async function ModeSwitch() {
+  const mode = await getUiMode();
+  const next = mode === "simple" ? "full" : "simple";
+  return (
+    <form action={setUiModeAction} className="px-1">
+      <input type="hidden" name="mode" value={next} />
+      <button
+        className="group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-xs text-ink-600 ring-1 ring-ink-900/[0.06] transition-colors hover:bg-ink-900/[0.03]"
+        aria-label={mode === "simple" ? "الانتقال إلى الوضع الكامل: كل الأدوات المتقدمة" : "العودة إلى الوضع البسيط"}
+      >
+        <span className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${mode === "simple" ? "bg-brand-500" : "bg-ink-200"}`} aria-hidden="true">
+          <span className={`absolute top-0.5 size-3 rounded-full bg-white shadow ${mode === "simple" ? "start-0.5" : "start-3.5"}`} />
+        </span>
+        <span className="min-w-0">
+          <span className="block font-medium text-ink-900">{mode === "simple" ? "الوضع البسيط" : "الوضع الكامل"}</span>
+          <span className="block truncate text-[11px] text-ink-500">{mode === "simple" ? "اضغط لعرض كل الأدوات المتقدمة" : "اضغط للعودة للأساسيات فقط"}</span>
+        </span>
+      </button>
+    </form>
+  );
+}
+
+function StoreCard({ name, role }: { name: string; role: string }) {
+  return (
+    <Link
+      href="/stores"
+      className="group flex items-center gap-3 rounded-2xl bg-canvas p-3 transition-colors duration-200 hover:bg-brand-500/[0.08]"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white">
+        <Icon name="stores" className="size-5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-ink-900">{name}</span>
+        <span className="block text-xs text-ink-500">{role} · تبديل المستودع</span>
+      </span>
+    </Link>
+  );
+}
+
+async function Sidebar() {
+  const items = await navItems();
+  if (!items) return null;
+  const ctx = await getStoreContext();
+  return (
+    // شريط جانبي فاتح عائم: لوحة بيضاء بحواف مستديرة تطفو فوق الخلفية الرملية
+    <aside className="no-print sticky top-0 hidden h-screen w-[17.5rem] shrink-0 p-3 lg:flex">
+      <div className="flex w-full flex-col rounded-[1.75rem] bg-white px-3.5 py-5 shadow-card ring-1 ring-ink-900/[0.04]">
+      <Link href="/" className="flex items-center gap-3 px-2">
+        <BrandMark className="size-10" />
+        <span>
+          <span className="block text-base font-bold text-ink-900">{EDITION.name}</span>
+          <span className="block text-xs text-ink-500">{EDITION.tagline}</span>
+        </span>
+      </Link>
+      <div className="mt-6 flex-1 overflow-y-auto">
+        <SideNav items={items} />
+      </div>
+      {ctx ? (
+        <div className="space-y-2">
+          <ModeSwitch />
+          <StoreCard name={ctx.tenant.name} role={ROLE_LABELS[ctx.role]} />
+        </div>
+      ) : null}
+      </div>
+    </aside>
+  );
+}
+
+/** شريط التبويب السفلي للجوال — لمستخدم داخل مستودع فقط. */
+async function MobileTabs() {
+  const ctx = await getStoreContext();
+  return ctx ? <BottomTabs /> : null;
+}
+
+async function TopBar() {
+  const session = await getSession();
+  if (!session) {
+    return (
+      <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <BrandMark className="size-8" />
+            <span className="text-base font-semibold">{EDITION.name}</span>
+          </Link>
+          <nav aria-label="أقسام الصفحة" className="ms-6 hidden items-center gap-1 text-sm md:flex">
+            <Link href="/#features" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
+              الميزات
+            </Link>
+            <Link href="/#how" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
+              كيف يعمل
+            </Link>
+          </nav>
+          <span className="ms-auto flex items-center gap-2 text-sm">
+            <Link href="/login" className="rounded-xl px-3 py-2 text-ink-700 hover:bg-ink-900/5">
+              تسجيل الدخول
+            </Link>
+            <Link href="/signup" className="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-500">
+              حساب جديد
+            </Link>
+          </span>
+        </div>
+      </header>
+    );
+  }
+  const [ctx, items] = await Promise.all([getStoreContext(), navItems()]);
+  const initials = session.user.name.trim().slice(0, 1);
+  return (
+    <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+        {items ? (
+          <MobileNav
+            items={items}
+            footer={
+              ctx ? (
+                <div className="space-y-2">
+                  <ModeSwitch />
+                  <StoreCard name={ctx.tenant.name} role={ROLE_LABELS[ctx.role]} />
+                </div>
+              ) : null
+            }
+          />
+        ) : null}
+        <Link href="/" className="flex items-center gap-2 lg:hidden">
+          <BrandMark className="size-8" />
+        </Link>
+        <span className="ms-auto flex items-center gap-2 sm:gap-3">
+          {ctx ? <SyncIndicator userId={session.user.id} tenantId={ctx.tenant.id} /> : null}
+          <SoundToggle />
+          <Link
+            href="/stores"
+            className="hidden max-w-[14rem] truncate rounded-full bg-white px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
+          >
+            {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : "اختر مستودعاً"}
+          </Link>
+          <span className="flex items-center gap-2">
+            <span
+              className="flex size-8 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600"
+              aria-hidden="true"
+            >
+              {initials}
+            </span>
+            <span className="hidden text-sm text-ink-700 md:inline">{session.user.name}</span>
+          </span>
+          <form action={signOutAction}>
+            <button className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs text-ink-600 transition-colors hover:bg-rose-50 hover:text-rose-700">
+              <Icon name="logout" className="size-4" />
+              <span>خروج</span>
+            </button>
+          </form>
+        </span>
+      </div>
+    </header>
+  );
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="ar" dir="rtl" className={`${plexLatin.variable} ${plexArabic.variable} h-full antialiased`}>
+      <body className="min-h-full">
+        {/* usePathname داخل Suspense حتى لا يمنع التصيير المسبق للمسارات الديناميكية */}
+        <Suspense fallback={null}>
+          <MotionRuntime />
+        </Suspense>
+        <div className="app-frame flex min-h-screen">
+          <Suspense fallback={null}>
+            <Sidebar />
+          </Suspense>
+          <div className="app-column flex min-w-0 flex-1 flex-col">
+            <Suspense fallback={<div className="h-16 border-b border-ink-900/5" />}>
+              <TopBar />
+            </Suspense>
+            <Suspense fallback={null}>
+              <TrialBanner />
+            </Suspense>
+            <main className="page-enter mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 lg:pb-10">{children}</main>
+            <Suspense fallback={null}>
+              <MobileTabs />
+            </Suspense>
+          </div>
+        </div>
+      </body>
+    </html>
+  );
+}

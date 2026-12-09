@@ -1,0 +1,100 @@
+"use client";
+// مفاتيح ميزات متجر واحد في لوحة مالك المنصة: مكوّن واحد لكل متجر (لا مئات النماذج)،
+// أزرار type="button" (لا إرسال أصلي قبل اكتمال التحميل)، وتحديث متفائل يُصحَّح من الخادم.
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import type { FeatureId } from "@/core/features";
+import { IDLE } from "@/lib/action-state";
+import { playCue } from "@/lib/sound";
+import { setTenantFeatureAction } from "@/server/actions/wms";
+import { btn } from "@/components/ui/styles";
+
+export interface ToggleFeature {
+  id: FeatureId;
+  label: string;
+  group: string;
+  dbEnforced: boolean;
+}
+
+export function TenantFeatureToggles({
+  tenantId,
+  features,
+  disabled,
+}: {
+  tenantId: string;
+  features: readonly ToggleFeature[];
+  disabled: readonly FeatureId[];
+}) {
+  const router = useRouter();
+  const [locked, setLocked] = useState<ReadonlySet<FeatureId>>(new Set(disabled));
+  const [busy, setBusy] = useState<FeatureId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const groups = [...new Set(features.map((f) => f.group))];
+
+  function toggle(id: FeatureId) {
+    const enable = locked.has(id);
+    setBusy(id);
+    setError(null);
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("tenantId", tenantId);
+      fd.set("feature", id);
+      fd.set("enabled", enable ? "true" : "false");
+      const result = await setTenantFeatureAction(IDLE, fd);
+      setBusy(null);
+      if (result.status === "ok") {
+        playCue("success");
+        setLocked((prev) => {
+          const next = new Set(prev);
+          if (enable) next.delete(id);
+          else next.add(id);
+          return next;
+        });
+        router.refresh();
+      } else if (result.status === "error") {
+        playCue("error");
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-ink-500" aria-live="polite">
+        {locked.size === 0 ? "كل الميزات مفعّلة" : `${locked.size} ميزة مقفلة`}
+        {error ? <span role="alert" className="shake ms-2 inline-block text-rose-700">{error}</span> : null}
+      </p>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {groups.map((g) => (
+          <fieldset key={g} className="space-y-2 rounded-xl bg-canvas/70 p-3 ring-1 ring-ink-900/5">
+            <legend className="px-1 text-xs font-semibold text-ink-600">{g}</legend>
+            {features
+              .filter((f) => f.group === g)
+              .map((f) => {
+                const enabled = !locked.has(f.id);
+                return (
+                  <div key={f.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0">
+                      <span className={`block truncate ${enabled ? "text-ink-900" : "text-ink-400 line-through"}`}>{f.label}</span>
+                      {f.dbEnforced ? <span className="text-[10px] text-ink-400">مفروضة في قاعدة البيانات</span> : null}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggle(f.id)}
+                      disabled={busy !== null}
+                      aria-pressed={enabled}
+                      aria-label={`${f.label}: ${enabled ? "مفعّلة — اضغط للقفل" : "مقفلة — اضغط للفتح"}`}
+                      className={btn(enabled ? "secondary" : "danger", "xs")}
+                    >
+                      {busy === f.id ? "…" : enabled ? "مفعّلة" : "مقفلة"}
+                    </button>
+                  </div>
+                );
+              })}
+          </fieldset>
+        ))}
+      </div>
+    </div>
+  );
+}

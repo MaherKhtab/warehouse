@@ -1,0 +1,33 @@
+"use server";
+// نقطة مزامنة الطابور المحلي. تُستدعى من محرك المزامنة في الخلفية، لذلك لا تعيد توجيهاً أبداً:
+// غياب الجلسة أو المتجر يُعاد كنتيجة "retry" ليبقى السجل محفوظاً ويُرسل لاحقاً.
+import { revalidatePath } from "next/cache";
+import type { SyncResult } from "@/lib/offline/types";
+import { getSession, getStoreContext } from "../auth/session";
+import { executeQueuedMovement } from "../outbox-sync";
+
+export async function syncQueuedMovementAction(input: unknown): Promise<SyncResult> {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return { status: "retry", stop: true, error: { code: "AUTH", message: "سجّل الدخول لإكمال المزامنة" } };
+    }
+    const ctx = await getStoreContext();
+    if (!ctx) {
+      return {
+        status: "retry",
+        stop: true,
+        error: { code: "NO_ACTIVE_STORE", message: "اختر المتجر لإكمال المزامنة" },
+      };
+    }
+    const result = await executeQueuedMovement(
+      { db: ctx.db, tenantId: ctx.tenant.id, userId: ctx.user.id, role: ctx.role },
+      input,
+    );
+    if (result.status === "synced") revalidatePath("/stock");
+    return result;
+  } catch (error) {
+    console.error("outbox action failed", error);
+    return { status: "retry", stop: true, error: { code: "SERVER", message: "تعذر على الخادم إتمام المزامنة الآن" } };
+  }
+}

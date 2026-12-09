@@ -1,0 +1,24 @@
+// تصدير CSV: الرصيد الحالي وسجل الحركات، عبر سياق المتجر الموثّق (RLS) فقط.
+import { exportMovementsCsv, exportStockCsv } from "@/core/services/export";
+import { requireStore } from "@/server/auth/session";
+
+const FILES = {
+  "stock.csv": { build: exportStockCsv, name: "stock" },
+  "movements.csv": { build: exportMovementsCsv, name: "movements" },
+} as const;
+
+export async function GET(_req: Request, { params }: { params: Promise<{ file: string }> }) {
+  const { file } = await params;
+  const spec = FILES[file as keyof typeof FILES];
+  if (!spec) return new Response("غير موجود", { status: 404 });
+  const ctx = await requireStore();
+  const csv = await spec.build(ctx.db, ctx.tenant.id);
+  const date = new Date().toISOString().slice(0, 10);
+  return new Response(csv, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${ctx.tenant.slug}-${spec.name}-${date}.csv"`,
+      "cache-control": "private, no-store",
+    },
+  });
+}

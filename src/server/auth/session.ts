@@ -1,0 +1,109 @@
+// سياق الطلب الموثّق: المستخدم من جلسة Better Auth (يتحقق منها الخادم من قاعدة البيانات في كل طلب)،
+// والمتجر النشط من الجلسة نفسها ثم يُتحقق من العضوية داخل قاعدة البيانات (app.enter_tenant).
+// لا يُقبل أي tenantId من مدخلات العميل أو كوكي غير موقّع.
+import { getEnabledFeatures, assertFeature } from "@/core/services/features";
+import type { FeatureId } from "@/core/features";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { cache } from "react";
+import { DomainError } from "@/core/db/errors";
+import { memberDatabase } from "@/core/db/tenant-context";
+import type { Database } from "@/core/db/types";
+import { enterStore, hasRole, type MemberRole } from "@/core/services/memberships";
+import type { Tenant } from "@/core/services/tenants";
+import { getDatabase } from "../db";
+import { getAuth, type Auth } from "./index";
+
+export type AuthSession = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
+export type AuthUser = AuthSession["user"];
+
+export interface StoreContext {
+  user: AuthUser;
+  tenant: Tenant;
+  role: MemberRole;
+  /** قاعدة مربوطة بالعضوية: كل معاملة تتحقق منها في قاعدة البيانات، ولا تقبل متجراً آخر. */
+  db: Database;
+}
+
+/** الجلسة الحالية أو null (مرة واحدة لكل طلب). */
+export const getSession = cache(async (): Promise<AuthSession | null> => {
+  const requestHeaders = await headers();
+  await connection();
+  const auth = await getAuth();
+  return auth.api.getSession({ headers: requestHeaders });
+});
+
+/** المتجر النشط بعد التحقق من العضوية، أو null. */
+export const getStoreContext = cache(async (): Promise<StoreContext | null> => {
+  const session = await getSession();
+  const tenantId = session?.session.activeTenantId;
+  if (!session || !tenantId) return null;
+  const base = await getDatabase();
+  let membership;
+  try {
+    membership = await enterStore(base, session.user.id, tenantId);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === "VALIDATION") return null; // معرّف تالف في الجلسة
+    throw error;
+  }
+  if (!membership) return null; // أُلغيت العضوية: يعود المستخدم لاختيار متجر
+  return {
+    user: session.user,
+    tenant: membership.tenant,
+    role: membership.role,
+    db: memberDatabase(base, session.user.id, membership.tenant.id),
+  };
+});
+
+export async function requireUser(): Promise<AuthSession> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return session;
+}
+
+/** يشترط مستخدماً موثّقاً ومتجراً نشطاً ودوراً كافياً. */
+export async function requireStore(minRole: MemberRole = "staff"): Promise<StoreContext> {
+  await requireUser();
+  const ctx = await getStoreContext();
+  if (!ctx) redirect("/stores");
+  if (!hasRole(ctx.role, minRole)) {
+    throw new DomainError("FORBIDDEN_ROLE", "صلاحياتك في هذا المتجر لا تسمح بهذه العملية");
+  }
+  return ctx;
+}
+
+/** يضبط المتجر النشط في جلسة الخادم بعد التحقق من العضوية. */
+export async function setActiveStore(tenantId: string): Promise<Tenant> {
+  const session = await requireUser();
+  const membership = await enterStore(await getDatabase(), session.user.id, tenantId);
+  if (!membership) throw new DomainError("NOT_A_MEMBER", "لست عضواً في هذا المتجر");
+  const auth = await getAuth();
+  const ctx = await auth.$context;
+  await ctx.internalAdapter.updateSession(session.session.token, { activeTenantId: membership.tenant.id });
+  return membership.tenant;
+}
+
+// ── ميزات المتجر النشط (مرة واحدة لكل طلب) ──
+export const getFeatures = cache(async (): Promise<ReadonlySet<FeatureId>> => {
+  const ctx = await getStoreContext();
+  if (!ctx) return new Set();
+  return getEnabledFeatures(ctx.db, ctx.tenant.id);
+});
+
+/** يتطلب متجراً نشطاً ودوراً كافياً وميزة مفعّلة (وإلا خطأ عربي واضح). */
+export async function requireFeature(feature: FeatureId, minRole: MemberRole = "staff"): Promise<StoreContext> {
+  const ctx = await requireStore(minRole);
+  assertFeature(await getFeatures(), feature);
+  return ctx;
+}
+
+/** مالك المنصة: بريده ضمن PLATFORM_ADMIN_EMAILS (مفصولة بفواصل). يُتحقق منه على الخادم فقط. */
+export async function isPlatformAdmin(): Promise<boolean> {
+  const session = await getSession();
+  const allowed = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return Boolean(session && allowed.includes(session.user.email.toLowerCase()));
+}

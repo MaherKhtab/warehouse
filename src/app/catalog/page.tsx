@@ -1,0 +1,108 @@
+import type { Metadata } from "next";
+import { SimpleGuide } from "@/components/ui/SimpleGuide";
+import Link from "next/link";
+import { Suspense } from "react";
+import { EDITION, visibleSectors } from "@/core/edition";
+import { PRESETS, isSectorId } from "@/core/presets";
+import { listTemplates } from "@/core/services/catalog";
+import { CatalogSearch } from "@/components/catalog/CatalogSearch";
+import { TemplateForm } from "@/components/catalog/TemplateForm";
+import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { Avatar, Badge, formatQty } from "@/components/ui/kit";
+import { Icon } from "@/components/shell/icons";
+import { requireStore } from "@/server/auth/session";
+import { hasRole } from "@/core/services/memberships";
+
+export const metadata: Metadata = { title: "الكتالوج" };
+
+async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector?: string; q?: string }> }) {
+  const ctx = await requireStore();
+  const tenant = ctx.tenant;
+  const canManage = hasRole(ctx.role, "manager");
+  const sectors = visibleSectors(tenant.sectors);
+  const { sector: raw, q: rawQ } = await searchParams;
+  const q = typeof rawQ === "string" ? rawQ.slice(0, 80) : "";
+  const sector = isSectorId(raw) && sectors.includes(raw) ? raw : EDITION.showSectorSetup ? undefined : sectors[0];
+  const templates = await listTemplates(ctx.db, tenant.id, { sector, q: q || undefined });
+  const showSector = sectors.length > 1;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
+      <Card>
+        <CatalogSearch q={q} />
+        {showSector && (
+          <nav className="flex gap-2 text-sm">
+            <Link href="/catalog" className={!sector ? "font-semibold" : "text-ink-500"}>
+              الكل
+            </Link>
+            {sectors.map((id) => (
+              <Link key={id} href={`/catalog?sector=${id}`} className={sector === id ? "font-semibold" : "text-ink-500"}>
+                {PRESETS[id].nameAr}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {templates.length === 0 ? (
+          <EmptyState icon="catalog">{q ? `لا نتائج لـ «${q}».` : "لا توجد أصناف بعد. أضف أول صنف من النموذج."}</EmptyState>
+        ) : (
+          <>
+            <p className="text-xs text-ink-500">
+              {templates.length} صنفاً · {templates.reduce((n, t) => n + t.variantCount, 0)} نسخة{q ? ` · نتائج «${q}»` : ""}
+            </p>
+            <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">
+              {templates.map((t) => {
+                const preset = PRESETS[t.sector];
+                const unit = preset.units.find((u) => u.id === t.unit)?.label ?? t.unit;
+                return (
+                  <li key={t.id}>
+                    <Link
+                      href={`/catalog/${t.id}`}
+                      className="group flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-brand-400/[0.04]"
+                    >
+                      <Avatar name={t.name} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-ink-900">{t.name}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-500">
+                          {t.category ? <span>{t.category}</span> : null}
+                          {showSector ? <Badge>{preset.nameAr}</Badge> : null}
+                          {t.trackLot ? <Badge tone="violet">تشغيلة وصلاحية</Badge> : null}
+                          {t.trackSerial ? <Badge tone="sky">رقم تسلسلي</Badge> : null}
+                          {t.isKit ? <Badge tone="brand">طقم</Badge> : null}
+                        </span>
+                      </span>
+                      <span className="hidden text-end text-xs text-ink-500 sm:block">
+                        <span className="block">{unit}</span>
+                        <span className="ltr-value block font-medium text-ink-700">{formatQty(t.basePrice)}</span>
+                      </span>
+                      <Badge>{t.variantCount} نسخة</Badge>
+                      <Icon name="arrow" className="size-4 text-ink-300 transition-transform duration-200 group-hover:text-ink-700 rtl:group-hover:-translate-x-0.5 ltr:rotate-180" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
+      {canManage ? (
+        <Card title="صنف جديد" icon="plus" description="بعد الإنشاء تضيف نسخه (عبوة، مقاس، لون) وباركوداتها" className="lg:sticky lg:top-20 lg:self-start">
+          <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} />
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+export default function CatalogPage({ searchParams }: { searchParams: Promise<{ sector?: string; q?: string }> }) {
+  return (
+    <div className="space-y-6">
+      <PageHeader icon="catalog" title="الكتالوج" description="الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب." />
+      <Suspense fallback={null}>
+        <SimpleGuide page="catalog" />
+      </Suspense>
+      <Suspense fallback={<Loading />}>
+        <CatalogContent searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}

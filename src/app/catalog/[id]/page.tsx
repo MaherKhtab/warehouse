@@ -1,0 +1,202 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PRESETS } from "@/core/presets";
+import { getTemplateDetail } from "@/core/services/catalog";
+import { listKitCandidates, listKitComponents } from "@/core/services/kits";
+import { getStockOnHand } from "@/core/services/inventory";
+import { listLocations } from "@/core/services/locations";
+import { Icon } from "@/components/shell/icons";
+import { Badge, Code, Qty, formatQty, table } from "@/components/ui/kit";
+import { KitPanel } from "@/components/kits/KitPanel";
+import { AttributeList } from "@/components/catalog/AttributeList";
+import { MatrixForm, ReorderPointForm, VariantForm } from "@/components/catalog/VariantForms";
+import { Card, EmptyState, Loading } from "@/components/ui/layout";
+import { requireStore } from "@/server/auth/session";
+import { hasRole } from "@/core/services/memberships";
+import { btn } from "@/components/ui/styles";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function TemplateContent({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireStore();
+  const tenant = ctx.tenant;
+  const canManage = hasRole(ctx.role, "manager");
+  const { id } = await params;
+  if (!UUID_RE.test(id)) notFound();
+  // RLS: قالب متجر آخر يعيد null تماماً كغير الموجود
+  const detail = await getTemplateDetail(ctx.db, tenant.id, id);
+  if (!detail) notFound();
+
+  const { template: t, variants } = detail;
+  const preset = PRESETS[t.sector];
+  const term = preset.terminology;
+
+  // بيانات الأطقم تُحمّل فقط لقوالب الأطقم
+  const [kitData, onHand] = await Promise.all([
+    t.isKit
+      ? Promise.all([
+          Promise.all(variants.map((v) => listKitComponents(ctx.db, tenant.id, v.id))),
+          listKitCandidates(ctx.db, tenant.id),
+          listLocations(ctx.db, tenant.id),
+        ])
+      : Promise.resolve(null),
+    getStockOnHand(ctx.db, tenant.id),
+  ]);
+  const qtyOf = new Map<string, number>();
+  for (const r of onHand) qtyOf.set(r.variantId, (qtyOf.get(r.variantId) ?? 0) + Number(r.quantity));
+  const totalQty = variants.reduce((n, v) => n + (qtyOf.get(v.id) ?? 0), 0);
+  const unit = preset.units.find((u) => u.id === t.unit)?.label ?? t.unit;
+
+  return (
+    <div className="space-y-6">
+      <Link href="/catalog" className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition-colors hover:text-ink-900">
+        <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> الكتالوج
+      </Link>
+
+      <header className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift sm:p-8">
+        <div className="dock-floor pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 end-[-5rem] size-72 rounded-full bg-brand-400/15 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {t.category ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-300">{t.category}</span> : null}
+              {t.brand ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-300">{t.brand}</span> : null}
+              {t.trackLot ? <span className="rounded-full bg-violet-400/15 px-2.5 py-1 text-violet-200">تشغيلة وصلاحية</span> : null}
+              {t.trackSerial ? <span className="rounded-full bg-sky-400/15 px-2.5 py-1 text-sky-200">رقم تسلسلي</span> : null}
+              {t.isKit ? <span className="rounded-full bg-brand-400/15 px-2.5 py-1 text-brand-300">طقم</span> : null}
+            </div>
+            <h1 className="text-2xl font-bold sm:text-3xl">{t.name}</h1>
+            <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-300">
+              <AttributeList preset={preset} attributes={t.attributes} level="template" />
+            </div>
+          </div>
+          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10">
+            {[
+              { k: "الرصيد", v: `${formatQty(totalQty)}`, s: unit },
+              { k: term.variantPlural, v: String(variants.length), s: "نسخة" },
+              { k: "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
+            ].map((x) => (
+              <div key={x.k} className="bg-ink-950/80 px-4 py-3">
+                <dt className="text-[11px] text-ink-400">{x.k}</dt>
+                <dd className="ltr-value text-xl font-bold tabular-nums">{x.v}</dd>
+                <dd className="text-[11px] text-ink-400">{x.s}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </header>
+
+      {kitData && variants.length > 0 ? (
+        <Card title="الطقم: المكونات والتجميع" icon="kit" description="التجميع والتفكيك عملية ذرية واحدة في الدفتر">
+          <div className="space-y-8">
+            {variants.map((v, i) => (
+              <KitPanel
+                key={v.id}
+                templateId={t.id}
+                kitVariantId={v.id}
+                kitSku={v.sku}
+                components={kitData[0][i] ?? []}
+                candidates={kitData[1]}
+                locations={kitData[2].filter((l) => !l.isVirtual).map((l) => ({ id: l.id, path: l.path, name: l.name }))}
+                canManage={canManage}
+              />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card
+        title={`${term.variantPlural} (${variants.length})`}
+        icon="tag"
+        description="الرصيد محسوب من الدفتر؛ حد إعادة الطلب يُطلق تنبيه النقص"
+        action={
+          variants.length > 0 ? (
+            <Link
+              href={`/labels?${variants.map((v) => `v=${v.id}`).join("&")}`}
+              className={btn("primary", "sm")}
+            >
+              <Icon name="labels" className="size-4" /> طباعة الملصقات
+            </Link>
+          ) : null
+        }
+      >
+        {variants.length === 0 ? (
+          <EmptyState icon="tag">لا توجد نسخ بعد. أضف أول نسخة من النموذج أدناه.</EmptyState>
+        ) : (
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead className={table.head}>
+                <tr>
+                  <th scope="col" className={table.th}>{term.sku}</th>
+                  <th scope="col" className={table.th}>الباركود</th>
+                  <th scope="col" className={`${table.th} text-end`}>السعر</th>
+                  <th scope="col" className={`${table.th} text-end`}>الرصيد</th>
+                  <th scope="col" className={table.th}>حد إعادة الطلب</th>
+                  <th scope="col" className={table.th}>الخصائص</th>
+                </tr>
+              </thead>
+              <tbody>
+                {variants.map((v) => {
+                  const qty = qtyOf.get(v.id) ?? 0;
+                  const low = v.reorderPoint !== null && qty <= Number(v.reorderPoint);
+                  return (
+                    <tr key={v.id} className={table.row}>
+                      <td className={table.td}>
+                        <Code>{v.sku}</Code>
+                        {v.name ? <span className="ms-2 text-xs text-ink-500">{v.name}</span> : null}
+                      </td>
+                      <td className={`${table.td} text-xs text-ink-600`}>
+                        <span className="ltr-value tabular-nums">{v.barcode ?? "—"}</span>
+                      </td>
+                      <td className={`${table.td} text-end`}>
+                        <Qty value={v.price ?? t.basePrice} />
+                      </td>
+                      <td className={`${table.td} text-end`}>
+                        <span className="inline-flex items-center gap-1.5">
+                          {low ? <Badge tone="amber">منخفض</Badge> : null}
+                          <Qty value={qty} className="font-semibold text-ink-900" />
+                        </span>
+                      </td>
+                      <td className={table.td}>
+                        {canManage ? (
+                          <ReorderPointForm templateId={t.id} variantId={v.id} sku={v.sku} value={v.reorderPoint} />
+                        ) : (
+                          <Qty value={v.reorderPoint ?? "—"} />
+                        )}
+                      </td>
+                      <td className={table.td}>
+                        <AttributeList preset={preset} attributes={v.attributes} level="variant" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {canManage && (
+      <div className={`grid gap-6 ${preset.features.variantMatrix ? "lg:grid-cols-2" : ""}`}>
+        <Card title={`إضافة ${term.variant}`} icon="plus">
+          <VariantForm templateId={t.id} sector={t.sector} />
+        </Card>
+        {preset.features.variantMatrix && (
+          <Card title={`توليد مصفوفة ${term.variantPlural}`}>
+            <MatrixForm templateId={t.id} sector={t.sector} defaultBaseSku={`P${t.id.slice(0, 4).toUpperCase()}`} />
+          </Card>
+        )}
+      </div>
+      )}
+    </div>
+  );
+}
+
+export default function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<Loading variant="table" />}>
+      <TemplateContent params={params} />
+    </Suspense>
+  );
+}

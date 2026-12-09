@@ -1,0 +1,292 @@
+import type { Metadata } from "next";
+import { SimpleGuide } from "@/components/ui/SimpleGuide";
+import Link from "next/link";
+import { Suspense } from "react";
+import { listStockableVariants } from "@/core/services/catalog";
+import { getStockOnHand, listLowStock, listMovements, verifyLedger, type StockOnHand } from "@/core/services/inventory";
+import { listLocations } from "@/core/services/locations";
+import { LowStockAlert } from "@/components/stock/LowStockAlert";
+import { MovementForm, type MovementInitial } from "@/components/stock/MovementForm";
+import { OutboxPanel } from "@/components/offline/OutboxPanel";
+import { ReverseButton } from "@/components/stock/ReverseButton";
+import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { Badge, Code, Qty, Stat, StatStrip, formatQty, table } from "@/components/ui/kit";
+import { Icon } from "@/components/shell/icons";
+import { MOVEMENT_META } from "@/components/stock/movement-meta";
+import { requireStore } from "@/server/auth/session";
+import { requestTime } from "@/server/clock";
+import { hasRole } from "@/core/services/memberships";
+import { btn } from "@/components/ui/styles";
+
+export const metadata: Metadata = { title: "المخزون" };
+
+const dateFmt = new Intl.DateTimeFormat("ar", { dateStyle: "short", timeStyle: "short" });
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+const MOVEMENT_KINDS = ["receipt", "issue", "transfer", "count", "return_in"] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ?receive=<نسخة>&qty=<كمية>&loc=<موقع> من زر "استلام" في تنبيه النقص. القيم تُتحقق قبل الاستخدام. */
+function initialFrom(sp: Record<string, string | string[] | undefined>): MovementInitial | undefined {
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const variantId = one("receive");
+  // ?kind=… من أزرار «ماذا أفعل الآن؟» في الرئيسية: يفتح النموذج على نوع الحركة مباشرة
+  const kind = one("kind");
+  if (!variantId && kind && (MOVEMENT_KINDS as readonly string[]).includes(kind)) return { kind: kind as MovementInitial["kind"] };
+  if (!variantId || !UUID_RE.test(variantId)) return undefined;
+  const qty = one("qty");
+  const loc = one("loc");
+  return {
+    kind: "receipt",
+    variantId,
+    quantity: qty && /^\d+(\.\d{1,4})?$/.test(qty) && Number(qty) > 0 ? qty : undefined,
+    locationId: loc && UUID_RE.test(loc) ? loc : undefined,
+  };
+}
+
+const ACTION_LINK = btn("secondary", "sm");
+const HISTORY_SHORT = 15;
+const HISTORY_FULL = 100;
+
+/** الرصيد مجمّعاً حسب الموقع (المسار مرتب من الخدمة). */
+function groupByLocation(rows: readonly StockOnHand[]) {
+  const groups: { path: string; rows: StockOnHand[] }[] = [];
+  for (const r of rows) {
+    const last = groups.at(-1);
+    if (last && last.path === r.locationPath) last.rows.push(r);
+    else groups.push({ path: r.locationPath, rows: [r] });
+  }
+  return groups;
+}
+
+async function StockContent({ searchParams }: { searchParams: Search }) {
+  const ctx = await requireStore();
+  const tenant = ctx.tenant;
+  const canManage = hasRole(ctx.role, "manager");
+  const db = ctx.db;
+  const sp = await searchParams;
+  const initial = initialFrom(sp);
+  const fullHistory = sp.history === "all";
+  const [variants, locations, onHand, movements, discrepancies, lowStock] = await Promise.all([
+    listStockableVariants(db, tenant.id),
+    listLocations(db, tenant.id),
+    getStockOnHand(db, tenant.id),
+    listMovements(db, tenant.id, { limit: fullHistory ? HISTORY_FULL : HISTORY_SHORT + 1 }),
+    verifyLedger(db, tenant.id),
+    listLowStock(db, tenant.id),
+  ]);
+  const physical = locations.filter((l) => !l.isVirtual).map((l) => ({ id: l.id, path: l.path, name: l.name, code: l.code }));
+  const nameOf = new Map(locations.map((l) => [l.path, l.name]));
+  const skuOf = new Map(variants.map((v) => [v.id, v]));
+  const totalUnits = onHand.reduce((sum, r) => sum + Number(r.quantity), 0);
+  const balanced = discrepancies.length === 0;
+  const shownMovements = fullHistory ? movements : movements.slice(0, HISTORY_SHORT);
+  const hasMore = !fullHistory && movements.length > HISTORY_SHORT;
+  // الحركات المسجلة خلال آخر 90 ثانية تحمل شارة «جديد» (تأكيد بصري بعد الحفظ أو المزامنة)
+  const freshSince = requestTime() - 90_000;
+
+  return (
+    <div className="space-y-6">
+      <StatStrip label="ملخص المخزون">
+        <Stat icon="box" label="إجمالي الوحدات" value={formatQty(totalUnits)} hint={`${onHand.length} بطاقة رصيد`} />
+        <Stat icon="catalog" label="أصناف بها رصيد" value={new Set(onHand.map((r) => r.variantId)).size} hint={`من ${variants.length} نسخة نشطة`} />
+        <Stat
+          icon="tag"
+          tone={lowStock.length ? "amber" : "emerald"}
+          label="تحت حد إعادة الطلب"
+          value={lowStock.length}
+          hint={lowStock.length ? "تحتاج توريداً" : "كل الأصناف فوق الحد"}
+        />
+        <Stat
+          icon="shield"
+          tone={balanced ? "emerald" : "rose"}
+          label="الدفتر"
+          value={balanced ? "متوازن" : `${discrepancies.length} فرق`}
+          hint={balanced ? "الأرصدة = مجموع الحركات" : "يحتاج تدقيقاً"}
+        />
+      </StatStrip>
+
+      <LowStockAlert rows={lowStock} />
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_26rem] [&>*]:min-w-0">
+        <Card title="الرصيد الحالي" icon="locations" description="مجمّعاً حسب الموقع، محسوباً من دفتر الحركات">
+          {onHand.length === 0 ? (
+            <EmptyState icon="box">لا يوجد رصيد بعد. سجّل أول استلام.</EmptyState>
+          ) : (
+            <div className={`${table.wrap} max-h-[42rem] overflow-y-auto overscroll-contain`} tabIndex={0} aria-label="جدول الرصيد (قابل للتمرير)">
+              <table className={table.table}>
+                <thead className={`${table.head} sticky top-0 z-10 backdrop-blur`}>
+                  <tr>
+                    <th scope="col" className={table.th}>الصنف</th>
+                    <th scope="col" className={table.th}>تشغيلة / تسلسلي</th>
+                    <th scope="col" className={table.th}>الصلاحية</th>
+                    <th scope="col" className={`${table.th} text-end`}>الكمية</th>
+                  </tr>
+                </thead>
+                {groupByLocation(onHand).map((g) => (
+                  <tbody key={g.path}>
+                    <tr className="bg-canvas/70">
+                      <th scope="rowgroup" colSpan={4} className="px-5 py-2 text-start text-xs font-medium text-ink-600">
+                        <span className="inline-flex items-center gap-2">
+                          <Code>{g.path}</Code>
+                          {nameOf.get(g.path)}
+                          <span className="text-ink-400">· {g.rows.length}</span>
+                        </span>
+                      </th>
+                    </tr>
+                    {g.rows.map((r) => {
+                      const v = skuOf.get(r.variantId);
+                      return (
+                        <tr key={`${r.locationId}-${r.variantId}-${r.lotCode ?? ""}-${r.serialNumber ?? ""}`} className={table.row}>
+                          <td className={table.td}>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <Code>{v?.sku ?? "—"}</Code>
+                              <span className="truncate text-ink-700">{v?.fullName}</span>
+                            </span>
+                          </td>
+                          <td className={`${table.td} text-xs`}>
+                            {r.serialNumber ? <Badge tone="sky">#{r.serialNumber}</Badge> : r.lotCode ? <Badge tone="violet">{r.lotCode}</Badge> : <span className="text-ink-300">—</span>}
+                          </td>
+                          <td className={`${table.td} text-xs text-ink-600`}>
+                            <span className="ltr-value">{r.expiresOn ?? "—"}</span>
+                          </td>
+                          <td className={`${table.td} text-end font-semibold text-ink-900`}>
+                            <Qty value={r.quantity} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                ))}
+              </table>
+            </div>
+          )}
+        </Card>
+        <Card title="حركة جديدة" icon="scan" description="بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال" id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
+          <MovementForm
+            key={initial ? `${initial.kind ?? ""}-${initial.variantId ?? ""}-${initial.quantity ?? ""}` : "blank"}
+            variants={variants}
+            locations={physical}
+            userId={ctx.user.id}
+            tenantId={tenant.id}
+            initial={initial}
+          />
+        </Card>
+      </div>
+
+      <OutboxPanel userId={ctx.user.id} tenantId={tenant.id} />
+
+      <Card
+        title={fullHistory ? `سجل الحركات (آخر ${HISTORY_FULL})` : "آخر الحركات"}
+        icon="history"
+        description="الحركات لا تُعدَّل ولا تُحذف؛ التصحيح بحركة عكسية تبقى في السجل"
+        action={
+          fullHistory ? (
+            <Link href="/stock" className="text-sm font-medium text-ink-700 hover:text-ink-900">
+              عرض أقل
+            </Link>
+          ) : hasMore ? (
+            <Link href="/stock?history=all#history" className="text-sm font-medium text-ink-700 hover:text-ink-900">
+              السجل الكامل ←
+            </Link>
+          ) : null
+        }
+        id="history"
+      >
+        {shownMovements.length === 0 ? (
+          <EmptyState icon="history">لا توجد حركات.</EmptyState>
+        ) : (
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead className={table.head}>
+                <tr>
+                  <th scope="col" className={table.th}>الوقت</th>
+                  <th scope="col" className={table.th}>النوع</th>
+                  <th scope="col" className={table.th}>الصنف</th>
+                  <th scope="col" className={table.th}>من ← إلى</th>
+                  <th scope="col" className={`${table.th} text-end`}>الكمية</th>
+                  <th scope="col" className={table.th}>المرجع</th>
+                  <th scope="col" className={table.th}>
+                    <span className="sr-only">إجراء</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownMovements.map((m) => {
+                  const meta = MOVEMENT_META[m.type];
+                  return (
+                    <tr key={m.id} className={`${table.row} ${m.reversed ? "opacity-50" : ""}`}>
+                      <td className={`${table.td} whitespace-nowrap text-xs text-ink-500`}>{dateFmt.format(m.occurredAt)}</td>
+                      <td className={table.td}>
+                        <Badge tone={meta.tone} dot>
+                          {meta.label}
+                        </Badge>
+                        {m.reversed ? <span className="ms-1.5 text-[11px] text-ink-500">(معكوسة)</span> : null}
+                        {m.occurredAt.getTime() >= freshSince ? (
+                          <span className="pop-in ms-1.5 inline-block">
+                            <Badge tone="brand">جديد</Badge>
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className={table.td}>
+                        <span className="flex items-center gap-1.5">
+                          <Code>{m.sku}</Code>
+                          {m.serialNumber ? <Badge tone="sky">#{m.serialNumber}</Badge> : m.lotCode ? <Badge tone="violet">{m.lotCode}</Badge> : null}
+                        </span>
+                      </td>
+                      <td className={`${table.td} whitespace-nowrap text-xs`}>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Code muted>{m.fromPath}</Code>
+                          <Icon name="arrow" className="size-3.5 text-ink-300 ltr:rotate-180" />
+                          <Code>{m.toPath}</Code>
+                        </span>
+                      </td>
+                      <td className={`${table.td} text-end font-semibold`}>
+                        <Qty value={m.quantity} />
+                      </td>
+                      <td className={`${table.td} text-xs text-ink-600`}>{m.reference ?? "—"}</td>
+                      <td className={`${table.td} text-end`}>
+                        {canManage && !m.reversed && m.type !== "reversal" && !m.operationId ? <ReverseButton movementId={m.id} /> : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export default function StockPage({ searchParams }: { searchParams: Search }) {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon="stock"
+        title="المخزون"
+        description="كل تغيير في الرصيد حركة بقيد مزدوج قابلة للتدقيق. لا تعديل مباشر للأرصدة، والتصحيح بحركة عكسية."
+        actions={
+          <>
+            <a href="/export/stock.csv" download className={ACTION_LINK}>
+              <Icon name="download" className="size-4" /> الأرصدة CSV
+            </a>
+            <a href="/export/movements.csv" download className={ACTION_LINK}>
+              <Icon name="download" className="size-4" /> الحركات CSV
+            </a>
+            <Link href="/reports" className={ACTION_LINK}>
+              <Icon name="report" className="size-4" /> تقرير مطبوع
+            </Link>
+          </>
+        }
+      />
+      <Suspense fallback={null}>
+        <SimpleGuide page="stock" />
+      </Suspense>
+      <Suspense fallback={<Loading variant="stock" />}>
+        <StockContent searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
