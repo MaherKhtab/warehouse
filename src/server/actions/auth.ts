@@ -6,6 +6,7 @@ import { listUserStores } from "@/core/services/memberships";
 import type { ActionState } from "@/lib/action-state";
 import { fail, text, toErrorState } from "../action-utils";
 import { getAuth } from "../auth";
+import { isPlatformAdminEmail } from "../auth/session";
 import { getDatabase } from "../db";
 
 /** يمنع إعادة التوجيه المفتوح: مسار داخلي فقط. */
@@ -30,9 +31,14 @@ export async function signInAction(_prev: ActionState, fd: FormData): Promise<Ac
   try {
     const auth = await getAuth();
     const result = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
-    const selected = await autoSelectSingleStore(result.user.id, result.token);
     const next = text(fd, "next");
-    destination = next ? safeNext(next) : selected ? "/stock" : "/stores";
+    if (isPlatformAdminEmail(result.user.email)) {
+      // مالك المنصة يدخل إلى لوحة الإدارة، لا إلى مستودع كزبون
+      destination = next ? safeNext(next) : "/admin";
+    } else {
+      const selected = await autoSelectSingleStore(result.user.id, result.token);
+      destination = next ? safeNext(next) : selected ? "/stock" : "/stores";
+    }
   } catch (error) {
     return toErrorState(error);
   }

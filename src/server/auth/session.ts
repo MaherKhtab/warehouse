@@ -113,9 +113,13 @@ export const getTrialLock = cache(async (): Promise<{ tenantName: string } | nul
 /** مالك المنصة: بريده ضمن PLATFORM_ADMIN_EMAILS (مفصولة بفواصل). يُتحقق منه على الخادم فقط. */
 export async function isPlatformAdmin(): Promise<boolean> {
   const session = await getSession();
+  return Boolean(session && isPlatformAdminEmail(session.user.email));
+}
+
+export function isPlatformAdminEmail(email: string): boolean {
   const allowed = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return Boolean(session && allowed.includes(session.user.email.toLowerCase()));
+  return allowed.includes(email.trim().toLowerCase());
 }

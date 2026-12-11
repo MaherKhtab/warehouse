@@ -32,7 +32,7 @@ import { EnterpriseSuite, FeatureShowcase, HowItWorks } from "@/components/marke
 import { LowStockAlert } from "@/components/stock/LowStockAlert";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { Loading, PageHeader } from "@/components/ui/layout";
-import { getSession, getStoreContext } from "@/server/auth/session";
+import { getSession, getStoreContext, isPlatformAdmin } from "@/server/auth/session";
 import { getUiMode } from "@/server/ui-mode";
 
 const ACTIONS: readonly { href: string; title: string; text: string; icon: IconName; min: MemberRole }[] = [
@@ -96,7 +96,7 @@ function greeting(minutes: number): string {
 
 async function Dashboard() {
   const ctx = await getStoreContext();
-  if (!ctx) redirect("/stores");
+  if (!ctx) redirect((await isPlatformAdmin()) ? "/admin" : "/stores");
   const [data, daily, lowStock, tower] = await Promise.all([
     getDockData(ctx.db, ctx.tenant.id, 30),
     getDailyFlow(ctx.db, ctx.tenant.id, 30),
