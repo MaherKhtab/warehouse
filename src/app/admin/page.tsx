@@ -37,7 +37,9 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
     if (!trial.enforced) return { label: `تجربة (الحد موقوف) · ${left ?? "—"} يوماً`, tone: "sky" as const, expired: false };
     return left === 0 ? { label: "انتهت التجربة · قراءة فقط", tone: "rose" as const, expired: true } : { label: `تجربة · متبقٍ ${left} يوماً`, tone: "amber" as const, expired: false };
   };
-  const lockedTotal = all.reduce((n, t) => n + t.disabled.length, 0);
+  const subscribers = all.filter((t) => t.plan !== "trial").length;
+  const trialCount = all.length - subscribers;
+  const expiredCount = all.filter((t) => trialOf(t).expired).length;
   const q = typeof (await searchParams).q === "string" ? ((await searchParams).q as string).trim().toLowerCase() : "";
   const matching = q
     ? all.filter((t) => t.name.toLowerCase().includes(q) || t.slug.includes(q) || t.ownerEmails.some((e) => e.toLowerCase().includes(q)))
@@ -49,9 +51,9 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
     <div className="space-y-6">
       <StatStrip label="ملخص المنصة">
         <Stat icon="members" label={`العملاء المسجلون · +${users.lastWeek} هذا الأسبوع`} value={users.total} />
-        <Stat icon="stores" label="المتاجر" value={all.length} />
-        <Stat icon="history" tone="emerald" label="متاجر نشطة آخر 7 أيام" value={activeWeek} />
-        <Stat icon="tag" tone={lockedTotal ? "amber" : "emerald"} label="ميزات مقفلة (إجمالي)" value={lockedTotal} />
+        <Stat icon="shield" tone="emerald" label="مشتركون (مفعّل دائم)" value={subscribers} />
+        <Stat icon="stores" tone="sky" label={`في التجربة · ${expiredCount} انتهت`} value={trialCount} />
+        <Stat icon="history" label="متاجر نشطة آخر 7 أيام" value={activeWeek} />
       </StatStrip>
       <Card title="الفترة التجريبية" icon="history" description="كل متجر جديد يبدأ بتجربة كاملة الميزات؛ بعد انتهائها يصبح «قراءة فقط» (البيانات محفوظة) حتى تفعّله">
         <ActionForm action={trialSettingsAction} submitLabel="احفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-4">
