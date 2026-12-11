@@ -1,12 +1,12 @@
 // شريط الفترة التجريبية للعميل: متبقٍ كم يوماً، أو «قراءة فقط» بعد الانتهاء مع طريقة التفعيل.
 // الحالة من قاعدة البيانات (app.trial_state)؛ لا يظهر لمتجر مفعّل دائماً أو حين يُلغي المالك فرض التجربة.
 import { getTrialState } from "@/core/services/trial";
-import { getStoreContext } from "@/server/auth/session";
+import { getStoreContext, getTrialLock } from "@/server/auth/session";
 import { Icon } from "./icons";
 
 export async function TrialBanner() {
   const ctx = await getStoreContext();
-  if (!ctx) return null;
+  if (!ctx || (await getTrialLock())) return null; // المقفل يرى شاشة الإغلاق بدلاً من الشريط
   const st = await getTrialState(ctx.db, ctx.tenant.id);
   if (!st || st.plan !== "trial" || !st.enforced) return null;
   const phone = (process.env.SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");

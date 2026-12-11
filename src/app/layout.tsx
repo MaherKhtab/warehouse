@@ -10,12 +10,13 @@ import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
 import { signOutAction } from "@/server/actions/auth";
 import { setUiModeAction } from "@/server/actions/ui-mode";
 import { getUiMode } from "@/server/ui-mode";
-import { getFeatures, getSession, getStoreContext, isPlatformAdmin } from "@/server/auth/session";
+import { getFeatures, getSession, getStoreContext, getTrialLock, isPlatformAdmin } from "@/server/auth/session";
 import type { FeatureId } from "@/core/features";
 import { plexArabic, plexLatin } from "./fonts";
 import { MotionRuntime } from "@/components/motion/MotionRuntime";
 import { BottomTabs } from "@/components/shell/BottomTabs";
 import { TrialBanner } from "@/components/shell/TrialBanner";
+import { TrialGate } from "@/components/shell/TrialGate";
 import "./globals.css";
 
 // وصف المشاركة: يظهر في معاينة الرابط على واتساب وتيليجرام وتويتر (صورة الغلاف + الشعار + العنوان).
@@ -94,6 +95,7 @@ async function navItems(): Promise<NavItem[] | null> {
         { href: "/admin/customers", label: "العملاء", icon: "members", section: "المنصة" },
       ]
     : [];
+  if (await getTrialLock()) return adminItem; // انتهت التجربة: لا تنقل للعميل
   const ctx = await getStoreContext();
   if (!ctx) return [{ href: "/stores", label: "مستودعاتي", icon: "stores" }, ...adminItem];
   const features = await getFeatures();
@@ -152,7 +154,7 @@ function StoreCard({ name, role }: { name: string; role: string }) {
 async function Sidebar() {
   const items = await navItems();
   if (!items) return null;
-  const ctx = await getStoreContext();
+  const ctx = (await getTrialLock()) ? null : await getStoreContext();
   return (
     // شريط جانبي فاتح عائم: لوحة بيضاء بحواف مستديرة تطفو فوق الخلفية الرملية
     <aside className="no-print sticky top-0 hidden h-screen w-[17.5rem] shrink-0 p-3 lg:flex">
@@ -180,7 +182,7 @@ async function Sidebar() {
 
 /** شريط التبويب السفلي للجوال — لمستخدم داخل مستودع فقط. */
 async function MobileTabs() {
-  const ctx = await getStoreContext();
+  const ctx = (await getTrialLock()) ? null : await getStoreContext();
   return ctx ? <BottomTabs /> : null;
 }
 
@@ -214,7 +216,8 @@ async function TopBar() {
       </header>
     );
   }
-  const [ctx, items] = await Promise.all([getStoreContext(), navItems()]);
+  const [store, items, lock] = await Promise.all([getStoreContext(), navItems(), getTrialLock()]);
+  const ctx = lock ? null : store;
   const initials = session.user.name.trim().slice(0, 1);
   return (
     <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
@@ -284,7 +287,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Suspense fallback={null}>
               <TrialBanner />
             </Suspense>
-            <main className="page-enter mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 lg:pb-10">{children}</main>
+            <main className="page-enter mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 lg:pb-10">
+              <Suspense fallback={null}>
+                <TrialGate>{children}</TrialGate>
+              </Suspense>
+            </main>
             <Suspense fallback={null}>
               <MobileTabs />
             </Suspense>

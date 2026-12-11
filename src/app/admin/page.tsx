@@ -35,7 +35,7 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
     if (t.plan !== "trial") return { label: "مفعّل دائماً", tone: "emerald" as const, expired: false };
     const left = daysLeft(t.trialEndsAt, now);
     if (!trial.enforced) return { label: `تجربة (الحد موقوف) · ${left ?? "—"} يوماً`, tone: "sky" as const, expired: false };
-    return left === 0 ? { label: "انتهت التجربة · قراءة فقط", tone: "rose" as const, expired: true } : { label: `تجربة · متبقٍ ${left} يوماً`, tone: "amber" as const, expired: false };
+    return left === 0 ? { label: "انتهت التجربة · الموقع مغلق", tone: "rose" as const, expired: true } : { label: `تجربة · متبقٍ ${left} يوماً`, tone: "amber" as const, expired: false };
   };
   const subscribers = all.filter((t) => t.plan !== "trial").length;
   const trialCount = all.length - subscribers;
@@ -55,7 +55,7 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
         <Stat icon="stores" tone="sky" label={`في التجربة · ${expiredCount} انتهت`} value={trialCount} />
         <Stat icon="history" label="متاجر نشطة آخر 7 أيام" value={activeWeek} />
       </StatStrip>
-      <Card title="الفترة التجريبية" icon="history" description="كل متجر جديد يبدأ بتجربة كاملة الميزات؛ بعد انتهائها يصبح «قراءة فقط» (البيانات محفوظة) حتى تفعّله">
+      <Card title="الفترة التجريبية" icon="history" description="كل متجر جديد يبدأ بتجربة كاملة الميزات؛ بعد انتهائها يُغلق الموقع للعميل برسالة «تواصل مع الدعم» (البيانات محفوظة) حتى تفعّله">
         <ActionForm action={trialSettingsAction} submitLabel="احفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-4">
           <Field label="مدة التجربة (أيام)">
             <input name="days" type="number" min={1} max={365} defaultValue={trial.days} className={`${inputClass} ltr-value w-28`} />
@@ -102,7 +102,7 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
               <>
                 <ActionButton action={trialAction} fields={{ tenantId: t.id, action: "extend" }} label={`تمديد ${trial.days} أيام`} size="xs" />
                 <ActionButton action={trialAction} fields={{ tenantId: t.id, action: "make_permanent" }} label="تفعيل دائم (إلغاء الحد)" variant="primary" size="xs" confirm={`تفعيل «${t.name}» دائماً بلا حد تجربة؟`} />
-                {!trialOf(t).expired ? <ActionButton action={trialAction} fields={{ tenantId: t.id, action: "end_now" }} label="إنهاء الآن" variant="danger" size="xs" confirm={`إنهاء تجربة «${t.name}» الآن؟ يصبح للقراءة فقط.`} /> : null}
+                {!trialOf(t).expired ? <ActionButton action={trialAction} fields={{ tenantId: t.id, action: "end_now" }} label="إنهاء الآن" variant="danger" size="xs" confirm={`إنهاء تجربة «${t.name}» الآن؟ يُغلق الموقع على العميل فوراً.`} /> : null}
               </>
             ) : (
               <ActionButton action={trialAction} fields={{ tenantId: t.id, action: "back_to_trial" }} label="إعادته للتجربة" variant="danger" size="xs" confirm={`إعادة «${t.name}» إلى التجربة لمدة ${trial.days} أيام؟`} />

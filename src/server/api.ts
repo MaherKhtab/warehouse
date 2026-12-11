@@ -4,6 +4,7 @@ import { DomainError } from "@/core/db/errors";
 import { domainErrorMessage } from "@/core/db/error-messages";
 import type { Database } from "@/core/db/types";
 import { getEnabledFeatures } from "@/core/services/features";
+import { getTrialState } from "@/core/services/trial";
 import { apiDatabase, authenticateApiKey, type ApiPrincipal } from "@/core/services/integrations";
 import { getRuntime } from "./db";
 
@@ -48,6 +49,8 @@ export async function apiContext(req: Request, opts: { write: boolean }): Promis
   const principal = await authenticateApiKey(app, raw);
   if (!principal) return apiError(401, "UNAUTHORIZED", "مفتاح API غير صالح أو ملغى");
   const db = apiDatabase(app, principal);
+  const trial = await getTrialState(db, principal.tenantId);
+  if (trial?.expired) return apiError(403, "TRIAL_EXPIRED", "انتهت الفترة التجريبية لهذا المتجر. تواصل مع الدعم لتفعيل الاشتراك.");
   const features = await getEnabledFeatures(db, principal.tenantId);
   if (!features.has("api")) return apiError(403, "FEATURE_DISABLED", "واجهة API غير مفعّلة لهذا المتجر");
   if (opts.write && !principal.canWrite) return apiError(403, "READ_ONLY_KEY", "هذا المفتاح للقراءة فقط");

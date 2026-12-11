@@ -1,6 +1,6 @@
 // تصدير CSV: الرصيد الحالي وسجل الحركات، عبر سياق المتجر الموثّق (RLS) فقط.
 import { exportMovementsCsv, exportStockCsv } from "@/core/services/export";
-import { requireStore } from "@/server/auth/session";
+import { getTrialLock, requireStore } from "@/server/auth/session";
 
 const FILES = {
   "stock.csv": { build: exportStockCsv, name: "stock" },
@@ -12,6 +12,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
   const spec = FILES[file as keyof typeof FILES];
   if (!spec) return new Response("غير موجود", { status: 404 });
   const ctx = await requireStore();
+  if (await getTrialLock()) return new Response("انتهت الفترة التجريبية. تواصل مع الدعم لتفعيل الاشتراك.", { status: 403 });
   const csv = await spec.build(ctx.db, ctx.tenant.id);
   const date = new Date().toISOString().slice(0, 10);
   return new Response(csv, {

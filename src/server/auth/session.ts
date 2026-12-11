@@ -2,6 +2,7 @@
 // والمتجر النشط من الجلسة نفسها ثم يُتحقق من العضوية داخل قاعدة البيانات (app.enter_tenant).
 // لا يُقبل أي tenantId من مدخلات العميل أو كوكي غير موقّع.
 import { getEnabledFeatures, assertFeature } from "@/core/services/features";
+import { getTrialState } from "@/core/services/trial";
 import type { FeatureId } from "@/core/features";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -97,6 +98,17 @@ export async function requireFeature(feature: FeatureId, minRole: MemberRole = "
   assertFeature(await getFeatures(), feature);
   return ctx;
 }
+
+/**
+ * قفل انتهاء التجربة: المتجر النشط تجريبي وانتهت مدته (والفرض مفعّل) → يُغلق الموقع كله للعميل.
+ * يعيد اسم المتجر المقفل، أو null إن لم يكن هناك قفل. مالك المنصة لا يُقفل عليه أبداً.
+ */
+export const getTrialLock = cache(async (): Promise<{ tenantName: string } | null> => {
+  const ctx = await getStoreContext();
+  if (!ctx || (await isPlatformAdmin())) return null;
+  const st = await getTrialState(ctx.db, ctx.tenant.id);
+  return st?.expired ? { tenantName: ctx.tenant.name } : null;
+});
 
 /** مالك المنصة: بريده ضمن PLATFORM_ADMIN_EMAILS (مفصولة بفواصل). يُتحقق منه على الخادم فقط. */
 export async function isPlatformAdmin(): Promise<boolean> {
