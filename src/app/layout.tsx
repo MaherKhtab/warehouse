@@ -97,7 +97,7 @@ async function navItems(): Promise<NavItem[] | null> {
     : [];
   if (await getTrialLock()) return adminItem; // انتهت التجربة: لا تنقل للعميل
   const ctx = await getStoreContext();
-  if (!ctx) return [{ href: "/stores", label: "مستودعاتي", icon: "stores" }, ...adminItem];
+  if (!ctx) return admin ? adminItem : [{ href: "/stores", label: "مستودعاتي", icon: "stores" }];
   const features = await getFeatures();
   const source = (await getUiMode()) === "simple" ? SIMPLE_NAV : NAV;
   return [
@@ -216,7 +216,7 @@ async function TopBar() {
       </header>
     );
   }
-  const [store, items, lock] = await Promise.all([getStoreContext(), navItems(), getTrialLock()]);
+  const [store, items, lock, admin] = await Promise.all([getStoreContext(), navItems(), getTrialLock(), isPlatformAdmin()]);
   const ctx = lock ? null : store;
   const initials = session.user.name.trim().slice(0, 1);
   return (
@@ -241,12 +241,21 @@ async function TopBar() {
         <span className="ms-auto flex items-center gap-2 sm:gap-3">
           {ctx ? <SyncIndicator userId={session.user.id} tenantId={ctx.tenant.id} /> : null}
           <SoundToggle />
-          <Link
-            href="/stores"
-            className="hidden max-w-[14rem] truncate rounded-full bg-white px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
-          >
-            {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : "اختر مستودعاً"}
-          </Link>
+          {admin && !ctx ? (
+            <Link
+              href="/admin"
+              className="hidden rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-500 sm:inline-block"
+            >
+              مدير المنصة
+            </Link>
+          ) : (
+            <Link
+              href="/stores"
+              className="hidden max-w-[14rem] truncate rounded-full bg-white px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
+            >
+              {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : "اختر مستودعاً"}
+            </Link>
+          )}
           <span className="flex items-center gap-2">
             <span
               className="flex size-8 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600"

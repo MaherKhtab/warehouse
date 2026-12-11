@@ -5,7 +5,8 @@ import { ROLE_LABELS, listUserStores } from "@/core/services/memberships";
 import { StoreForm } from "@/components/stores/StoreForm";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { selectStoreAction } from "@/server/actions/stores";
-import { getStoreContext, requireUser } from "@/server/auth/session";
+import { redirect } from "next/navigation";
+import { getStoreContext, isPlatformAdmin, requireUser } from "@/server/auth/session";
 import { getDatabase } from "@/server/db";
 import { btn } from "@/components/ui/styles";
 import { Icon, type IconName } from "@/components/shell/icons";
@@ -93,9 +94,18 @@ async function FirstRun() {
   );
 }
 
+/** مدير المنصة لا يملك مستودعات: صفحة «مستودعاتي» تحوّله إلى لوحة الإدارة. */
+async function AdminRedirect() {
+  if (await isPlatformAdmin()) redirect("/admin");
+  return null;
+}
+
 export default function StoresPage() {
   return (
     <div className="space-y-6">
+      <Suspense fallback={null}>
+        <AdminRedirect />
+      </Suspense>
       <PageHeader
         icon="stores"
         title="مستودعاتي"

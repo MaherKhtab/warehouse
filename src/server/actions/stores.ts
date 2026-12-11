@@ -9,7 +9,7 @@ import { seedDemoWarehouse } from "@/core/services/demo-seed";
 import { createTenant, updateTenantSectors } from "@/core/services/tenants";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, text, toErrorState } from "../action-utils";
-import { requireStore, requireUser, setActiveStore } from "../auth/session";
+import { isPlatformAdmin, requireStore, requireUser, setActiveStore } from "../auth/session";
 import { getDatabase } from "../db";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -26,6 +26,7 @@ export async function createStoreAction(_prev: ActionState, fd: FormData): Promi
   if (!SLUG_RE.test(slug)) {
     return fail("المعرّف: أحرف إنجليزية صغيرة وأرقام وشرطة، من 2 إلى 63 حرفاً", [{ key: "slug", message: "غير صالح" }]);
   }
+  if (await isPlatformAdmin()) return fail("حساب مدير المنصة لا يُنشئ مستودعات. للتجربة كزبون سجّل حساباً ببريد آخر.");
   try {
     const session = await requireUser();
     const db = await getDatabase();
