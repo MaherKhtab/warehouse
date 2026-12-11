@@ -5,7 +5,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE_PREFIX } from "@/server/auth/cookie";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/signup"]);
+const PUBLIC_PATHS = new Set(["/", "/login", "/signup", "/api/health"]);
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

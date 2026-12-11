@@ -9,7 +9,8 @@ services:
     buildCommand: npm ci && npm run build
     # الترحيلات الجديدة تُطبَّق تلقائياً عند كل تشغيل (لا شيء إن كانت القاعدة محدّثة)
     startCommand: npm run db:migrate && npx next start
-    healthCheckPath: /login
+    # فحص لا يلمس قاعدة البيانات (لا يمنع Neon من النوم)
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"

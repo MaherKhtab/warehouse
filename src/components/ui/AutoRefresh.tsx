@@ -1,22 +1,13 @@
 "use client";
-// تحديث حي هادئ: يعيد جلب بيانات الخادم كل N ثانية ما دام التبويب ظاهراً (لا شيء في الخلفية).
+// تحديث حي هادئ: يعيد جلب بيانات الخادم كل N ثانية ما دام التبويب ظاهراً والمستخدم نشطاً،
+// ويتوقف بعد دقيقتين بلا تفاعل حتى لا يُبقي قاعدة البيانات مستيقظة.
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useCallback } from "react";
+import { useActiveInterval } from "@/lib/use-active-interval";
 
 export function AutoRefresh({ seconds = 20 }: { seconds?: number }) {
   const router = useRouter();
-  useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      clearInterval(timer);
-      if (document.visibilityState === "visible") timer = setInterval(() => router.refresh(), seconds * 1000);
-    };
-    start();
-    document.addEventListener("visibilitychange", start);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", start);
-    };
-  }, [router, seconds]);
+  const refresh = useCallback(() => router.refresh(), [router]);
+  useActiveInterval(refresh, seconds * 1000);
   return null;
 }

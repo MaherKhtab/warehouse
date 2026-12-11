@@ -1,7 +1,8 @@
 "use client";
 // سجل التدقيق الحي: يبدأ بآخر الأحداث من الخادم، ثم يستطلع الجديد كل 4 ثوانٍ (أثناء ظهور التبويب فقط).
 // الأحداث الجديدة تدخل بـ feedback-in؛ لا حركة مستمرة.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useActiveInterval } from "@/lib/use-active-interval";
 import type { AuditEvent } from "@/core/services/analytics";
 import { fetchAuditAction } from "@/server/actions/wms";
 import { Badge, type Tone } from "@/components/ui/kit";
@@ -73,26 +74,26 @@ export function AuditFeed({ initial, names }: { initial: readonly AuditEvent[]; 
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const latest = useRef<string | null>(initial[0]?.occurredAt ? new Date(initial[0].occurredAt).toISOString() : null);
 
+  const mounted = useRef(true);
   useEffect(() => {
-    let stopped = false;
-    const tick = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const next = await fetchAuditAction(latest.current);
-        if (stopped || next.length === 0) return;
-        latest.current = new Date(next[0]!.occurredAt).toISOString();
-        setFresh(new Set(next.map((e) => e.id)));
-        setEvents((prev) => [...next, ...prev].slice(0, 300));
-      } catch {
-        // الشبكة متقطعة: نحاول في الدورة القادمة
-      }
-    };
-    const id = window.setInterval(() => void tick(), 4000);
+    mounted.current = true;
     return () => {
-      stopped = true;
-      window.clearInterval(id);
+      mounted.current = false;
     };
   }, []);
+  const tick = useCallback(async () => {
+    try {
+      const next = await fetchAuditAction(latest.current);
+      if (!mounted.current || next.length === 0) return;
+      latest.current = new Date(next[0]!.occurredAt).toISOString();
+      setFresh(new Set(next.map((e) => e.id)));
+      setEvents((prev) => [...next, ...prev].slice(0, 300));
+    } catch {
+      // الشبكة متقطعة: نحاول في الدورة القادمة
+    }
+  }, []);
+  // كل 10 ثوانٍ أثناء الاستخدام فقط؛ يتوقف بعد دقيقتين بلا تفاعل (لا يوقظ قاعدة البيانات)
+  useActiveInterval(() => void tick(), 10_000);
 
   return (
     <div className="space-y-3">
@@ -101,7 +102,7 @@ export function AuditFeed({ initial, names }: { initial: readonly AuditEvent[]; 
           <span className="sync-ping absolute inset-0 rounded-full bg-emerald-500" />
           <span className="relative size-2 rounded-full bg-emerald-500" />
         </span>
-        مباشر — يتحدث تلقائياً
+        مباشر — يتحدث تلقائياً أثناء استخدامك للصفحة
       </p>
       <ol className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5" aria-live="polite">
         {events.map((e) => (
