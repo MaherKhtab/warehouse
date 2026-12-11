@@ -89,8 +89,8 @@ const PRODUCTS: readonly DemoProduct[] = [
     cost: "78.00",
     attributes: { manufacturer: "درع للسلامة المهنية", part_number: "CR-5", storage: "dry" },
     variants: [
-      { sku: "GLV-M", reorderPoint: "10", name: "مقاس M", attributes: { size: "M", pack_size: 12 } },
-      { sku: "GLV-L", reorderPoint: "30", name: "مقاس L", attributes: { size: "L", pack_size: 12 } },
+      { sku: "GLV-M", reorderPoint: "10", name: "مقاس وسط", attributes: { size: "وسط", pack_size: 12 } },
+      { sku: "GLV-L", reorderPoint: "30", name: "مقاس كبير", attributes: { size: "كبير", pack_size: 12 } },
     ],
   },
   {
@@ -113,8 +113,8 @@ const PRODUCTS: readonly DemoProduct[] = [
     cost: "12.50",
     attributes: { manufacturer: "درع للسلامة المهنية", storage: "dry" },
     variants: [
-      { sku: "VST-L", reorderPoint: "20", name: "مقاس L", attributes: { size: "L", color: "أصفر فسفوري" } },
-      { sku: "VST-XL", reorderPoint: "20", name: "مقاس XL", attributes: { size: "XL", color: "أصفر فسفوري" } },
+      { sku: "VST-L", reorderPoint: "20", name: "مقاس كبير", attributes: { size: "كبير", color: "أصفر فسفوري" } },
+      { sku: "VST-XL", reorderPoint: "20", name: "مقاس كبير جداً", attributes: { size: "كبير جداً", color: "أصفر فسفوري" } },
     ],
   },
   {
