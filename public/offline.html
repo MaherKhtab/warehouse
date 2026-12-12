@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f766e" />
+    <title>دون اتصال · المستودع</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --brand: #0f766e;
+        --brand-soft: rgba(15, 118, 110, 0.1);
+        --ink: #111827;
+        --muted: #4b5563;
+        --canvas: #f6f4ef;
+        --amber: #b45309;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-block-size: 100%; }
+      body {
+        display: grid;
+        place-items: center;
+        min-block-size: 100dvh;
+        padding: 1.5rem;
+        padding-block-end: max(1.5rem, env(safe-area-inset-bottom));
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, "Noto Sans Arabic", system-ui, sans-serif;
+        line-height: 1.7;
+        -webkit-tap-highlight-color: transparent;
+      }
+      main {
+        inline-size: 100%;
+        max-inline-size: 30rem;
+        padding: 2rem 1.75rem;
+        border-radius: 1.75rem;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 12px 32px -12px rgba(17, 24, 39, 0.12);
+        text-align: start;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding-block: 0.3rem;
+        padding-inline: 0.75rem;
+        border-radius: 999px;
+        background: #fffbeb;
+        color: var(--amber);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: #f59e0b; }
+      h1 { margin-block: 1rem 0.5rem; font-size: 1.35rem; }
+      p { margin-block: 0 1.25rem; color: var(--muted); font-size: 0.95rem; }
+      .actions { display: grid; gap: 0.6rem; }
+      a.btn, button.btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-block-size: 3.25rem;
+        padding-inline: 1.1rem;
+        border: 0;
+        border-radius: 1rem;
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .primary { background: var(--brand); color: #fff; }
+      .secondary { background: var(--brand-soft); color: var(--brand); }
+      .ghost { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(17, 24, 39, 0.1); }
+      .hint { font-size: 0.75rem; font-weight: 400; opacity: 0.85; }
+      .btn[aria-disabled="true"] { opacity: 0.55; }
+      .note { margin-block: 1.25rem 0; font-size: 0.8rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge" role="status"><span class="dot" aria-hidden="true"></span>لا يوجد اتصال بالإنترنت</span>
+      <h1>هذه الصفحة غير محفوظة على جهازك بعد</h1>
+      <p>
+        لم تُفتح هذه الصفحة على هذا الجهاز من قبل، فلا نسخة منها للعمل دون اتصال. يمكنك متابعة العمل من شاشة
+        التشغيل الميداني: الحركات تُحفظ على الجهاز وتُرسل تلقائياً عند عودة الإنترنت.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="/floor" data-page="/floor">
+          <span>فتح التشغيل الميداني</span><span class="hint" data-hint></span>
+        </a>
+        <a class="btn secondary" href="/stock" data-page="/stock">
+          <span>المخزون والحركات</span><span class="hint" data-hint></span>
+        </a>
+        <button class="btn ghost" type="button" id="retry"><span>إعادة المحاولة</span></button>
+      </div>
+      <p class="note">ستُعاد محاولة فتح الصفحة تلقائياً فور عودة الاتصال.</p>
+    </main>
+    <script>
+      (function () {
+        document.getElementById("retry").addEventListener("click", function () {
+          location.reload();
+        });
+        window.addEventListener("online", function () {
+          location.reload();
+        });
+        // يوضّح أي الشاشات محفوظة على الجهاز فعلاً (تُخزن عند أول زيارة لها مع الاتصال)
+        if (!("caches" in window)) return;
+        caches.keys().then(function (names) {
+          var pages = names.filter(function (n) { return n.indexOf("wh-pages-") === 0; })[0];
+          if (!pages) return null;
+          return caches.open(pages);
+        }).then(function (cache) {
+          document.querySelectorAll("[data-page]").forEach(function (link) {
+            var hint = link.querySelector("[data-hint]");
+            var lookup = cache ? cache.match(link.getAttribute("data-page"), { ignoreSearch: true }) : Promise.resolve(null);
+            lookup.then(function (hit) {
+              if (hit) {
+                hint.textContent = "متاحة دون اتصال";
+              } else {
+                hint.textContent = "غير محفوظة بعد";
+                link.setAttribute("aria-disabled", "true");
+              }
+            });
+          });
+        }).catch(function () {});
+      })();
+    </script>
+  </body>
+</html>

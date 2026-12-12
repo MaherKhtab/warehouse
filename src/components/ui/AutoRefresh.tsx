@@ -7,7 +7,11 @@ import { useActiveInterval } from "@/lib/use-active-interval";
 
 export function AutoRefresh({ seconds = 20 }: { seconds?: number }) {
   const router = useRouter();
-  const refresh = useCallback(() => router.refresh(), [router]);
+  // دون اتصال: لا تحديث. فشل جلب RSC يجعل Next يعيد تحميل الصفحة كاملة، فتتكرر إعادة التحميل
+  // من النسخة المخزنة كل N ثانية وتقطع عمل المستخدم.
+  const refresh = useCallback(() => {
+    if (navigator.onLine) router.refresh();
+  }, [router]);
   useActiveInterval(refresh, seconds * 1000);
   return null;
 }

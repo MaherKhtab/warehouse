@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { EDITION } from "@/core/edition";
 import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
+import { ServiceWorkerRegistrar } from "@/components/offline/ServiceWorkerRegistrar";
 import { SoundToggle } from "@/components/ui/SoundToggle";
 import { MobileNav, SideNav, type NavItem } from "@/components/shell/Navigation";
 import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
@@ -29,6 +30,8 @@ export const metadata: Metadata = {
   title: { default: EDITION.fullName, template: `%s · ${EDITION.name}` },
   description: SHARE_DESCRIPTION,
   applicationName: EDITION.name,
+  // تثبيت التطبيق على iOS (بيان التطبيق نفسه في app/manifest.ts)
+  appleWebApp: { capable: true, title: EDITION.name, statusBarStyle: "default" },
   openGraph: {
     type: "website",
     locale: "ar_SA",
@@ -72,6 +75,9 @@ const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRo
   { section: "التكامل", href: "/billing", label: "فوترة 3PL", icon: "receipt", min: "manager", feature: "billing" },
   { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
 ];
+
+/** الشاشات التي تُخزن مسبقاً للعمل دون اتصال حتى لو لم تُفتح بعد (إن كانت ضمن تنقل المستخدم). */
+const OFFLINE_ESSENTIALS = ["/floor", "/stock", "/"] as const;
 
 // الوضع البسيط: ست صفحات بكلمات يومية لمن لم يستخدم نظام مستودعات من قبل. كل ما سواها في «الوضع الكامل».
 const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: MemberRole; section: string; feature?: FeatureId }[] = [
@@ -191,6 +197,8 @@ async function TopBar() {
   if (!session) {
     return (
       <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
+        {/* بلا جلسة: يمسح الـ SW أي صفحات مخزنة لمستخدم سابق */}
+        <ServiceWorkerRegistrar scope={null} warm={[]} />
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <BrandMark className="size-8" />
@@ -219,8 +227,12 @@ async function TopBar() {
   const [store, items, lock, admin] = await Promise.all([getStoreContext(), navItems(), getTrialLock(), isPlatformAdmin()]);
   const ctx = lock ? null : store;
   const initials = session.user.name.trim().slice(0, 1);
+  // نطاق التخزين دون اتصال: تغيّر المستخدم أو المتجر يمسح الصفحات المخزنة على الجهاز
+  const offlineScope = `${session.user.id}:${ctx?.tenant.id ?? ""}`;
+  const offlineWarm = ctx ? OFFLINE_ESSENTIALS.filter((href) => items?.some((i) => i.href === href)) : [];
   return (
     <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
+      <ServiceWorkerRegistrar scope={offlineScope} warm={offlineWarm} />
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
         {items ? (
           <MobileNav
