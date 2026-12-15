@@ -2,6 +2,7 @@
 // «نبض المستودع» — أرقام كبيرة حيّة ومنحنى يومي للوارد والصادر، بأسلوب منصات البيانات الاحترافية.
 // كل رقم من الدفتر مباشرة (getDailyFlow + getDockData). المنحنى يُرسم مرة عند الظهور (transform فقط)،
 // والمؤشر يُظهر أرقام أي يوم. ثابت تحت تقليل الحركة.
+import { TERMS } from "@/core/edition";
 import { useEffect, useRef } from "react";
 import { CountUp } from "@/components/motion/CountUp";
 import type { DailyFlow } from "@/core/services/dashboard";
@@ -136,7 +137,7 @@ export function LivePulse({
         <div className="flex items-center gap-2.5">
           <span className="pulse-live" aria-hidden="true" />
           <h2 id="pulse-title" className="text-lg font-semibold text-ink-900">
-            نبض المستودع
+            نبض {TERMS.thePlace}
           </h2>
         </div>
         <span

@@ -1,4 +1,5 @@
 # استضافة مجانية على Render (Blueprint). قاعدة البيانات على Neon المجانية (انظر DEPLOY.md).
+# خدمتان من نفس الكود: «المستودع» و«منزلي» (القطع المنزلية) — لكل منهما رابطه وقاعدة بياناته المنفصلة.
 # الخطة المجانية تنام بعد 15 دقيقة بلا زيارات، وأول زيارة بعدها تستغرق قرابة دقيقة.
 services:
   - type: web
@@ -14,6 +15,33 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: warehouse
+
+  # «منزلي» — متاجر القطع والأدوات المنزلية. نفس الكود بإصدار homeware، وقاعدة Neon مستقلة (مشروع Neon آخر).
+  - type: web
+    name: manzili
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:migrate && npx next start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: homeware
       - key: DATABASE_URL
         sync: false
       - key: MIGRATION_DATABASE_URL

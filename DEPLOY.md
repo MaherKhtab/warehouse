@@ -32,6 +32,8 @@
    - `DATABASE_URL` و`MIGRATION_DATABASE_URL` و`BETTER_AUTH_SECRET`: من `.env.cloud.local`.
    - `PLATFORM_ADMIN_EMAILS`: بريدك (أو أكثر من بريد مفصول بفواصل لمساعديك في الإدارة).
    - `BETTER_AUTH_URL`: رابط الموقع الذي يعطيك إياه Render، مثل `https://warehouse-xxxx.onrender.com`.
+   - `LICENSE_SIGNING_SECRET` (اختياري): سرّ توقيع تراخيص الأوفلاين (35 يوماً). إن لم يُضبط يُستخدم `BETTER_AUTH_SECRET`.
+     تغييره يُبطل تراخيص كل الأجهزة، فتتجدد تلقائياً عند أول اتصال.
 3. بعد أول نشر: افتح الرابط وسجّل ببريدك، ثم افتح `/admin` و`/admin/customers`.
 
 ## متى تنتقل للمدفوع
@@ -39,3 +41,46 @@
 - **Render** أولاً (أرخص خطة مدفوعة لا تنام) عندما يزعج العملاءَ انتظارُ الدقيقة بعد النوم.
 - **Neon** عندما تقترب من 100 ساعة حوسبة (تظهر في لوحة Neon ← Usage)، تقريباً عند 20–30 عميلاً يستخدمون النظام يومياً.
 - الترقية لا تتطلب أي تغيير في الكود.
+
+## موقع «منزلي» (القطع والأدوات المنزلية) — موقع مستقل من نفس الكود
+
+«منزلي» إصدار يُباع منفصلاً: اسمه وشعاره وألوانه وصفحته العامة وبياناته التجريبية خاصة به، وأدوات المستودعات
+الثقيلة (الأرصفة، الموجات، الطبليات، برج المراقبة، فوترة 3PL، API) غير موجودة فيه إطلاقاً (روابطها 404).
+زبونه لا يرى أي أثر لموقع «المستودع»، ولا يشترك معه في حسابات ولا بيانات.
+
+| | المستودع | منزلي |
+| --- | --- | --- |
+| خدمة Render | `warehouse` | `manzili` |
+| `NEXT_PUBLIC_APP_EDITION` | `warehouse` | `homeware` |
+| قاعدة البيانات | مشروع Neon الأول | **مشروع Neon ثانٍ مستقل** |
+| ملف القيم | `.env.cloud.local` | `.env.cloud.homeware.local` |
+
+### 1) قاعدة بيانات «منزلي» (مرة واحدة)
+
+أنشئ **مشروعاً جديداً** على Neon (لا قاعدة إضافية داخل المشروع الأول: الأدوار مشتركة على مستوى الخادم،
+وإعدادها مرة ثانية يجدد كلمات مرور «المستودع» ويقطعه — والسكربت يرفض ذلك تلقائياً). ثم من مجلد `warehouse`:
+
+```powershell
+$env:NEXT_PUBLIC_APP_EDITION="homeware"
+$env:CLOUD_ADMIN_URL="<رابط مشروع منزلي من Neon>"
+npm run db:cloud-setup
+```
+
+تُكتب القيم في `.env.cloud.homeware.local`.
+
+### 2) الموقع على Render
+
+ملف `render.yaml` يعرّف الخدمتين. من لوحة Render: **Blueprint** ← **Sync** فتظهر خدمة `manzili`، واملأ متغيراتها
+من `.env.cloud.homeware.local` (`DATABASE_URL`، `MIGRATION_DATABASE_URL`، `BETTER_AUTH_SECRET`)، و`BETTER_AUTH_URL`
+برابطها (مثل `https://manzili-xxxx.onrender.com`)، و`PLATFORM_ADMIN_EMAILS` ببريدك. لوحة الإدارة `/admin` في كل موقع
+تخص زبائنه وحده.
+
+### التشغيل المحلي
+
+```powershell
+npm run dev            # المستودع  → http://localhost:3100  (قاعدة .data/pglite)
+npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .data/pglite-homeware)
+```
+
+يعملان معاً بجلسات منفصلة، ويُبنى كل منهما في مجلده (`.next` و`.next-homeware`).
+أيقونات «منزلي» وصورة المشاركة في `public/brand/homeware/`، وتُولَّد من `icon.svg` بـ `node scripts/brand-homeware.mjs public/brand/homeware`.

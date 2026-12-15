@@ -1,3 +1,4 @@
+import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -15,7 +16,7 @@ async function SignUpContent() {
 
 export default function SignUpPage() {
   return (
-    <AuthShell title="حساب جديد" subtitle="أنشئ حسابك، ثم مستودعك ببيانات تجريبية جاهزة.">
+    <AuthShell title="حساب جديد" subtitle={`أنشئ حسابك، ثم ${TERMS.yourPlace} ببيانات تجريبية جاهزة.`}>
       <Suspense fallback={<Loading variant="lines" />}>
         <SignUpContent />
       </Suspense>

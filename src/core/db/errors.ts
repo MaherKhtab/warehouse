@@ -25,6 +25,7 @@ export type DomainErrorCode =
   | "DOCK_CONFLICT"
   | "PACK_RULE"
   | "TRIAL_EXPIRED"
+  | "SUBSCRIPTION_INACTIVE"
   | "VALIDATION";
 
 export class DomainError extends Error {
@@ -60,6 +61,7 @@ const SQLSTATE_MAP: Readonly<Record<string, DomainErrorCode>> = {
   W0018: "DOCK_CONFLICT",
   W0019: "PACK_RULE",
   W0020: "TRIAL_EXPIRED",
+  W0021: "SUBSCRIPTION_INACTIVE",
   "23505": "ALREADY_EXISTS",
   "23503": "NOT_FOUND",
   "42501": "PERMISSION_DENIED",

@@ -1,5 +1,6 @@
 "use client";
 // إدارة الأعضاء (للمالك): إضافة بالبريد، تغيير الدور، الإزالة.
+import { TERMS } from "@/core/edition";
 import { MEMBER_ROLES, ROLE_LABELS, type MemberRole } from "@/core/roles";
 import { addMemberAction, removeMemberAction, updateMemberRoleAction } from "@/server/actions/members";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
@@ -53,7 +54,7 @@ export function MemberRowActions({ userId, role, label }: { userId: string; role
       </form>
       <form
         onSubmit={(e) => {
-          if (!window.confirm(`إزالة ${label} من المستودع؟`)) return e.preventDefault();
+          if (!window.confirm(`إزالة ${label} من ${TERMS.thePlace}؟`)) return e.preventDefault();
           remove.onSubmit(e);
         }}
       >

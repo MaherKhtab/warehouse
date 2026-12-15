@@ -1,4 +1,5 @@
 // أيقونات خطية موحّدة (24×24، سماكة 1.75) — مرسومة للمشروع بلا مكتبة خارجية.
+import { EDITION } from "@/core/edition";
 import type { SVGProps } from "react";
 
 export type IconName =
@@ -30,9 +31,114 @@ export type IconName =
   | "plug"
   | "receipt"
   | "tasks"
-  | "package";
+  | "package"
+  // لوحة الأصناف في «منزلي»
+  | "home"
+  | "cart"
+  | "folder"
+  | "percent"
+  | "printer"
+  | "barcode"
+  | "clipboard"
+  | "search"
+  | "chevron"
+  | "check"
+  | "x"
+  | "pot"
+  | "knife"
+  | "spray"
+  | "wrench"
+  | "bulb"
+  | "bath"
+  | "gift"
+  | "vase"
+  | "jar"
+  | "plate";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  home: <path d="M4 11.5 12 5l8 6.5M6.5 9.8V19h11V9.8M10 19v-5h4v5" />,
+  cart: (
+    <>
+      <path d="M3.5 5h2l2.2 10h9.6l2-7H7" />
+      <circle cx="9.5" cy="19" r="1.3" />
+      <circle cx="16.5" cy="19" r="1.3" />
+    </>
+  ),
+  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />,
+  percent: (
+    <>
+      <path d="M18 6 6 18" />
+      <circle cx="7.5" cy="7.5" r="2" />
+      <circle cx="16.5" cy="16.5" r="2" />
+    </>
+  ),
+  printer: (
+    <>
+      <path d="M7 9V4h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2" />
+      <path d="M7 14h10v6H7z" />
+    </>
+  ),
+  barcode: <path d="M4 6v12M7 6v12M10.5 6v12M13 6v12M16.5 6v12M20 6v12" />,
+  clipboard: (
+    <>
+      <path d="M9 4.5h6v3H9zM8 6H6.5A1.5 1.5 0 0 0 5 7.5v11A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-11A1.5 1.5 0 0 0 17.5 6H16" />
+      <path d="m9 13 2 2 4-4" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="m20 20-4.5-4.5" />
+    </>
+  ),
+  chevron: <path d="m6 9 6 6 6-6" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  x: <path d="M6 6l12 12M18 6 6 18" />,
+  pot: (
+    <>
+      <path d="M5 10h14v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" />
+      <path d="M3 11h2M19 11h2M8 10V8.5h8V10M12 8.5V7" />
+    </>
+  ),
+  knife: <path d="M4 20 15.5 8.5a3.5 3.5 0 0 1 5 0l-9.8 9.8M8.5 15.5 6 18" />,
+  spray: (
+    <>
+      <path d="M8 9h6v11H8zM9.5 9V6.5h3V9M12.5 7.5H15" />
+      <path d="M17.5 5.5h.01M19.5 7.5h.01M17.5 9.5h.01" />
+    </>
+  ),
+  wrench: <path d="M14.5 5.5a4 4 0 0 0-5 5L4.5 15.5a2 2 0 0 0 2.8 2.8l5-5a4 4 0 0 0 5-5l-2.5 2.5-2.3-.5-.5-2.3z" />,
+  bulb: (
+    <>
+      <path d="M9 17h6M10 20h4" />
+      <path d="M8.5 14.5A5.5 5.5 0 1 1 15.5 14.5c-.7.6-1 1.3-1 2.5h-5c0-1.2-.3-1.9-1-2.5z" />
+    </>
+  ),
+  bath: (
+    <>
+      <path d="M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+      <path d="M6.5 12V6.5A2 2 0 0 1 10 5M7.5 19l-1 1.5M16.5 19l1 1.5" />
+    </>
+  ),
+  gift: (
+    <>
+      <path d="M4.5 10h15v3h-15zM6 13h12v7H6zM12 10v10" />
+      <path d="M12 10c-1.5-3-5-3.5-5-1.2C7 10 9 10 12 10c3 0 5 0 5-1.2 0-2.3-3.5-1.8-5 1.2z" />
+    </>
+  ),
+  vase: <path d="M9.5 4h5M10 4v2.5c0 1.5-4 3-4 7.5 0 3.5 2.5 6 6 6s6-2.5 6-6c0-4.5-4-6-4-7.5V4" />,
+  jar: (
+    <>
+      <path d="M7 5h10v3H7z" />
+      <path d="M7.5 8h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 18.5v-9A1.5 1.5 0 0 1 7.5 8zM6 13h12" />
+    </>
+  ),
+  plate: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="4.5" />
+    </>
+  ),
   // حلقة المستودع: دائرة بمحطات
   tower: (
     <>
@@ -222,8 +328,19 @@ export function Icon({ name, className = "size-5", ...rest }: { name: IconName }
   );
 }
 
-/** علامة "المستودع": باب رصيف بطرد بلون العلامة. */
+/** علامة الإصدار: «المستودع» باب رصيف بطرد، و«منزلي» سقف بيت ذهبي فوق قِدر على ليل كحلي. */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
+  if (EDITION.id === "homeware") {
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
+        <rect width="32" height="32" rx="9" fill="#0B1B37" />
+        <path d="M6 14.5 16 7l10 7.5" fill="none" stroke="#ECB662" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M10 16.5h12v3a5.5 5.5 0 0 1-5.5 5.5h-1A5.5 5.5 0 0 1 10 19.5z" fill="#F4F1EA" />
+        <path d="M7.5 17.5H10M22 17.5h2.5" stroke="#F4F1EA" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="16" cy="14.6" r="1.3" fill="#ECB662" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
       {/* الهوية النهارية: مربع فيروزي (لون صلب: معرّف التدرج المكرر يختفي حين تكون أول نسخة مخفية)، سقف أبيض، وباب نعناعي */}

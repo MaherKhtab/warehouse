@@ -4,6 +4,7 @@ import { DomainError } from "@/core/db/errors";
 import { domainErrorMessage } from "@/core/db/error-messages";
 import type { Database } from "@/core/db/types";
 import { getEnabledFeatures } from "@/core/services/features";
+import { getLicenseState } from "@/core/services/license";
 import { getTrialState } from "@/core/services/trial";
 import { apiDatabase, authenticateApiKey, type ApiPrincipal } from "@/core/services/integrations";
 import { getRuntime } from "./db";
@@ -49,6 +50,8 @@ export async function apiContext(req: Request, opts: { write: boolean }): Promis
   const principal = await authenticateApiKey(app, raw);
   if (!principal) return apiError(401, "UNAUTHORIZED", "مفتاح API غير صالح أو ملغى");
   const db = apiDatabase(app, principal);
+  const license = await getLicenseState(db, principal.tenantId);
+  if (license && !license.active) return apiError(403, "SUBSCRIPTION_INACTIVE", "اشتراك هذا المتجر موقوف أو منتهٍ. جدّد الاشتراك الشهري لاستخدام API.");
   const trial = await getTrialState(db, principal.tenantId);
   if (trial?.expired) return apiError(403, "TRIAL_EXPIRED", "انتهت الفترة التجريبية لهذا المتجر. تواصل مع الدعم لتفعيل الاشتراك.");
   const features = await getEnabledFeatures(db, principal.tenantId);

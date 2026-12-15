@@ -1,10 +1,30 @@
-// بوابة انتهاء التجربة: بعد انتهاء الفترة التجريبية يُغلق الموقع بالكامل للعميل،
-// وتحلّ محل كل الصفحات شاشة واحدة: الرسالة + التواصل مع الدعم + الخروج. البيانات تبقى محفوظة.
+// بوابة قفل المتجر: بعد انتهاء التجربة، أو إيقاف الاشتراك من مالك المنصة، أو انتهاء الترخيص الشهري
+// يُغلق الموقع بالكامل للعميل، وتحلّ محل كل الصفحات شاشة واحدة: الرسالة + التواصل مع الدعم + الخروج.
+// البيانات تبقى محفوظة (والحركات المعلّقة على الجهاز تبقى في IndexedDB حتى التجديد).
 // التواصل من متغيرات البيئة: SUPPORT_WHATSAPP (رقم دولي) و SUPPORT_EMAIL.
+import { EDITION, TERMS } from "@/core/edition";
 import type { ReactNode } from "react";
 import { signOutAction } from "@/server/actions/auth";
-import { getTrialLock } from "@/server/auth/session";
+import { getTrialLock, type StoreLockReason } from "@/server/auth/session";
 import { Icon } from "./icons";
+
+const COPY: Readonly<Record<StoreLockReason, { title: string; body: (name: string) => string; ask: string }>> = {
+  trial: {
+    title: "انتهت الفترة التجريبية",
+    body: (n) => `توقف الوصول إلى ${TERMS.place} «${n}». بياناتك محفوظة بأمان وتعود كما هي فور تفعيل الاشتراك.`,
+    ask: `انتهت الفترة التجريبية ل${TERMS.place}`,
+  },
+  suspended: {
+    title: `اشتراك ${TERMS.thePlace} موقوف`,
+    body: (n) => `أُوقف اشتراك ${TERMS.place} «${n}». بياناتك وحركاتك المعلّقة على أجهزتك محفوظة، وتُستأنف المزامنة فور إعادة التفعيل.`,
+    ask: `اشتراك ${TERMS.place} موقوف`,
+  },
+  expired: {
+    title: "انتهى الاشتراك الشهري",
+    body: (n) => `انتهت مدة اشتراك ${TERMS.place} «${n}» (35 يوماً). جدّد الاشتراك الشهري وسيعود كل شيء كما هو، بما فيه الحركات المعلّقة على أجهزتك.`,
+    ask: `انتهى الاشتراك الشهري ل${TERMS.place}`,
+  },
+};
 
 export async function TrialGate({ children }: { children: ReactNode }) {
   const lock = await getTrialLock();
@@ -12,7 +32,8 @@ export async function TrialGate({ children }: { children: ReactNode }) {
 
   const phone = (process.env.SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
   const email = (process.env.SUPPORT_EMAIL ?? "").trim();
-  const message = `مرحباً، انتهت الفترة التجريبية لمستودع «${lock.tenantName}» وأرغب بتفعيل الاشتراك.`;
+  const copy = COPY[lock.reason];
+  const message = `مرحباً، ${copy.ask} «${lock.tenantName}» وأرغب بتفعيل الاشتراك.`;
 
   return (
     <section aria-labelledby="trial-ended-title" className="mx-auto flex max-w-lg flex-col items-center py-10 text-center sm:py-16">
@@ -20,11 +41,9 @@ export async function TrialGate({ children }: { children: ReactNode }) {
         <Icon name="history" className="size-8" />
       </span>
       <h1 id="trial-ended-title" className="mt-6 text-2xl font-bold text-ink-900">
-        انتهت الفترة التجريبية
+        {copy.title}
       </h1>
-      <p className="mt-3 text-base leading-relaxed text-ink-600">
-        توقف الوصول إلى مستودع «{lock.tenantName}». بياناتك محفوظة بأمان وتعود كما هي فور تفعيل الاشتراك.
-      </p>
+      <p className="mt-3 text-base leading-relaxed text-ink-600">{copy.body(lock.tenantName)}</p>
       <p className="mt-2 text-base font-medium text-ink-800">للتفعيل، تواصل مع الدعم:</p>
 
       <div className="mt-6 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
@@ -40,7 +59,7 @@ export async function TrialGate({ children }: { children: ReactNode }) {
         ) : null}
         {email ? (
           <a
-            href={`mailto:${email}?subject=${encodeURIComponent("تفعيل اشتراك المستودع")}&body=${encodeURIComponent(message)}`}
+            href={`mailto:${email}?subject=${encodeURIComponent(`تفعيل اشتراك ${EDITION.name}`)}&body=${encodeURIComponent(message)}`}
             className="rounded-2xl bg-white px-6 py-3 text-sm font-semibold text-ink-800 shadow-card ring-1 ring-ink-900/10 transition-colors hover:ring-ink-900/20"
           >
             راسلنا بالبريد <span dir="ltr" className="ltr-value font-normal text-ink-500">{email}</span>

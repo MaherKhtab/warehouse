@@ -9,6 +9,9 @@
 //   2) يطبّق كل الترحيلات بدور warehouse_owner (غير Superuser، فتبقى RLS مفروضة).
 //   3) يتحقق أن اتصال التطبيق يدخل بدوري warehouse_app وwarehouse_auth فعلاً.
 //   4) يكتب DATABASE_URL وMIGRATION_DATABASE_URL في .env.cloud.local (مستثنى من git) لنسخها إلى الاستضافة.
+//      لإصدار «منزلي»: $env:NEXT_PUBLIC_APP_EDITION="homeware" فتُكتب القيم في .env.cloud.homeware.local.
+// كل إصدار في مشروع Neon مستقل: الأدوار على مستوى الخادم، فإعداد قاعدة ثانية على نفس الخادم يجدد كلمات مرور
+// أدوار تخدم القاعدة الأولى ويقطعها — لذا يرفض السكربت ذلك ما لم يُضبط CLOUD_ALLOW_ROLE_RESET=1 صراحة.
 // استخدم الاتصال المباشر (بدون "-pooler" في اسم المضيف): التطبيق يضبط الدور بمعامل بدء الاتصال.
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -48,6 +51,23 @@ async function main(): Promise<void> {
     const db = (await admin.query<{ db: string }>("SELECT current_database() AS db")).rows[0]!.db;
     const ident = (s: string) => `"${s.replaceAll('"', '""')}"`;
     const lit = (s: string) => `'${s.replaceAll("'", "''")}'`;
+    // حماية: أدوار التطبيق تخدم قاعدة أخرى على نفس الخادم؟ تجديد كلماتها سيقطع ذلك الموقع
+    const ownerExists = (await admin.query("SELECT 1 FROM pg_roles WHERE rolname = 'warehouse_owner'")).rowCount;
+    const others = ownerExists
+      ? (
+          await admin.query<{ datname: string }>(
+            `SELECT d.datname FROM pg_database d
+              WHERE d.datname <> current_database() AND NOT d.datistemplate
+                AND has_database_privilege('warehouse_owner', d.datname, 'CREATE')`,
+          )
+        ).rows.map((r) => r.datname)
+      : [];
+    if (others.length && process.env.CLOUD_ALLOW_ROLE_RESET !== "1") {
+      throw new Error(
+        `warehouse_owner already serves database(s) ${others.join(", ")} on this server. ` +
+          "Use a separate Neon project for each edition (or set CLOUD_ALLOW_ROLE_RESET=1 if you really mean to rotate those passwords).",
+      );
+    }
     const roles: Array<[string, string]> = [
       ["warehouse_owner", `LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE PASSWORD ${lit(ownerPass)}`],
       ["warehouse_app", "NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"],
@@ -102,7 +122,8 @@ async function main(): Promise<void> {
   console.log("app connection verified (warehouse_app + warehouse_auth)");
 
   // ── 4) القيم لنسخها إلى الاستضافة ──
-  const out = join(process.cwd(), ".env.cloud.local");
+  const edition = process.env.NEXT_PUBLIC_APP_EDITION?.trim();
+  const out = join(process.cwd(), edition && edition !== "warehouse" ? `.env.cloud.${edition}.local` : ".env.cloud.local");
   writeFileSync(
     out,
     [

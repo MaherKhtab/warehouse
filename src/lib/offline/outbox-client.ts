@@ -4,6 +4,7 @@
 // تعدد التبويبات: navigator.locks يضمن أن تبويباً واحداً فقط يزامن الطابور في نفس اللحظة،
 // وBroadcastChannel يحدّث عرض بقية التبويبات. idempotency_key يحمي الخادم حتى لو فشل كل ذلك.
 import { useSyncExternalStore } from "react";
+import { licenseBlock } from "@/lib/license/license-client";
 import { syncQueuedMovementAction } from "@/server/actions/outbox";
 import { OutboxStorageError, openIndexedDbOutbox, type OutboxStore } from "./outbox-store";
 import { assessStorage, type StorageHealth } from "./storage-health";
@@ -198,6 +199,9 @@ class OutboxManager {
    * إن كان التخزين المحلي غير متاح تُرسل مباشرة دون حفظ.
    */
   async enqueue(payload: MovementPayload, summary: MovementSummary): Promise<{ entry?: OutboxEntry; direct?: SyncResult }> {
+    // حارس الترخيص: لا تُقبل حركة جديدة والترخيص مقفل (انتهى/أُلغي/تلاعب بالساعة). المعلّق سابقاً لا يُمس.
+    const blocked = licenseBlock(this.#userId, this.#tenantId);
+    if (blocked) return { direct: { status: "rejected", error: { code: "LICENSE_LOCKED", message: blocked } } };
     await this.#open();
     const now = Date.now();
     const entry: OutboxEntry = {

@@ -1,3 +1,4 @@
+import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -16,7 +17,7 @@ async function LoginContent({ searchParams }: { searchParams: Promise<{ next?: s
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
-    <AuthShell title="تسجيل الدخول" subtitle="مرحباً بعودتك. ادخل لمتابعة عمل مستودعك.">
+    <AuthShell title="تسجيل الدخول" subtitle={`مرحباً بعودتك. ادخل لمتابعة عمل ${TERMS.yourPlace}.`}>
       <Suspense fallback={<Loading variant="lines" />}>
         <LoginContent searchParams={searchParams} />
       </Suspense>

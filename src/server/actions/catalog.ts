@@ -2,6 +2,7 @@
 // إنشاء القوالب والنسخ ومصفوفات النسخ للمتجر النشط.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { normalizeCategory } from "@/core/catalog-board";
 import { isSectorId } from "@/core/presets";
 import { createProductTemplate, createProductVariant, createVariantMatrix, setReorderPoint } from "@/core/services/catalog";
 import type { ActionState } from "@/lib/action-state";
@@ -20,7 +21,8 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
     const template = await createProductTemplate(ctx.db, ctx.tenant.id, {
       sector,
       name,
-      category: optionalText(fd, "category"),
+      // «المطبخ/أدوات التقطيع» أو «المطبخ > ...» → الصيغة الموحّدة «المطبخ › أدوات التقطيع»
+      category: normalizeCategory(optionalText(fd, "category")) ?? undefined,
       brand: optionalText(fd, "brand"),
       unit: optionalText(fd, "unit"),
       basePrice: optionalText(fd, "basePrice") ?? 0,

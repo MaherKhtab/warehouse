@@ -1,4 +1,5 @@
 // عناصر عرض مشتركة (Server-safe) بهوية "المستودع".
+import { TERMS } from "@/core/edition";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/shell/icons";
@@ -78,9 +79,9 @@ export function Card({
 export function NoStoreNotice() {
   return (
     <div className="rounded-2xl border border-dashed border-ink-300 bg-white p-8 text-center">
-      <p className="text-ink-600">لا يوجد مستودع نشط.</p>
+      <p className="text-ink-600">لا يوجد {TERMS.place} نشط.</p>
       <Link href="/stores" className="mt-3 inline-block text-sm font-medium text-ink-900 underline">
-        أنشئ مستودعاً أو اختر واحداً
+        أنشئ {TERMS.placeAcc} أو اختر واحداً
       </Link>
     </div>
   );

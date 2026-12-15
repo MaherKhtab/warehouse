@@ -1,3 +1,4 @@
+import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { Suspense } from "react";
@@ -7,7 +8,7 @@ import { AddMemberForm, MemberRowActions } from "@/components/members/MemberForm
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { requireStore } from "@/server/auth/session";
 
-export const metadata: Metadata = { title: "أعضاء المستودع" };
+export const metadata: Metadata = { title: `أعضاء ${TERMS.thePlace}` };
 
 const ROLE_HELP: readonly { role: MemberRole; text: string }[] = [
   { role: "owner", text: "كل شيء: الأعضاء، الكتالوج، المواقع، المخزون." },

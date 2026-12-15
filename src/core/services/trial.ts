@@ -40,11 +40,16 @@ export type TrialAction = "extend" | "end_now" | "make_permanent" | "back_to_tri
 export async function adminTrialAction(adminDb: Database, tenantId: string, action: TrialAction): Promise<void> {
   await adminDb.transaction(async (tx) => {
     const days = `make_interval(days => coalesce((SELECT (value)::text::int FROM platform_settings WHERE key = 'trial_days'), 10))`;
+    // تمديد التجربة لا يتجاوزه ترخيص أقصر (license_expires_at يُمدّ إليها على الأقل)، وحالة الاشتراك
+    // تتبع الخطة (trial ↔ active) — إلا الموقوف: يبقى موقوفاً حتى «تجديد» صريح من المالك.
+    const extended = `greatest(coalesce(trial_ends_at, now()), now()) + ${days}`;
     const sql: Record<TrialAction, string> = {
-      extend: `UPDATE tenants SET plan = 'trial', trial_ends_at = greatest(coalesce(trial_ends_at, now()), now()) + ${days} WHERE id = $1`,
+      extend: `UPDATE tenants SET plan = 'trial', trial_ends_at = ${extended}, license_expires_at = greatest(license_expires_at, ${extended}) WHERE id = $1`,
       end_now: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() WHERE id = $1`,
-      make_permanent: `UPDATE tenants SET plan = 'pro', trial_ends_at = NULL WHERE id = $1`,
-      back_to_trial: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() + ${days} WHERE id = $1`,
+      make_permanent: `UPDATE tenants SET plan = 'pro', trial_ends_at = NULL,
+                         subscription_status = CASE WHEN subscription_status = 'trial' THEN 'active' ELSE subscription_status END WHERE id = $1`,
+      back_to_trial: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() + ${days}, license_expires_at = greatest(license_expires_at, now() + ${days}),
+                        subscription_status = CASE WHEN subscription_status = 'active' THEN 'trial' ELSE subscription_status END WHERE id = $1`,
     };
     const { rows } = await tx.query(`${sql[action]} RETURNING id`, [tenantId]);
     if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");

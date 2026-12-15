@@ -154,6 +154,7 @@ async function execute(ctx: SyncContext, key: string, p: MovementPayload): Promi
  * ينفّذ حركة من الطابور ويصنّف النتيجة:
  *  - مستخدم مختلف عن الجلسة       → رفض نهائي (لا تُنسب حركة لمستخدم آخر).
  *  - متجر مختلف عن المتجر النشط   → تبقى معلّقة حتى يعود المستخدم لذلك المتجر (لا تُسجَّل في متجر خاطئ).
+ *  - اشتراك موقوف/منتهٍ (W0021)   → تبقى معلّقة (لا رفض نهائي) حتى يُجدَّد الاشتراك.
  *  - أخطاء النطاق المعروفة (W000x) → رفض نهائي برسالة عربية، والحركة محفوظة محلياً.
  *  - غير ذلك                       → مؤقت؛ تُعاد المحاولة لاحقاً.
  */
@@ -173,6 +174,10 @@ export async function executeQueuedMovement(ctx: SyncContext, input: unknown): P
   try {
     return await execute(ctx, parsed.idempotencyKey, parsed.payload);
   } catch (error) {
+    // اشتراك موقوف/منتهٍ: ليس خطأً في الحركة نفسها — تبقى معلّقة محلياً وتُرسل تلقائياً بعد التجديد.
+    if (error instanceof DomainError && error.code === "SUBSCRIPTION_INACTIVE") {
+      return { status: "retry", stop: true, error: { code: error.code, message: domainErrorMessage(error) } };
+    }
     if (error instanceof DomainError && PERMANENT.has(error.code)) {
       return rejected(error.code, domainErrorMessage(error));
     }

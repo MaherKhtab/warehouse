@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { EDITION } from "@/core/edition";
 import { Icon, type IconName } from "./icons";
 
 export interface NavItem {
@@ -68,7 +69,7 @@ function NavList({ items, onNavigate }: { items: readonly NavItem[]; onNavigate?
       <span
         ref={barRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl bg-gradient-to-l from-brand-500 to-brand-600 opacity-0 shadow-[0_8px_20px_-8px_rgb(13_148_136/0.7)] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl bg-gradient-to-l from-brand-500 to-brand-600 opacity-0 shadow-[0_8px_20px_-8px_rgb(var(--brand-glow-rgb)/0.7)] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
       />
     </ul>
   );
@@ -157,7 +158,7 @@ export function MobileNav({ items, footer }: { items: readonly NavItem[]; footer
         inert={!open}
       >
         <div className="mb-6 flex items-center justify-between">
-          <span className="text-base font-bold text-ink-900">المستودع</span>
+          <span className="text-base font-bold text-ink-900">{EDITION.name}</span>
           <button
             ref={closeRef}
             type="button"

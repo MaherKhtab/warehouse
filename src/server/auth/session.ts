@@ -3,6 +3,7 @@
 // لا يُقبل أي tenantId من مدخلات العميل أو كوكي غير موقّع.
 import { getEnabledFeatures, assertFeature } from "@/core/services/features";
 import { getTrialState } from "@/core/services/trial";
+import { getLicenseState } from "@/core/services/license";
 import type { FeatureId } from "@/core/features";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -99,15 +100,23 @@ export async function requireFeature(feature: FeatureId, minRole: MemberRole = "
   return ctx;
 }
 
+export type StoreLockReason = "trial" | "suspended" | "expired";
+
 /**
- * قفل انتهاء التجربة: المتجر النشط تجريبي وانتهت مدته (والفرض مفعّل) → يُغلق الموقع كله للعميل.
- * يعيد اسم المتجر المقفل، أو null إن لم يكن هناك قفل. مالك المنصة لا يُقفل عليه أبداً.
+ * قفل المتجر النشط → يُغلق الموقع كله للعميل (البيانات محفوظة):
+ *   - suspended/expired: أوقف مالك المنصة الاشتراك، أو انتهى الترخيص الشهري دون تجديد.
+ *   - trial: متجر تجريبي انتهت مدته (والفرض مفعّل).
+ * يعيد اسم المتجر وسبب القفل، أو null. مالك المنصة لا يُقفل عليه أبداً.
  */
-export const getTrialLock = cache(async (): Promise<{ tenantName: string } | null> => {
+export const getTrialLock = cache(async (): Promise<{ tenantName: string; reason: StoreLockReason } | null> => {
   const ctx = await getStoreContext();
   if (!ctx || (await isPlatformAdmin())) return null;
+  const license = await getLicenseState(ctx.db, ctx.tenant.id);
+  if (license && !license.active) {
+    return { tenantName: ctx.tenant.name, reason: license.status === "suspended" ? "suspended" : "expired" };
+  }
   const st = await getTrialState(ctx.db, ctx.tenant.id);
-  return st?.expired ? { tenantName: ctx.tenant.name } : null;
+  return st?.expired ? { tenantName: ctx.tenant.name, reason: "trial" } : null;
 });
 
 /** مالك المنصة: بريده ضمن PLATFORM_ADMIN_EMAILS (مفصولة بفواصل). يُتحقق منه على الخادم فقط. */

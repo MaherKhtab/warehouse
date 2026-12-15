@@ -2,6 +2,8 @@
 // كل الميزات مفعّلة افتراضياً (غياب السطر في tenant_features = مفعّلة)؛ مالك المنصة وحده يقفلها لمتجر.
 // الميزات ذات المستندات مفروضة أيضاً في قاعدة البيانات (app.require_feature → W0017).
 
+import { TERMS, inEdition } from "./edition";
+
 export type FeatureId =
   | "inbound"
   | "putaway"
@@ -50,7 +52,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "quarantine", group: "المخزون", label: "الحجر", description: "حجر موقع أو صنف أو دفعة ومنع صرفه", dbEnforced: true },
   { id: "capacity", group: "المخزون", label: "سعة المواقع", description: "سعة قصوى ونسبة إشغال لكل موقع", dbEnforced: false },
   { id: "reservations", group: "المخزون", label: "الحجوزات والمتاح للبيع", description: "حجز كميات للطلبات وحساب المتاح (ATP)", dbEnforced: true },
-  { id: "transfers", group: "المخزون", label: "التحويل بين المستودعات", description: "شحنات «بضاعة في الطريق» ثم تأكيد الاستلام", dbEnforced: true },
+  { id: "transfers", group: "المخزون", label: `التحويل بين ${TERMS.theSites}`, description: "شحنات «بضاعة في الطريق» ثم تأكيد الاستلام", dbEnforced: true },
   { id: "cycle_counts", group: "المخزون", label: "الجرد الدوري", description: "جرد رف أو فئة دون إيقاف العمل وتسوية تلقائية", dbEnforced: true },
   { id: "kits", group: "المخزون", label: "الأطقم", description: "تجميع وتفكيك ذري بالقيد المزدوج", dbEnforced: true },
   { id: "picking", group: "الصادر", label: "التجهيز الذكي FEFO/FIFO", description: "قوائم تجهيز بمسار مرتب حسب الرفوف", dbEnforced: true },
@@ -77,6 +79,11 @@ export const FEATURES: readonly FeatureDef[] = [
 ];
 
 export const FEATURE_IDS: readonly FeatureId[] = FEATURES.map((f) => f.id);
+
+/** ميزات الإصدار الجاري فقط (للوحة مالك المنصة وصفحات العرض): ما خارج الإصدار لا يُذكر أصلاً. */
+export function editionFeatures(): readonly FeatureDef[] {
+  return FEATURES.filter((f) => inEdition(f.id));
+}
 
 export function isFeatureId(v: unknown): v is FeatureId {
   return typeof v === "string" && (FEATURE_IDS as readonly string[]).includes(v);

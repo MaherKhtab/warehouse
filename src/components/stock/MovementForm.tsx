@@ -2,6 +2,7 @@
 // نموذج الحركات المخزنية. الحقول تتكيف مع أعلام المنتج المختار (تسلسلي/تشغيلة/عشري).
 // كل حركة تُكتب أولاً في الطابور المحلي بمفتاح idempotency ثابت ثم تُرسل فوراً (نمط Outbox):
 // مع الاتصال تُسجَّل خلال لحظات، ودونه تُحفظ على الجهاز وتُرسل تلقائياً عند عودته.
+import { TERMS } from "@/core/edition";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CameraScanner } from "@/components/scan/CameraScanner";
 import { Segmented } from "@/components/ui/Segmented";
@@ -157,7 +158,7 @@ export function MovementForm({
       );
       setScanMsg({ ok: true, text: `الموقع: ${result.location.path}`, tick: Date.now() });
     } else {
-      setScanMsg({ ok: false, text: `رمز غير معروف في هذا المستودع: ${result.code}`, tick: Date.now() });
+      setScanMsg({ ok: false, text: `رمز غير معروف في هذا ${TERMS.thePlace}: ${result.code}`, tick: Date.now() });
     }
   }
 

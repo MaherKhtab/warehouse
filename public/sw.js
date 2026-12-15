@@ -1,4 +1,4 @@
-// Service Worker لنظام المستودع — يجعل واجهة التطبيق تفتح وتعمل دون إنترنت.
+// Service Worker للتطبيق (كل الإصدارات) — يجعل واجهة التطبيق تفتح وتعمل دون إنترنت.
 //
 // الاستراتيجيات:
 //  - أصول البناء (/_next/static/...): Cache-First. أسماؤها مشفّرة بالمحتوى فلا تتغير أبداً.
@@ -14,8 +14,13 @@
 // العزل الأمني: الصفحات المخزنة تحمل بيانات متجر بعينه، لذا يُمسح مخزن الصفحات كاملاً متى تغيّر
 // (المستخدم أو المتجر النشط) أو سُجّل الخروج — الواجهة ترسل النطاق الحالي برسالة SESSION.
 // لا تُخزن أبداً: الاستجابات المحوّلة، غير 200، غير HTML، صفحات الدخول، والملفات المنزّلة.
+//
+// صفحات ليست من التطبيق: الاستضافة المجانية تنام، وأثناء إيقاظها تعيد للمتصفح صفحة انتظار سوداء
+// بالإنجليزية بدل الموقع (وكذلك بوابات الواي فاي وصفحات أخطاء الوسطاء). كل استجابة من التطبيق تحمل
+// الترويسة X-App-Origin (next.config.ts)؛ صفحة HTML بلا هذه العلامة لا تُخزن أبداً، وإن كانت للصفحة
+// نسخة محفوظة تُعرض النسخة فوراً بدلها.
 
-const VERSION = "v1";
+const VERSION = "v3"; // v3: لا يُخزَّن ولا يُقدَّم إلا ما جاء من التطبيق نفسه (لا صفحة إيقاظ الاستضافة)
 const STATIC_CACHE = `wh-static-${VERSION}`;
 const PAGES_CACHE = `wh-pages-${VERSION}`;
 const META_CACHE = `wh-meta-${VERSION}`;
@@ -24,6 +29,8 @@ const CURRENT_CACHES = [STATIC_CACHE, PAGES_CACHE, META_CACHE];
 const OFFLINE_URL = "/offline.html";
 const SCOPE_KEY = "/__sw/scope";
 const CACHED_AT_HEADER = "x-sw-cached-at";
+/** ترويسة يضعها التطبيق على كل استجاباته (next.config.ts). */
+const APP_HEADER = "x-app-origin";
 
 /** مهلة الشبكة للصفحات قبل اللجوء للنسخة المخزنة (شبكة المستودع ضعيفة غالباً). */
 const NAV_TIMEOUT_MS = 4000;
@@ -34,14 +41,11 @@ const MAX_STATIC = 400;
 const MAX_WARM_URLS = 6;
 const MAX_ASSETS_PER_MESSAGE = 250;
 
-const PUBLIC_ASSETS = new Set([
-  "/manifest.webmanifest",
-  "/icon.svg",
-  "/apple-icon.png",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/icon-maskable-512.png",
-]);
+/** يُخزَّن مسبقاً عند التثبيت: البيان وحده (يحمل اسم الإصدار وهويته، وتقرؤه offline.html). */
+const PUBLIC_ASSETS = new Set(["/manifest.webmanifest"]);
+
+/** أيقونات الإصدار: Stale-While-Revalidate عند أول طلب لها (لا تُخزن مسبقاً: تختلف بين الإصدارات). */
+const ICON_RE = /^\/(icon\.svg|apple-icon\.png|icon-192\.png|icon-512\.png|icon-maskable-512\.png|brand\/[a-z-]+\/[\w.-]+\.(png|svg|jpg))$/;
 
 /** صفحات لا تُخزن نسختها أبداً: المصادقة وتنزيل الملفات وواجهات API. */
 const NEVER_CACHE_PREFIXES = ["/api/", "/login", "/signup", "/export/"];
@@ -92,12 +96,26 @@ async function trimCache(name, max) {
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
 
+function isHtml(response) {
+  return (response.headers.get("content-type") || "").includes("text/html");
+}
+
+/** من التطبيق نفسه؟ صفحة إيقاظ الاستضافة وبوابات الواي فاي لا تحمل العلامة. */
+function fromApp(response) {
+  return response.headers.has(APP_HEADER);
+}
+
+/** يصلح للتخزين: ناجح ومن نفس الأصل، ولا يكون HTML غريباً مكان سكربت أو أيقونة أو صفحة. */
+function storable(response) {
+  return response.ok && response.type === "basic" && (!isHtml(response) || fromApp(response));
+}
+
 function isCacheablePage(request, response) {
   if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return false;
   const url = new URL(request.url);
   if (!sameOrigin(url) || neverCache(url.pathname)) return false;
   if ((response.headers.get("content-disposition") || "").toLowerCase().includes("attachment")) return false;
-  return (response.headers.get("content-type") || "").includes("text/html");
+  return isHtml(response) && fromApp(response);
 }
 
 /* ───────────────────────── الأصول الثابتة ───────────────────────── */
@@ -107,7 +125,7 @@ async function cacheFirst(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok && response.type === "basic") {
+  if (storable(response)) {
     await cache.put(request, response.clone());
     void trimCache(STATIC_CACHE, MAX_STATIC);
   }
@@ -119,7 +137,7 @@ async function staleWhileRevalidate(event) {
   const hit = await cache.match(event.request);
   const refresh = fetch(event.request)
     .then(async (response) => {
-      if (response.ok && response.type === "basic") await cache.put(event.request, response.clone());
+      if (storable(response)) await cache.put(event.request, response.clone());
       return response;
     })
     .catch(() => null);
@@ -139,7 +157,7 @@ async function cacheAssetUrls(paths) {
     if (await cache.match(url.href)) continue;
     try {
       const response = await fetch(url.href, { credentials: "same-origin" });
-      if (response.ok && response.type === "basic") {
+      if (storable(response)) {
         await cache.put(url.href, response);
         added += 1;
       }
@@ -200,7 +218,9 @@ async function networkFirstPage(event) {
   } catch {
     result = null; // فشل شبكة فعلي (دون اتصال)
   }
-  if (result && result !== TIMEOUT && result.status < 500) return result;
+  // صفحة HTML ليست من التطبيق (الخادم يستيقظ، بوابة واي فاي): النسخة المحفوظة أولى منها
+  const foreign = result && result !== TIMEOUT && isHtml(result) && !fromApp(result);
+  if (result && result !== TIMEOUT && result.status < 500 && !foreign) return result;
 
   const cached = await matchPage(request);
   if (cached) return cached;
@@ -319,7 +339,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
     return;
   }
-  if (PUBLIC_ASSETS.has(url.pathname) || url.pathname === OFFLINE_URL) {
+  if (PUBLIC_ASSETS.has(url.pathname) || ICON_RE.test(url.pathname) || url.pathname === OFFLINE_URL) {
     event.respondWith(staleWhileRevalidate(event));
     return;
   }

@@ -67,13 +67,24 @@ class FakeCacheStorage {
   }
 }
 
-/** استجابة "basic" كما يعيدها fetch من نفس الأصل. */
-function basic(body: string, init: ResponseInit & { redirected?: boolean } = {}): Response {
-  const res = new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, ...init });
+type Init = Omit<ResponseInit, "headers"> & { headers?: Record<string, string>; redirected?: boolean };
+
+/** استجابة "basic" من نفس الأصل؛ `app` = تحمل علامة التطبيق X-App-Origin (next.config.ts). */
+function respond(body: string, { headers, redirected, ...init }: Init, app: boolean): Response {
+  const res = new Response(body, {
+    status: 200,
+    ...init,
+    headers: { "content-type": "text/html; charset=utf-8", ...(app ? { "x-app-origin": "1" } : {}), ...headers },
+  });
   Object.defineProperty(res, "type", { value: "basic" });
-  if (init.redirected) Object.defineProperty(res, "redirected", { value: true });
+  if (redirected) Object.defineProperty(res, "redirected", { value: true });
   return res;
 }
+
+/** استجابة من التطبيق نفسه. */
+const basic = (body: string, init: Init = {}) => respond(body, init, true);
+/** صفحة ليست من التطبيق على نفس الرابط: صفحة إيقاظ الاستضافة النائمة أو بوابة واي فاي. */
+const foreign = (body: string, init: Init = {}) => respond(body, init, false);
 
 function req(path: string, init: Partial<ReqLike> = {}): ReqLike {
   return { url: abs(path), method: "GET", mode: "cors", headers: new Headers(), ...init };
@@ -141,7 +152,7 @@ function setup() {
     install: () => dispatch("install", {}),
     session: (payload: Record<string, unknown>, origin: string = ORIGIN) =>
       dispatch("message", { origin, data: { type: "SESSION", warm: [], assets: [], ...payload } }),
-    pages: async () => [...(await cacheStorage.open("wh-pages-v1")).store.keys()],
+    pages: async () => [...(await cacheStorage.open("wh-pages-v3")).store.keys()],
   };
 }
 
@@ -167,7 +178,7 @@ describe("Service Worker", () => {
     const online = await sw.fetchEvent(req("/floor", { mode: "navigate" }));
     expect(await online!.text()).toContain("FLOOR");
     expect(await sw.pages()).toEqual([`${ORIGIN}/floor`]);
-    const statics = (await sw.cacheStorage.open("wh-static-v1")).store;
+    const statics = (await sw.cacheStorage.open("wh-static-v3")).store;
     expect(statics.has(`${ORIGIN}/_next/static/chunks/floor-abc.js`)).toBe(true);
 
     sw.setFetch(async () => {
@@ -214,6 +225,32 @@ describe("Service Worker", () => {
     sw.setFetch(async () => basic("down", { status: 503 }));
     const res = await sw.fetchEvent(req("/stock", { mode: "navigate" }));
     expect(await res!.text()).toContain("STOCK");
+  });
+
+  it("الخادم يستيقظ (صفحة انتظار ليست من التطبيق): تُعرض النسخة المحفوظة فوراً ولا تُخزن صفحة الانتظار", async () => {
+    sw.setFetch(async () => basic("<h1>HOME</h1>"));
+    await sw.fetchEvent(req("/", { mode: "navigate" }));
+
+    const wakeUp = "<title>Service waking up</title><body style=background:#000>APPLICATION LOADING</body>";
+    sw.setFetch(async () => foreign(wakeUp));
+    const res = await sw.fetchEvent(req("/", { mode: "navigate" }));
+    expect(await res!.text()).toContain("HOME");
+
+    // صفحة لم تُحفظ بعد: لا بديل لدينا، فتمر صفحة الانتظار كما هي لكن لا تُخزن مكان الصفحة
+    const unseen = await sw.fetchEvent(req("/reports", { mode: "navigate" }));
+    expect(await unseen!.text()).toContain("APPLICATION LOADING");
+    expect(await sw.pages()).toEqual([`${ORIGIN}/`]);
+    const cachedHome = await (await sw.cacheStorage.open("wh-pages-v3")).match(`${ORIGIN}/`);
+    expect(await cachedHome!.text()).toContain("HOME");
+  });
+
+  it("لا يخزن HTML غريباً مكان سكربت أو أيقونة (وإلا بقي معطوباً إلى الأبد)", async () => {
+    sw.setFetch(async () => foreign("<p>waking up</p>"));
+    await sw.fetchEvent(req("/_next/static/chunks/app.js"));
+    await sw.fetchEvent(req("/icon-192.png"));
+    const statics = (await sw.cacheStorage.open("wh-static-v3")).store;
+    expect(statics.has(`${ORIGIN}/_next/static/chunks/app.js`)).toBe(false);
+    expect(statics.has(`${ORIGIN}/icon-192.png`)).toBe(false);
   });
 
   it("تغيّر المستخدم أو المتجر أو الخروج يمسح كل الصفحات المخزنة", async () => {

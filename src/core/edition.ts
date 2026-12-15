@@ -1,20 +1,24 @@
-// الإصدار التجاري الحالي. النواة تخدم كل القطاعات، لكن كل إصدار يُباع منفصلاً:
-// هذا الإعداد الداخلي يحدد القطاع الذي يراه الزبون، ويخفي اختيار القطاعات من الواجهة.
-// لإطلاق إصدار آخر لاحقاً (ألبسة/عدد/منزلية): غيّر sector والنصوص هنا فقط — بلا تغيير في النواة.
+// الإصدار التجاري الجاري تشغيله. النواة تخدم كل القطاعات، لكن كل إصدار يُباع منفصلاً كموقع مستقل:
+// يُختار بالمتغير NEXT_PUBLIC_APP_EDITION عند البناء (انظر editions.ts وDEPLOY.md) — بلا تغيير في النواة.
+import { editionHasFeature, resolveEdition } from "./editions";
+import type { FeatureId } from "./features";
 import type { SectorId } from "./presets/types";
 
-export const EDITION = {
-  id: "warehouse",
-  sector: "warehouse" satisfies SectorId as SectorId,
-  name: "المستودع",
-  fullName: "المستودع — إدارة المستودعات والمخزون",
-  tagline: "إدارة المستودعات والمخزون",
-  /** إظهار شاشة اختيار/تبديل القطاعات (معطّل في الإصدارات المنفصلة). */
-  showSectorSetup: false,
-} as const;
+export type { EditionDef, EditionId, EditionTerms } from "./editions";
+
+// الوصول بالاسم الكامل ضروري: Next يستبدل process.env.NEXT_PUBLIC_* حرفياً في حزمة المتصفح.
+export const EDITION = resolveEdition(process.env.NEXT_PUBLIC_APP_EDITION);
+
+/** كلمات المكان للإصدار الجاري (مستودع / متجر). */
+export const TERMS = EDITION.terms;
 
 /** القطاعات التي تظهر في الواجهة لهذا المتجر: قطاع الإصدار وحده متى كان مفعّلاً. */
 export function visibleSectors(tenantSectors: readonly SectorId[]): SectorId[] {
   if (EDITION.showSectorSetup) return [...tenantSectors];
   return tenantSectors.includes(EDITION.sector) ? [EDITION.sector] : tenantSectors.slice(0, 1);
+}
+
+/** هل الميزة ضمن الإصدار الجاري؟ (ما خارجه لا يظهر في الواجهة ولا تقبله الإجراءات ولا الـ API). */
+export function inEdition(feature: FeatureId): boolean {
+  return editionHasFeature(EDITION, feature);
 }

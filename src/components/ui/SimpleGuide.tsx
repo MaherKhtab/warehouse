@@ -1,9 +1,12 @@
 // شريط «كيف أستخدم هذه الصفحة؟» — يظهر في الوضع البسيط فقط، لمن لم يستخدم نظام مستودعات من قبل.
 // جملة تشرح الغرض بكلمات يومية، وثلاث خطوات مرقّمة. بلا مصطلحات (لا FEFO ولا SKU ولا قيد مزدوج).
+import { EDITION, TERMS } from "@/core/edition";
 import { getUiMode } from "@/server/ui-mode";
 import { Icon, type IconName } from "@/components/shell/icons";
 
 export type GuidePage = "stock" | "catalog" | "locations" | "labels" | "reports" | "members";
+
+const HOME = EDITION.id === "homeware";
 
 const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; steps: readonly string[]; tip?: string }>> = {
   stock: {
@@ -27,9 +30,11 @@ const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; step
   },
   locations: {
     icon: "locations",
-    purpose: "أماكن التخزين مرتبة كما في الواقع: المستودع ← الممر ← الرف.",
+    purpose: HOME
+      ? "أماكن البضاعة مرتبة كما في الواقع: المتجر ← صالة العرض أو المخزن ← الرف."
+      : "أماكن التخزين مرتبة كما في الواقع: المستودع ← الممر ← الرف.",
     steps: [
-      "أنشئ المستودع أولاً، ثم الممرات داخله، ثم الرفوف داخل كل ممر.",
+      HOME ? "أنشئ المتجر أولاً، ثم صالة العرض والمخزن داخله، ثم الرفوف داخل كل منهما." : "أنشئ المستودع أولاً، ثم الممرات داخله، ثم الرفوف داخل كل ممر.",
       "أعطِ كل مكان رمزاً قصيراً تكتبه على الرف (مثل A1).",
       "اطبع ملصقاً لكل رف من «طباعة ملصقات» لتمسحه بدل الكتابة.",
     ],
@@ -41,13 +46,13 @@ const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; step
   },
   reports: {
     icon: "report",
-    purpose: "ملخص مستودعك في صفحة واحدة: ماذا عندك، وماذا ينقصك.",
+    purpose: `ملخص ${TERMS.yourPlace} في صفحة واحدة: ماذا عندك، وماذا ينقصك.`,
     steps: ["راجع الأرقام في الأعلى.", "انظر «أصناف تحتاج إعادة طلب» لتعرف ماذا تشتري.", "اضغط «طباعة التقرير» لحفظه PDF أو طباعته."],
   },
   members: {
     icon: "members",
     purpose: "أضف من يعمل معك وحدد ماذا يستطيع أن يفعل.",
-    steps: ["اطلب من زميلك إنشاء حساب أولاً.", "أضف بريده هنا واختر دوره: «موظف مخزن» للعمل اليومي، «مدير» للإعدادات.", "يستطيع الدخول فوراً ورؤية هذا المستودع."],
+    steps: ["اطلب من زميلك إنشاء حساب أولاً.", "أضف بريده هنا واختر دوره: «موظف مخزن» للعمل اليومي، «مدير» للإعدادات.", `يستطيع الدخول فوراً ورؤية هذا ${TERMS.thePlace}.`],
   },
 };
 

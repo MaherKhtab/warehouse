@@ -5,13 +5,14 @@ import type { BetterAuthOptions } from "better-auth";
 import { PostgresDialect, type PostgresPool } from "kysely";
 import type { PgliteHub } from "@/core/db/pglite-adapter";
 import { createPglitePool } from "@/core/db/pglite-adapter";
+import { EDITION } from "@/core/edition";
 import { AUTH_COOKIE_PREFIX } from "./cookie";
 
 export const AUTH_SCHEMA = "auth";
 export const AUTH_DB_ROLE = "warehouse_auth";
 
 export const baseAuthOptions = {
-  appName: "المستودع",
+  appName: EDITION.name,
   advanced: { cookiePrefix: AUTH_COOKIE_PREFIX },
   emailAndPassword: {
     enabled: true,

@@ -2,21 +2,23 @@
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
+import { isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import { FEATURE_IDS, featureLabel, isFeatureId, type FeatureId } from "../features";
+import { TERMS, inEdition } from "../edition";
 
-/** الميزات المفعّلة للمتجر (كل ما لم يُقفل صراحة). */
+/** الميزات المفعّلة للمتجر: ميزات الإصدار الجاري التي لم تُقفل صراحة. */
 export async function getEnabledFeatures(db: Database, tenantId: string): Promise<Set<FeatureId>> {
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{ feature: string }>("SELECT feature FROM tenant_features WHERE NOT enabled");
     const disabled = new Set(rows.map((r) => r.feature));
-    return new Set(FEATURE_IDS.filter((f) => !disabled.has(f)));
+    return new Set(FEATURE_IDS.filter((f) => inEdition(f) && !disabled.has(f)));
   });
 }
 
 /** يرفض العملية بخطأ عربي واضح إن كانت الميزة مقفلة لهذا المتجر. */
 export function assertFeature(enabled: ReadonlySet<FeatureId>, feature: FeatureId): void {
   if (!enabled.has(feature)) {
-    throw new DomainError("FEATURE_DISABLED", `ميزة «${featureLabel(feature)}» غير مفعّلة لمستودعك`);
+    throw new DomainError("FEATURE_DISABLED", `ميزة «${featureLabel(feature)}» غير مفعّلة ل${TERMS.yourPlace}`);
   }
 }
 
@@ -29,6 +31,9 @@ export interface TenantFeatureRow {
   plan: string;
   /** نهاية التجربة (null = دائم/غير تجريبي). */
   trialEndsAt: Date | null;
+  /** حالة الاشتراك المخزنة وموعد انتهاء الترخيص الشهري (الحالة الفعلية: effectiveStatus). */
+  subscriptionStatus: SubscriptionStatus;
+  licenseExpiresAt: Date;
   createdAt: Date;
   members: number;
   disabled: FeatureId[];
@@ -46,10 +51,10 @@ const asDate = (v: Date | string) => (v instanceof Date ? v : new Date(v));
 export async function adminListTenants(adminDb: Database): Promise<TenantFeatureRow[]> {
   return adminDb.transaction(async (tx) => {
     const { rows } = await tx.query<{
-      id: string; name: string; slug: string; plan: string; trial_ends_at: Date | null; created_at: Date; members: number; disabled: string[] | null;
+      id: string; name: string; slug: string; plan: string; trial_ends_at: Date | null; subscription_status: string; license_expires_at: Date | string; created_at: Date; members: number; disabled: string[] | null;
       owner_emails: string[] | null; owner_name: string | null; variants: number; movements: number; last_activity_at: Date | string | null;
     }>(
-      `SELECT t.id, t.name, t.slug, t.plan, t.trial_ends_at, t.created_at,
+      `SELECT t.id, t.name, t.slug, t.plan, t.trial_ends_at, t.subscription_status, t.license_expires_at, t.created_at,
               (SELECT count(*)::int FROM memberships m WHERE m.tenant_id = t.id) AS members,
               (SELECT array_agg(f.feature ORDER BY f.feature) FROM tenant_features f WHERE f.tenant_id = t.id AND NOT f.enabled) AS disabled,
               (SELECT array_agg(u.email ORDER BY m.created_at) FROM memberships m JOIN auth."user" u ON u.id = m.user_id
@@ -68,6 +73,8 @@ export async function adminListTenants(adminDb: Database): Promise<TenantFeature
       slug: r.slug,
       plan: r.plan,
       trialEndsAt: r.trial_ends_at ? (r.trial_ends_at instanceof Date ? r.trial_ends_at : new Date(r.trial_ends_at)) : null,
+      subscriptionStatus: isSubscriptionStatus(r.subscription_status) ? r.subscription_status : "suspended",
+      licenseExpiresAt: asDate(r.license_expires_at),
       createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
       members: Number(r.members),
       disabled: (r.disabled ?? []).filter(isFeatureId),

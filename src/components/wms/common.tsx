@@ -1,4 +1,5 @@
 // عناصر مشتركة لصفحات منظومة المستودعات (Server-safe): قوائم الأصناف والمواقع، سطور متعددة، وحالة الميزة المقفلة.
+import { TERMS } from "@/core/edition";
 import type { ReactNode } from "react";
 import { featureLabel, type FeatureId } from "@/core/features";
 import type { StockableVariant } from "@/core/services/catalog";
@@ -101,7 +102,7 @@ export function LineRows({
 
 export function FeatureLocked({ feature }: { feature: FeatureId }) {
   return (
-    <Notice tone="warning" title={`ميزة «${featureLabel(feature)}» غير مفعّلة لمستودعك`}>
+    <Notice tone="warning" title={`ميزة «${featureLabel(feature)}» غير مفعّلة ل${TERMS.yourPlace}`}>
       يمكن لإدارة المنصة تفعيلها لك. بقية النظام يعمل كالمعتاد.
     </Notice>
   );

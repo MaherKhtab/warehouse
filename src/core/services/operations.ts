@@ -1,5 +1,6 @@
 // العمليات: التحويل بين المستودعات («بضاعة في الطريق»)، التجهيز الذكي FEFO/FIFO، والجرد الدوري.
 // كل أثر مخزني حركة في الدفتر مرتبطة بمستندها؛ والحجر والحجز مفروضان في قاعدة البيانات.
+import { TERMS } from "../edition";
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
@@ -58,7 +59,7 @@ export async function shipTransfer(
         serialNumber: line.serialNumber,
         expiresOn: expiresOn ?? undefined,
         reference: input.reference.trim(),
-        note: "إرسال إلى مستودع آخر",
+        note: `إرسال إلى ${TERMS.siteKind} آخر`,
         actor: input.actor,
         documentType: "shipment",
         documentId: id,

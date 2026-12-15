@@ -1,3 +1,4 @@
+import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listAuditEvents } from "@/core/services/analytics";
@@ -16,7 +17,7 @@ async function AuditContent() {
   const [events, members] = await Promise.all([listAuditEvents(ctx.db, ctx.tenant.id, { limit: 120 }), listMembers(ctx.db, ctx.tenant.id)]);
   const names = Object.fromEntries(members.map((m) => [m.userId, m.name]));
   return (
-    <Card title="كل تغيير في المستودع" icon="history" description="يُكتب في قاعدة البيانات بمشغّلات (للإلحاق فقط) — لا يمكن تعديله أو حذفه حتى من التطبيق">
+    <Card title={`كل تغيير في ${TERMS.thePlace}`} icon="history" description="يُكتب في قاعدة البيانات بمشغّلات (للإلحاق فقط) — لا يمكن تعديله أو حذفه حتى من التطبيق">
       <AuditFeed initial={events} names={names} />
     </Card>
   );

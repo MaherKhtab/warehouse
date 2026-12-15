@@ -1,4 +1,5 @@
 "use client";
+import { TERMS } from "@/core/edition";
 import { createLocationAction } from "@/server/actions/locations";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
@@ -10,7 +11,7 @@ export interface ParentOption {
 }
 
 const KINDS = [
-  { value: "warehouse", label: "مستودع" },
+  { value: "warehouse", label: TERMS.siteKind },
   { value: "zone", label: "منطقة" },
   { value: "shelf", label: "رف" },
   { value: "bin", label: "خانة" },

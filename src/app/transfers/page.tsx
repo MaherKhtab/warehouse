@@ -1,3 +1,4 @@
+import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listStockableVariants } from "@/core/services/catalog";
@@ -32,13 +33,13 @@ async function TransfersContent() {
         <Stat icon="arrow" tone="sky" label="شحنات في الطريق" value={inTransit.length} />
         <Stat icon="box" tone="sky" label="وحدات في الطريق" value={inTransit.reduce((n, s) => n + s.units, 0)} />
         <Stat icon="shield" tone="emerald" label="شحنات مستلمة" value={shipments.length - inTransit.length} />
-        <Stat icon="locations" label="مستودعات" value={all.filter((l) => l.kind === "warehouse").length} />
+        <Stat icon="locations" label={TERMS.sites} value={all.filter((l) => l.kind === "warehouse").length} />
       </StatStrip>
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
         <div className="space-y-4">
           {shipments.length === 0 ? (
             <Card>
-              <EmptyState icon="arrow">لا توجد شحنات بين المستودعات.</EmptyState>
+              <EmptyState icon="arrow">لا توجد شحنات بين {TERMS.theSites}.</EmptyState>
             </Card>
           ) : (
             shipments.map((s) => (
@@ -111,7 +112,7 @@ async function TransfersContent() {
 export default function TransfersPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="arrow" title="التحويل بين المستودعات" description="إرسال البضاعة بين المستودعات وتتبعها «في الطريق» حتى تأكيد استلامها بالقيد المزدوج." />
+      <PageHeader icon="arrow" title={`التحويل بين ${TERMS.theSites}`} description={`إرسال البضاعة بين ${TERMS.theSites} وتتبعها «في الطريق» حتى تأكيد استلامها بالقيد المزدوج.`} />
       <Suspense fallback={<Loading variant="stock" />}>
         <TransfersContent />
       </Suspense>

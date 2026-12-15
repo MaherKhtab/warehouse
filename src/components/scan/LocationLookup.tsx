@@ -1,5 +1,6 @@
 "use client";
 // بحث بالمسح في صفحة المواقع: رمز موقع → محتوياته، باركود صنف → أماكن تخزينه. يعمل بالقارئ أو الكاميرا.
+import { TERMS } from "@/core/edition";
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
 import { resolveScan, type ScanLocation, type ScanVariant } from "@/core/barcode/scan";
@@ -23,7 +24,7 @@ export function LocationLookup({ variants, locations }: { variants: readonly Sca
       router.push(`/locations?item=${result.variant.id}#lookup`);
     } else {
       playCue("error");
-      setMessage({ ok: false, text: `رمز غير معروف في هذا المستودع: ${result.code}` });
+      setMessage({ ok: false, text: `رمز غير معروف في هذا ${TERMS.thePlace}: ${result.code}` });
     }
   }
 

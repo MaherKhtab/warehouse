@@ -26,7 +26,30 @@
 
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.03), 0 12px 32px -18px rgb(15 23 42 / 0.16);
   --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.06), 0 16px 32px -16px rgb(15 23 42 / 0.22);
-  --shadow-glow: 0 0 0 1px rgb(45 212 191 / 0.35), 0 0 32px -4px rgb(45 212 191 / 0.45);
+  --shadow-glow: 0 0 0 1px rgb(var(--brand-glow-rgb) / 0.35), 0 0 32px -4px rgb(var(--brand-glow-rgb) / 0.45);
+}
+
+:root {
+  /* لون الوهج بمكوّناته (للشفافية): يتبع هوية الإصدار */
+  --brand-glow-rgb: 45 212 191;
+}
+
+/* ═══════════════════ هوية «منزلي» (إصدار القطع المنزلية) ═══════════════════
+   ليل كحلي عميق للشريط والأسطح الحية، ذهبي للتمييز (الأرقام المهمة والإجراء الأبرز)، وأزرق للأزرار الرئيسية،
+   فوق محتوى فاتح بارد. نفس رموز brand: 300/400 ذهبي (على الداكن وللتمييز)، 500/600 أزرق (على الفاتح). */
+html[data-edition="homeware"] {
+  --color-brand-300: #f6d28f;
+  --color-brand-400: #ecb662;
+  --color-brand-500: #2f7cc0;
+  --color-brand-600: #1f619c;
+  --color-canvas: #eef2f7;
+  --brand-glow-rgb: 236 182 98;
+  --hw-navy-950: #061024;
+  --hw-navy-900: #0a1a35;
+  --hw-navy-850: #0f2142;
+  --hw-navy-800: #142a52;
+  --hw-navy-700: #1d3a6b;
+  --hw-gold: #ecb662;
 }
 
 @theme inline {
@@ -567,7 +590,7 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60rem 26rem at 88% -8%, rgb(45 212 191 / 0.11), transparent 62%),
+    radial-gradient(60rem 26rem at 88% -8%, rgb(var(--brand-glow-rgb) / 0.11), transparent 62%),
     radial-gradient(48rem 22rem at 8% -6%, rgb(56 189 248 / 0.07), transparent 60%),
     radial-gradient(circle, rgb(15 23 42 / 0.055) 1px, transparent 1.3px) 0 0 / 22px 22px;
   mask-image: linear-gradient(to bottom, #000 0, #000 30rem, transparent 52rem);
@@ -584,7 +607,7 @@ body {
   z-index: 60;
   height: 3px;
   background: linear-gradient(90deg, var(--color-brand-300), var(--color-brand-500), var(--color-brand-300));
-  box-shadow: 0 0 12px rgb(45 212 191 / 0.7);
+  box-shadow: 0 0 12px rgb(var(--brand-glow-rgb) / 0.7);
   transform-origin: var(--route-origin, right);
   transform: scaleX(0);
   opacity: 0;
@@ -627,7 +650,7 @@ body {
   margin-top: -15rem;
   margin-inline-start: -15rem;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgb(45 212 191 / 0.14), rgb(45 212 191 / 0.04) 35%, transparent 62%);
+  background: radial-gradient(circle, rgb(var(--brand-glow-rgb) / 0.14), rgb(var(--brand-glow-rgb) / 0.04) 35%, transparent 62%);
   transform: translate(calc(var(--mx, -40rem) * var(--dir, 1)), var(--my, -40rem));
   opacity: 0;
   transition: opacity 0.35s;
@@ -802,7 +825,7 @@ a:hover .nav-icon {
 /* الحالة الفارغة: خلفية دافئة خافتة، والأيقونة المضاءة تظهر مرة بنبضة قصيرة ثم تسكن */
 .empty-state {
   background:
-    radial-gradient(18rem 9rem at 50% 0%, rgb(45 212 191 / 0.08), transparent 70%),
+    radial-gradient(18rem 9rem at 50% 0%, rgb(var(--brand-glow-rgb) / 0.08), transparent 70%),
     rgb(244 245 248 / 0.6);
 }
 .empty-icon {
@@ -824,7 +847,7 @@ a:hover .nav-icon {
   .whc {
     container-type: inline-size;
     background:
-      radial-gradient(60% 55% at 70% 45%, rgb(45 212 191 / 0.10), transparent 70%),
+      radial-gradient(60% 55% at 70% 45%, rgb(var(--brand-glow-rgb) / 0.10), transparent 70%),
       radial-gradient(40% 40% at 15% 85%, rgb(251 113 133 / 0.06), transparent 70%),
       #ffffff;
   }
@@ -1099,7 +1122,7 @@ a:hover .nav-icon {
     font-size: 0.75rem;
     font-weight: 600;
   }
-  .wl-ledger.ok { background: rgb(45 212 191 / 0.12); color: var(--color-brand-300); box-shadow: inset 0 0 0 1px rgb(45 212 191 / 0.3); }
+  .wl-ledger.ok { background: rgb(var(--brand-glow-rgb) / 0.12); color: var(--color-brand-300); box-shadow: inset 0 0 0 1px rgb(var(--brand-glow-rgb) / 0.3); }
   .wl-ledger.bad { background: rgb(251 113 133 / 0.12); color: #fda4af; box-shadow: inset 0 0 0 1px rgb(251 113 133 / 0.3); }
   .wl-dot { width: 0.4rem; height: 0.4rem; border-radius: 999px; background: currentColor; }
 
@@ -1109,7 +1132,7 @@ a:hover .nav-icon {
     isolation: isolate;
     contain: layout paint;
     background:
-      radial-gradient(55% 60% at 52% 58%, rgb(45 212 191 / 0.11), transparent 72%),
+      radial-gradient(55% 60% at 52% 58%, rgb(var(--brand-glow-rgb) / 0.11), transparent 72%),
       radial-gradient(35% 40% at 12% 85%, rgb(251 113 133 / 0.06), transparent 70%),
       linear-gradient(180deg, #0a0f1c 0%, #0e1526 100%);
     border-block: 1px solid rgb(255 255 255 / 0.06);
@@ -1197,8 +1220,8 @@ a:hover .nav-icon {
     .wl-tag:hover { background: var(--color-ink-800); }
     .wl-tag[aria-pressed="true"]:hover { background: var(--tone-solid); }
   }
-  .wl-tone-brand { --tone-ring: rgb(45 212 191 / 0.45); --tone-ink: var(--color-brand-300); --tone-solid: var(--color-brand-300); }
-  .wl-tone-in { --tone-ring: rgb(45 212 191 / 0.6); --tone-ink: var(--color-brand-300); --tone-solid: var(--color-brand-400); }
+  .wl-tone-brand { --tone-ring: rgb(var(--brand-glow-rgb) / 0.45); --tone-ink: var(--color-brand-300); --tone-solid: var(--color-brand-300); }
+  .wl-tone-in { --tone-ring: rgb(var(--brand-glow-rgb) / 0.6); --tone-ink: var(--color-brand-300); --tone-solid: var(--color-brand-400); }
   .wl-tone-out { --tone-ring: rgb(251 113 133 / 0.55); --tone-ink: #fda4af; --tone-solid: #fda4af; }
   .wl-tone-neutral { --tone-ring: rgb(255 255 255 / 0.25); --tone-ink: var(--color-ink-100); --tone-solid: var(--color-ink-100); }
 
@@ -1256,7 +1279,7 @@ a:hover .nav-icon {
   @media (pointer: coarse) {
     .wl-tool { min-width: 2.75rem; height: 2.75rem; }
   }
-  .wl-stage[data-orbit] { box-shadow: inset 0 0 0 2px rgb(45 212 191 / 0.5); }
+  .wl-stage[data-orbit] { box-shadow: inset 0 0 0 2px rgb(var(--brand-glow-rgb) / 0.5); }
 
   .wl-hint {
     position: absolute;
@@ -1351,4 +1374,54 @@ a:hover .nav-icon {
 @layer components {
   /* داخل البطل الداكن: لا بطاقة داخل بطاقة — المسرح يندمج في السطح نفسه */
   .wl-hero { background: transparent; box-shadow: none; outline-color: rgb(255 255 255 / 0.05); }
+}
+
+/* ═══════════════════ ميلان ثلاثي الأبعاد (Tilt3D) — «منزلي» ═══════════════════
+   الميلان والعمق transform فقط؛ العودة بنابض ناعم عند المغادرة، وتتبّع فوري أثناء التحريك. */
+.tilt3d {
+  perspective: 900px;
+  --tilt-rx: 0deg;
+  --tilt-ry: 0deg;
+  --tilt-gx: 50%;
+  --tilt-gy: 50%;
+}
+.tilt3d-inner {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tilt-rx)) rotateY(var(--tilt-ry));
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.tilt3d[data-tilting] .tilt3d-inner {
+  transition: transform 0.12s linear;
+}
+.tilt3d [data-depth="1"] { transform: translateZ(18px); }
+.tilt3d [data-depth="2"] { transform: translateZ(36px); }
+.tilt3d [data-depth="3"] { transform: translateZ(56px); }
+.tilt3d-glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(22rem circle at var(--tilt-gx) var(--tilt-gy), rgb(255 255 255 / 0.32), transparent 45%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  mix-blend-mode: soft-light;
+}
+.tilt3d[data-tilting] .tilt3d-glare { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .tilt3d-inner { transform: none; transition: none; }
+  .tilt3d [data-depth] { transform: none; }
+}
+
+/* معرض «منزلي»: بطاقة القطعة المختارة تظهر بارتفاع خفيف، وقطع البديل تطفو ببطء */
+.sr3d-card { animation: sr3d-pop 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes sr3d-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+.sr3d-fb-item { transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .sr3d-card { animation: none; }
+  .sr3d-fb-item { transition: none; }
 }

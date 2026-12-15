@@ -6,7 +6,6 @@ import { completeEan13, gtinCheckDigit } from "../barcode/gtin";
 import { DomainError } from "../db/errors";
 import { inSingleTransaction, withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
-import { EDITION } from "../edition";
 import { createProductTemplate, createProductVariant } from "./catalog";
 import { createReservation, setLocationCapacity, setLocationHold } from "./controls";
 import { createReceivingOrder, createRma, receiveAgainstOrder } from "./inbound";
@@ -286,7 +285,7 @@ export async function seedDemoWarehouse(db: Database, tenantId: string): Promise
     let barcodeIndex = 1;
     for (const p of PRODUCTS) {
       const template = await createProductTemplate(tx, tenantId, {
-        sector: EDITION.sector,
+        sector: "warehouse",
         name: p.name,
         category: p.category,
         unit: p.unit,
@@ -379,7 +378,7 @@ export async function seedDemoWarehouse(db: Database, tenantId: string): Promise
     await setLocationCapacity(tx, tenantId, bin.id, 20);
 
     // طقم سلامة: خوذة + زوج قفازات، وتجميع 4 أطقم على الرف A2 (عملية ذرية واحدة)
-    const kitT = await createProductTemplate(tx, tenantId, { sector: EDITION.sector, name: "طقم سلامة للزوار", category: "معدات السلامة", unit: "set", isKit: true, basePrice: 150, baseCost: 99 });
+    const kitT = await createProductTemplate(tx, tenantId, { sector: "warehouse", name: "طقم سلامة للزوار", category: "معدات السلامة", unit: "set", isKit: true, basePrice: 150, baseCost: 99 });
     const kit = await createProductVariant(tx, tenantId, { templateId: kitT.id, sku: "KIT-SAFE", barcode: demoBarcode(barcodeIndex++), reorderPoint: 2 });
     await setKitComponent(tx, tenantId, kit.id, id("HLM-Y"), 1);
     await setKitComponent(tx, tenantId, kit.id, id("GLV-M"), 1);

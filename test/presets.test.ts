@@ -60,7 +60,9 @@ describe("resolveTemplateFlags", () => {
     expect(resolveTemplateFlags(PRESETS.tools, { unit: "meter" })).toMatchObject({ ok: true, flags: { allowFractional: true } });
     expect(resolveTemplateFlags(PRESETS.tools, { unit: "piece" })).toMatchObject({ ok: true, flags: { allowFractional: false } });
     expect(resolveTemplateFlags(PRESETS.tools, { unit: "meter", trackSerial: true }).ok).toBe(false);
-    expect(resolveTemplateFlags(PRESETS.homeware, { unit: "piece", trackSerial: true }).ok).toBe(false);
+    expect(resolveTemplateFlags(PRESETS.clothes, { unit: "piece", trackSerial: true }).ok).toBe(false);
+    // الكهربائيات الصغيرة في القطع المنزلية: كل جهاز برقمه التسلسلي
+    expect(resolveTemplateFlags(PRESETS.homeware, { unit: "piece", trackSerial: true }).ok).toBe(true);
   });
 });
 

@@ -1,3 +1,4 @@
+import { EDITION, TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Avatar, Badge, Code } from "@/components/ui/kit";
@@ -11,13 +12,13 @@ import { getDatabase } from "@/server/db";
 import { btn } from "@/components/ui/styles";
 import { Icon, type IconName } from "@/components/shell/icons";
 
-export const metadata: Metadata = { title: "مستودعاتي" };
+export const metadata: Metadata = { title: TERMS.myPlaces };
 
 /** المتاجر التي ينتمي إليها المستخدم (RLS: عضوياته فقط). */
 async function StoreList() {
   const session = await requireUser();
   const [stores, activeCtx] = await Promise.all([listUserStores(await getDatabase(), session.user.id), getStoreContext()]);
-  if (stores.length === 0) return <EmptyState icon="stores">لست عضواً في أي مستودع بعد. أنشئ مستودعك الأول، أو اطلب من مالك مستودع إضافتك.</EmptyState>;
+  if (stores.length === 0) return <EmptyState icon="stores">لست عضواً في أي {TERMS.place} بعد. أنشئ {TERMS.yourPlace} الأول، أو اطلب من مالك {TERMS.place} إضافتك.</EmptyState>;
   return (
     <ul className="space-y-2.5">
       {stores.map(({ tenant, role }) => {
@@ -41,7 +42,7 @@ async function StoreList() {
             </div>
             {active ? (
               <Badge tone="emerald" dot>
-                المستودع النشط
+                {TERMS.thePlace} النشط
               </Badge>
             ) : (
               <form action={selectStoreAction}>
@@ -57,8 +58,8 @@ async function StoreList() {
 }
 
 const STEPS: readonly { icon: IconName; title: string; text: string }[] = [
-  { icon: "plus", title: "أنشئ مستودعك", text: "اسم ومعرّف فقط — وتصبح مالكه." },
-  { icon: "box", title: "ابدأ ببيانات جاهزة", text: "رفوف وأصناف وحركات وطلبات حية، لتجرّب كل ميزة فوراً." },
+  { icon: "plus", title: `أنشئ ${TERMS.yourPlace}`, text: "اسم ومعرّف فقط — وتصبح مالكه." },
+  { icon: "box", title: "ابدأ ببيانات جاهزة", text: EDITION.id === "homeware" ? "صالة عرض وأطقم وأجهزة وحركات وحجوزات حية، لتجرّب كل ميزة فوراً." : "رفوف وأصناف وحركات وطلبات حية، لتجرّب كل ميزة فوراً." },
   { icon: "tower", title: "شاهده يعمل", text: "من برج المراقبة: كل محطة وكل طرد رقم حقيقي من الدفتر." },
 ];
 
@@ -73,7 +74,7 @@ async function FirstRun() {
       <div aria-hidden="true" className="pointer-events-none absolute -top-24 end-[-4rem] size-72 rounded-full bg-brand-400/20 blur-3xl" />
       <div className="relative space-y-5">
         <p className="headline text-xl font-bold">
-          <span>أهلاً {session.user.name.trim().split(/\s+/)[0]}،</span> <span className="text-brand-300">مستودعك جاهز خلال ثوانٍ.</span>
+          <span>أهلاً {session.user.name.trim().split(/\s+/)[0]}،</span> <span className="text-brand-300">{TERMS.yourPlace} جاهز خلال ثوانٍ.</span>
         </p>
         <ol className="stagger grid gap-3 md:grid-cols-3">
           {STEPS.map((s, i) => (
@@ -108,19 +109,19 @@ export default function StoresPage() {
       </Suspense>
       <PageHeader
         icon="stores"
-        title="مستودعاتي"
-        description="المستودع النشط محفوظ في جلستك على الخادم، ويُتحقق من عضويتك فيه داخل قاعدة البيانات مع كل عملية."
+        title={TERMS.myPlaces}
+        description={`${TERMS.thePlace} النشط محفوظ في جلستك على الخادم، ويُتحقق من عضويتك فيه داخل قاعدة البيانات مع كل عملية.`}
       />
       <Suspense fallback={null}>
         <FirstRun />
       </Suspense>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="المستودعات التي أنتمي إليها" icon="stores">
+        <Card title={`${TERMS.places} التي أنتمي إليها`} icon="stores">
           <Suspense fallback={<Loading variant="lines" />}>
             <StoreList />
           </Suspense>
         </Card>
-        <Card title="مستودع جديد" icon="plus" description="ستكون مالكه، ويمكنك تعبئته ببيانات تجريبية جاهزة">
+        <Card title={`${TERMS.place} جديد`} icon="plus" description="ستكون مالكه، ويمكنك تعبئته ببيانات تجريبية جاهزة">
           <StoreForm />
         </Card>
       </div>

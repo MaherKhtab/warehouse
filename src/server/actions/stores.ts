@@ -1,11 +1,12 @@
 "use server";
-// مستودعات المستخدم الموثّق: إنشاء مستودع يملكه (مع بيانات تجريبية اختيارية)، اختيار النشط، وحفظ قطاعاته.
+// متاجر/مستودعات المستخدم الموثّق: إنشاء متجر يملكه (مع بيانات تجريبية اختيارية)، اختيار النشط، وحفظ قطاعاته.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { memberDatabase } from "@/core/db/tenant-context";
-import { EDITION } from "@/core/edition";
+import { EDITION, TERMS } from "@/core/edition";
 import { isSectorId } from "@/core/presets";
 import { seedDemoWarehouse } from "@/core/services/demo-seed";
+import { seedDemoHomeware } from "@/core/services/demo-seed-homeware";
 import { createTenant, updateTenantSectors } from "@/core/services/tenants";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, text, toErrorState } from "../action-utils";
@@ -13,6 +14,9 @@ import { isPlatformAdmin, requireStore, requireUser, setActiveStore } from "../a
 import { getDatabase } from "../db";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
+
+/** البيانات التجريبية بحسب الإصدار: مستودع متكامل، أو متجر أدوات منزلية وكهربائيات صغيرة. */
+const seedDemo = EDITION.id === "homeware" ? seedDemoHomeware : seedDemoWarehouse;
 
 /**
  * ينشئ مستودعاً (متجراً) يصبح المستخدم الحالي مالكه بقطاع الإصدار الحالي، ثم يفعّله في جلسته.
@@ -22,11 +26,11 @@ export async function createStoreAction(_prev: ActionState, fd: FormData): Promi
   const name = text(fd, "name");
   const slug = text(fd, "slug").toLowerCase();
   const withDemo = fd.get("demo") === "on";
-  if (!name) return fail("اسم المستودع مطلوب", [{ key: "name", message: "مطلوب" }]);
+  if (!name) return fail(`اسم ${TERMS.thePlace} مطلوب`, [{ key: "name", message: "مطلوب" }]);
   if (!SLUG_RE.test(slug)) {
     return fail("المعرّف: أحرف إنجليزية صغيرة وأرقام وشرطة، من 2 إلى 63 حرفاً", [{ key: "slug", message: "غير صالح" }]);
   }
-  if (await isPlatformAdmin()) return fail("حساب مدير المنصة لا يُنشئ مستودعات. للتجربة كزبون سجّل حساباً ببريد آخر.");
+  if (await isPlatformAdmin()) return fail(`حساب مدير المنصة لا يُنشئ ${TERMS.places.slice(2)}. للتجربة كزبون سجّل حساباً ببريد آخر.`);
   try {
     const session = await requireUser();
     const db = await getDatabase();
@@ -38,7 +42,7 @@ export async function createStoreAction(_prev: ActionState, fd: FormData): Promi
       ownerUserId: session.user.id,
     });
     await setActiveStore(tenant.id);
-    if (withDemo) await seedDemoWarehouse(memberDatabase(db, session.user.id, tenant.id), tenant.id);
+    if (withDemo) await seedDemo(memberDatabase(db, session.user.id, tenant.id), tenant.id);
   } catch (error) {
     return toErrorState(error);
   }
@@ -50,9 +54,9 @@ export async function createStoreAction(_prev: ActionState, fd: FormData): Promi
 export async function seedDemoAction(): Promise<ActionState> {
   try {
     const ctx = await requireStore("manager");
-    const result = await seedDemoWarehouse(ctx.db, ctx.tenant.id);
+    const result = await seedDemo(ctx.db, ctx.tenant.id);
     revalidatePath("/", "layout");
-    return ok(`أُضيف مستودع تجريبي: ${result.locations} مواقع، ${result.variants} صنفاً، و${result.movements} حركة متوازنة`);
+    return ok(`أُضيف ${TERMS.place} تجريبي: ${result.locations} مواقع، ${result.variants} صنفاً، و${result.movements} حركة متوازنة`);
   } catch (error) {
     return toErrorState(error);
   }

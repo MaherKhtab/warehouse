@@ -1,3 +1,4 @@
+import { EDITION, TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { Suspense } from "react";
@@ -15,7 +16,7 @@ import { hasRole } from "@/core/services/memberships";
 export const metadata: Metadata = { title: "المواقع" };
 
 const KIND_LABELS: Record<LocationKind, string> = {
-  warehouse: "مستودع",
+  warehouse: TERMS.siteKind,
   zone: "منطقة",
   shelf: "رف",
   bin: "خانة",
@@ -122,7 +123,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
         ) : null}
         <Card title="شجرة المواقع" icon="locations" description={`${physical.length} موقعاً فعلياً · اضغط موقعاً لعرض محتوياته`}>
           {physical.length === 0 ? (
-            <EmptyState icon="locations">لا توجد مواقع بعد. ابدأ بمستودع.</EmptyState>
+            <EmptyState icon="locations">لا توجد مواقع بعد. ابدأ ب{TERMS.siteKind}.</EmptyState>
           ) : (
             <ul className="-mx-5 border-t border-ink-900/5 text-sm">
               {physical.map((l) => {
@@ -181,7 +182,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
 export default function LocationsPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
-      <PageHeader icon="locations" title="المواقع المخزنية" description="مستودع ← منطقة ← رف ← خانة، بملصق لكل موقع ومسح يعرض محتوياته فوراً." />
+      <PageHeader icon="locations" title="المواقع المخزنية" description={`${EDITION.id === "homeware" ? "متجر أو فرع ← صالة عرض أو مخزن ← رف ← خانة" : "مستودع ← منطقة ← رف ← خانة"}، بملصق لكل موقع ومسح يعرض محتوياته فوراً.`} />
       <Suspense fallback={null}>
         <SimpleGuide page="locations" />
       </Suspense>

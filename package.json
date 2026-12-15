@@ -4,8 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3100",
+    "dev:homeware": "node scripts/edition.mjs homeware dev",
     "build": "next build",
+    "build:homeware": "node scripts/edition.mjs homeware build",
     "start": "next start -p 3100",
+    "start:homeware": "node scripts/edition.mjs homeware start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

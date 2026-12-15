@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EDITION } from "@/core/edition";
+import { EDITION, TERMS } from "@/core/edition";
 import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
 import { ServiceWorkerRegistrar } from "@/components/offline/ServiceWorkerRegistrar";
@@ -18,18 +18,21 @@ import { MotionRuntime } from "@/components/motion/MotionRuntime";
 import { BottomTabs } from "@/components/shell/BottomTabs";
 import { TrialBanner } from "@/components/shell/TrialBanner";
 import { TrialGate } from "@/components/shell/TrialGate";
+import { LicenseBoundary } from "@/components/license/LicenseBoundary";
 import "./globals.css";
 
 // وصف المشاركة: يظهر في معاينة الرابط على واتساب وتيليجرام وتويتر (صورة الغلاف + الشعار + العنوان).
 // APP_URL = العنوان العام للموقع (روابط الصور في المعاينة يجب أن تكون مطلقة).
-const SHARE_TITLE = "المستودع — نظام إدارة المستودعات والمخزون";
-const SHARE_DESCRIPTION = "سجّل ما يدخل وما يخرج بالمسح أو الصوت، واعرف ماذا ينقصك قبل أن ينفد — بالعربية بالكامل وحتى دون إنترنت.";
+// كل ما فيها من الإصدار الجاري (editions.ts): لكل موقع اسمه وصورته وأيقونته.
+const SHARE_TITLE = EDITION.shareTitle;
+const SHARE_DESCRIPTION = EDITION.shareDescription;
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100"),
   title: { default: EDITION.fullName, template: `%s · ${EDITION.name}` },
   description: SHARE_DESCRIPTION,
   applicationName: EDITION.name,
+  icons: { icon: [{ url: EDITION.icons.svg, type: "image/svg+xml" }], apple: EDITION.icons.apple },
   // تثبيت التطبيق على iOS (بيان التطبيق نفسه في app/manifest.ts)
   appleWebApp: { capable: true, title: EDITION.name, statusBarStyle: "default" },
   openGraph: {
@@ -39,12 +42,12 @@ export const metadata: Metadata = {
     title: SHARE_TITLE,
     description: SHARE_DESCRIPTION,
     url: "/",
-    images: [{ url: "/og-cover.jpg", width: 1200, height: 630, alt: "المستودع — مخزنك كله في مكانه، بضغطة واحدة" }],
+    images: [{ url: EDITION.ogImage, width: 1200, height: 630, alt: EDITION.ogAlt }],
   },
-  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION, images: ["/og-cover.jpg"] },
+  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION, images: [EDITION.ogImage] },
 };
 
-export const viewport = { themeColor: "#0f766e" };
+export const viewport = { themeColor: EDITION.themeColor };
 
 // التنقل مجمّع حسب دورة المستودع؛ كل صفحة ميزة تختفي إن قُفلت ميزتها لهذا المتجر.
 const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRole; section: string; feature?: FeatureId }[] = [
@@ -74,6 +77,7 @@ const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRo
   { section: "التكامل", href: "/integrations", label: "API والتكامل", icon: "plug", min: "manager", feature: "api" },
   { section: "التكامل", href: "/billing", label: "فوترة 3PL", icon: "receipt", min: "manager", feature: "billing" },
   { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+  { section: "الإدارة", href: "/settings/license", label: "الاشتراك والترخيص", icon: "shield", min: "staff" },
 ];
 
 /** الشاشات التي تُخزن مسبقاً للعمل دون اتصال حتى لو لم تُفتح بعد (إن كانت ضمن تنقل المستخدم). */
@@ -88,7 +92,25 @@ const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: M
   { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "labels", min: "staff", feature: "labels" },
   { section: "المتابعة", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
   { section: "المتابعة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+  { section: "المتابعة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },
 ];
+
+/** كلمات «منزلي» لعناصر التنقل (لغة متجر أدوات منزلية بدل لغة المستودع). */
+const HOMEWARE_LABELS: Readonly<Record<string, string>> = {
+  "/stock": "البيع والاستلام والحركات",
+  "/locations": "صالة العرض والمخازن",
+  "/controls": "الفحص والكسر",
+  "/reservations": "حجوزات الزبائن",
+  "/transfers": "التحويل بين الفروع",
+  "/catalog": "الأصناف والأطقم",
+};
+const HOMEWARE_SIMPLE_LABELS: Readonly<Record<string, string>> = {
+  "/stock": "سجّل بيعاً أو استلاماً",
+  "/catalog": "الأصناف والأطقم",
+  "/locations": "صالة العرض والمخازن",
+};
+const navLabel = (href: string, label: string, simple: boolean) =>
+  EDITION.id === "homeware" ? ((simple ? HOMEWARE_SIMPLE_LABELS : HOMEWARE_LABELS)[href] ?? label) : label;
 
 /** عناصر التنقل حسب الجلسة الموثّقة والدور في المتجر النشط وميزاته. */
 async function navItems(): Promise<NavItem[] | null> {
@@ -103,13 +125,14 @@ async function navItems(): Promise<NavItem[] | null> {
     : [];
   if (await getTrialLock()) return adminItem; // انتهت التجربة: لا تنقل للعميل
   const ctx = await getStoreContext();
-  if (!ctx) return admin ? adminItem : [{ href: "/stores", label: "مستودعاتي", icon: "stores" }];
+  if (!ctx) return admin ? adminItem : [{ href: "/stores", label: TERMS.myPlaces, icon: "stores" }];
   const features = await getFeatures();
-  const source = (await getUiMode()) === "simple" ? SIMPLE_NAV : NAV;
+  const simple = (await getUiMode()) === "simple";
+  const source = simple ? SIMPLE_NAV : NAV;
   return [
     ...source.filter((n) => hasRole(ctx.role, n.min) && (!n.feature || features.has(n.feature))).map(({ href, label, icon, section }) => ({
       href,
-      label,
+      label: navLabel(href, label, simple),
       icon,
       section,
     })),
@@ -133,7 +156,7 @@ async function ModeSwitch() {
         </span>
         <span className="min-w-0">
           <span className="block font-medium text-ink-900">{mode === "simple" ? "الوضع البسيط" : "الوضع الكامل"}</span>
-          <span className="block truncate text-[11px] text-ink-500">{mode === "simple" ? "اضغط لعرض كل الأدوات المتقدمة" : "اضغط للعودة للأساسيات فقط"}</span>
+          <span className="block truncate text-[11px] text-ink-500">{mode === "simple" ? "اضغط لعرض كل الأدوات" : "اضغط للعودة للأساسيات فقط"}</span>
         </span>
       </button>
     </form>
@@ -151,7 +174,7 @@ function StoreCard({ name, role }: { name: string; role: string }) {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-ink-900">{name}</span>
-        <span className="block text-xs text-ink-500">{role} · تبديل المستودع</span>
+        <span className="block text-xs text-ink-500">{role} · تبديل {TERMS.thePlace}</span>
       </span>
     </Link>
   );
@@ -265,7 +288,7 @@ async function TopBar() {
               href="/stores"
               className="hidden max-w-[14rem] truncate rounded-full bg-white px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
             >
-              {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : "اختر مستودعاً"}
+              {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : `اختر ${TERMS.placeAcc}`}
             </Link>
           )}
           <span className="flex items-center gap-2">
@@ -291,7 +314,7 @@ async function TopBar() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ar" dir="rtl" className={`${plexLatin.variable} ${plexArabic.variable} h-full antialiased`}>
+    <html lang="ar" dir="rtl" data-edition={EDITION.id} className={`${plexLatin.variable} ${plexArabic.variable} h-full antialiased`}>
       <body className="min-h-full">
         {/* usePathname داخل Suspense حتى لا يمنع التصيير المسبق للمسارات الديناميكية */}
         <Suspense fallback={null}>
@@ -310,7 +333,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </Suspense>
             <main className="page-enter mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 lg:pb-10">
               <Suspense fallback={null}>
-                <TrialGate>{children}</TrialGate>
+                <LicenseBoundary>
+                  <TrialGate>{children}</TrialGate>
+                </LicenseBoundary>
               </Suspense>
             </main>
             <Suspense fallback={null}>

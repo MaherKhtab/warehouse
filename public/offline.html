@@ -4,8 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0f766e" />
-    <title>دون اتصال · المستودع</title>
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>دون اتصال</title>
     <style>
       :root {
         --brand: #0f766e;
@@ -81,14 +80,11 @@
       <span class="badge" role="status"><span class="dot" aria-hidden="true"></span>لا يوجد اتصال بالإنترنت</span>
       <h1>هذه الصفحة غير محفوظة على جهازك بعد</h1>
       <p>
-        لم تُفتح هذه الصفحة على هذا الجهاز من قبل، فلا نسخة منها للعمل دون اتصال. يمكنك متابعة العمل من شاشة
-        التشغيل الميداني: الحركات تُحفظ على الجهاز وتُرسل تلقائياً عند عودة الإنترنت.
+        لم تُفتح هذه الصفحة على هذا الجهاز من قبل، فلا نسخة منها للعمل دون اتصال. يمكنك متابعة العمل من
+        الشاشات المحفوظة أدناه: الحركات تُحفظ على الجهاز وتُرسل تلقائياً عند عودة الإنترنت.
       </p>
-      <div class="actions">
-        <a class="btn primary" href="/floor" data-page="/floor">
-          <span>فتح التشغيل الميداني</span><span class="hint" data-hint></span>
-        </a>
-        <a class="btn secondary" href="/stock" data-page="/stock">
+      <div class="actions" id="actions">
+        <a class="btn primary" href="/stock" data-page="/stock">
           <span>المخزون والحركات</span><span class="hint" data-hint></span>
         </a>
         <button class="btn ghost" type="button" id="retry"><span>إعادة المحاولة</span></button>
@@ -103,9 +99,45 @@
         window.addEventListener("online", function () {
           location.reload();
         });
-        // يوضّح أي الشاشات محفوظة على الجهاز فعلاً (تُخزن عند أول زيارة لها مع الاتصال)
         if (!("caches" in window)) return;
-        caches.keys().then(function (names) {
+        // الصفحة واحدة لكل الإصدارات: الاسم واللون والأيقونة والاختصارات من البيان المخزن (manifest.webmanifest)
+        var applyManifest = fetch("/manifest.webmanifest").then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+          if (!m) return;
+          if (m.short_name) document.title = "دون اتصال · " + m.short_name;
+          if (m.theme_color) {
+            document.documentElement.style.setProperty("--brand", m.theme_color);
+            document.documentElement.style.setProperty("--brand-soft", m.theme_color + "1a");
+            document.querySelector('meta[name="theme-color"]').setAttribute("content", m.theme_color);
+          }
+          var icon = (m.icons || []).filter(function (i) { return /svg/.test(i.type || ""); })[0];
+          if (icon) {
+            var link = document.createElement("link");
+            link.rel = "icon";
+            link.href = icon.src;
+            document.head.appendChild(link);
+          }
+          var box = document.getElementById("actions");
+          var retry = document.getElementById("retry");
+          var known = {};
+          box.querySelectorAll("[data-page]").forEach(function (a) { known[a.getAttribute("data-page")] = true; });
+          (m.shortcuts || []).forEach(function (sc) {
+            if (!sc.url || known[sc.url]) return;
+            var a = document.createElement("a");
+            a.className = "btn secondary";
+            a.href = sc.url;
+            a.setAttribute("data-page", sc.url);
+            var label = document.createElement("span");
+            label.textContent = sc.name;
+            var hint = document.createElement("span");
+            hint.className = "hint";
+            hint.setAttribute("data-hint", "");
+            a.appendChild(label);
+            a.appendChild(hint);
+            box.insertBefore(a, retry);
+          });
+        }).catch(function () {});
+        // يوضّح أي الشاشات محفوظة على الجهاز فعلاً (تُخزن عند أول زيارة لها مع الاتصال)
+        applyManifest.then(function () { return caches.keys(); }).then(function (names) {
           var pages = names.filter(function (n) { return n.indexOf("wh-pages-") === 0; })[0];
           if (!pages) return null;
           return caches.open(pages);

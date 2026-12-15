@@ -2,7 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DEMO_DOCK } from "@/core/dashboard/demo-dock";
-import { EDITION } from "@/core/edition";
+import { EDITION, TERMS } from "@/core/edition";
+import { getShowroomItems } from "@/core/services/showroom";
+import { HomewareLanding } from "@/components/marketing/HomewareLanding";
+import { Tilt3D } from "@/components/motion3d/Tilt3D";
+import { Showroom3D } from "@/components/showroom3d/Showroom3D";
 import { hasRole, type MemberRole } from "@/core/roles";
 import { getDailyFlow, getDockData } from "@/core/services/dashboard";
 import { listLowStock } from "@/core/services/inventory";
@@ -39,7 +43,7 @@ const ACTIONS: readonly { href: string; title: string; text: string; icon: IconN
   { href: "/stock", title: "تسجيل حركة", text: "استلام، صرف، نقل، جرد — بالمسح أو الكاميرا أو الصوت، ودون اتصال.", icon: "scan", min: "staff" },
   { href: "/catalog", title: "الكتالوج", text: "الأصناف ونسخها بالعبوة والمقاس، والباركود لكل نسخة.", icon: "catalog", min: "staff" },
   { href: "/labels", title: "طباعة الملصقات", text: "EAN-13 وCode 128 وQR وGS1-128، حراري أو A4.", icon: "labels", min: "staff" },
-  { href: "/reports", title: "التقارير", text: "مؤشرات المستودع، أصناف تحت حد الطلب، وتقرير مطبوع منظم.", icon: "report", min: "staff" },
+  { href: "/reports", title: "التقارير", text: `مؤشرات ${TERMS.thePlace}، أصناف تحت حد الطلب، وتقرير مطبوع منظم.`, icon: "report", min: "staff" },
 ];
 
 // الوضع البسيط: المهام اليومية بكلمات يقولها صاحب المخزن نفسه، كل زر يفتح النموذج الصحيح جاهزاً.
@@ -50,6 +54,16 @@ const TASKS: readonly { href: string; title: string; text: string; icon: IconNam
   { href: "/stock?kind=count#movement-form", title: "عددت المخزون", text: "اكتب ما وجدته، والفرق يُحسب وحده", icon: "tasks", tone: "bg-violet-500 text-white" },
   { href: "/catalog", title: "أضف صنفاً أو ابحث عنه", text: "اسمه وسعره وباركوده", icon: "catalog", tone: "bg-brand-400 text-ink-950" },
   { href: "/reports", title: "كم عندي؟ وماذا ينقصني؟", text: "ملخص المخزون وما يحتاج شراء", icon: "report", tone: "bg-ink-900 text-brand-300" },
+];
+
+// «منزلي»: نفس المهام بلغة متجر الأدوات المنزلية.
+const HOME_TASKS: readonly (typeof TASKS)[number][] = [
+  { href: "/stock?kind=receipt#movement-form", title: "وصلتني بضاعة", text: "سجّل ما استلمته من المورد", icon: "box", tone: "bg-emerald-500 text-white" },
+  { href: "/stock?kind=issue#movement-form", title: "بعت لزبون", text: "طنجرة، طقم، أو جهاز برقمه", icon: "tag", tone: "bg-rose-500 text-white" },
+  { href: "/stock?kind=transfer#movement-form", title: "نقلت لصالة العرض أو لفرع", text: "من مخزن الكراتين إلى الرف أو الفرع", icon: "arrow", tone: "bg-sky-500 text-white" },
+  { href: "/stock?kind=count#movement-form", title: "عددت رفاً", text: "اكتب ما وجدته، والفرق يُحسب وحده", icon: "tasks", tone: "bg-violet-500 text-white" },
+  { href: "/catalog", title: "أضف صنفاً أو طقماً", text: "بألوانه وسعاته وباركوده", icon: "catalog", tone: "bg-brand-400 text-ink-950" },
+  { href: "/reports", title: "كم عندي؟ وماذا ينقصني؟", text: "ملخص المتجر وما يحتاج شراء", icon: "report", tone: "bg-ink-900 text-brand-300" },
 ];
 
 function TaskCard({ href, title, text, icon, tone }: (typeof TASKS)[number]) {
@@ -88,7 +102,7 @@ function ActionCard({ href, title, text, icon }: { href: string; title: string; 
   );
 }
 
-/** تحية بحسب ساعة المستودع المحلية. */
+/** تحية بحسب الساعة المحلية للمتجر. */
 function greeting(minutes: number): string {
   const h = Math.floor(minutes / 60);
   return h < 5 ? "ليلة هادئة" : h < 12 ? "صباح الخير" : h < 18 ? "طاب يومك" : "مساء الخير";
@@ -97,11 +111,13 @@ function greeting(minutes: number): string {
 async function Dashboard() {
   const ctx = await getStoreContext();
   if (!ctx) redirect((await isPlatformAdmin()) ? "/admin" : "/stores");
-  const [data, daily, lowStock, tower] = await Promise.all([
+  const home = EDITION.id === "homeware";
+  const [data, daily, lowStock, tower, showroom] = await Promise.all([
     getDockData(ctx.db, ctx.tenant.id, 30),
     getDailyFlow(ctx.db, ctx.tenant.id, 30),
     listLowStock(ctx.db, ctx.tenant.id),
     getTowerData(ctx.db, ctx.tenant.id, 7),
+    home ? getShowroomItems(ctx.db, ctx.tenant.id) : Promise.resolve([]),
   ]);
   const session = await getSession();
   const simple = (await getUiMode()) === "simple";
@@ -115,11 +131,11 @@ async function Dashboard() {
     <div className="space-y-8">
       <PageHeader
         eyebrow={`${greeting(zonedMinutes(new Date(requestTime())))}${firstName ? `، ${firstName}` : ""} · ${ctx.tenant.name}`}
-        title={simple ? "أهلاً بك في مخزنك" : "لوحة التحكم"}
+        title={simple ? (home ? "أهلاً بك في متجرك" : "أهلاً بك في مخزنك") : "لوحة التحكم"}
         description={
           simple
-            ? "اختر ما حدث في مخزنك من الأزرار بالأسفل، وسنفتح لك النموذج المناسب جاهزاً. كل شيء يُحفظ حتى دون إنترنت."
-            : "حركة المخزون كما سجّلها الدفتر: ما دخل من الموردين، وما خرج للعملاء، وما عدّلته الجرود والتجميع."
+            ? `اختر ما حدث في ${home ? "متجرك" : "مخزنك"} من الأزرار بالأسفل، وسنفتح لك النموذج المناسب جاهزاً. كل شيء يُحفظ حتى دون إنترنت.`
+            : `حركة المخزون كما سجّلها الدفتر: ما دخل من الموردين، وما خرج ${home ? "للزبائن" : "للعملاء"}، وما عدّلته الجرود والتجميع.`
         }
       />
       {empty ? <SeedDemo /> : null}
@@ -129,14 +145,28 @@ async function Dashboard() {
             ماذا تريد أن تفعل الآن؟
           </h2>
           <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {TASKS.map((t) => (
-              <TaskCard key={t.href} {...t} />
-            ))}
+            {(EDITION.id === "homeware" ? HOME_TASKS : TASKS).map((t) =>
+              EDITION.id === "homeware" ? (
+                <Tilt3D key={t.href} max={6} glare={false}>
+                  <TaskCard {...t} />
+                </Tilt3D>
+              ) : (
+                <TaskCard key={t.href} {...t} />
+              ),
+            )}
           </div>
         </section>
       ) : null}
       {simple && !empty ? <LowStockAlert rows={lowStock} compact /> : null}
-      {!empty && !simple ? (
+      {!empty && !simple && home ? (
+        <StatStrip label="حال المتجر الآن">
+          <Stat icon="tag" tone="brand" label="حجوزات الزبائن" value={tower.figures.ordersInFlight} hint="طلبات محجوزة تنتظر التسليم" />
+          <Stat icon="box" label="قطع في المتجر" value={Number(data.itemsOnHand)} hint="في الصالة والمخزن والفروع" />
+          <Stat icon="arrow" tone="violet" label="نقل داخلي" value={data.internalTransfers} hint="خلال 30 يوماً" />
+          <Stat icon="report" tone={lowStock.length ? "amber" : "emerald"} label="تحت حد إعادة الطلب" value={lowStock.length} hint={lowStock.length ? "تحتاج شراء" : "كل الأرصدة فوق حدها"} />
+        </StatStrip>
+      ) : null}
+      {!empty && !simple && !home ? (
         <StatStrip label="نبض المستودع الآن">
           <Stat icon="tag" tone="brand" label="طلبات قيد التنفيذ" value={tower.figures.ordersInFlight} hint="محجوزة أو تُجهَّز أو تُغلَّف" />
           <Stat icon="truck" label="شاحنات اليوم" value={tower.figures.trucksToday} hint={tower.figures.lateTrucks ? `${tower.figures.lateTrucks} متأخرة` : "لا تأخير"} />
@@ -146,7 +176,16 @@ async function Dashboard() {
       ) : null}
       <LivePulse daily={daily} itemsOnHand={data.itemsOnHand} internalTransfers={data.internalTransfers} discrepancies={data.discrepancies} />
       {/* مستودعك حيّاً بثلاثة أبعاد (بدل خزانة الأدراج): مناطق أرضية ومنصات وعمال ورافعات من بيانات الدفتر */}
-      {!empty ? <WarehouseLive data={data} figures={figuresOf(data)} fallback={<Warehouse3D data={data} figures={figuresOf(data)} />} /> : null}
+      {/* «منزلي»: معرض ثلاثي الأبعاد لأصناف المتجر نفسه (أكثرها حضوراً في المخزون) بأسعارها وألوانها */}
+      {!empty && home && showroom.length ? (
+        <section aria-labelledby="showroom-title" className="space-y-3">
+          <h2 id="showroom-title" className="text-lg font-bold text-ink-900">
+            معرض متجرك
+          </h2>
+          <Showroom3D items={showroom} variant="panel" />
+        </section>
+      ) : null}
+      {!empty && !home ? <WarehouseLive data={data} figures={figuresOf(data)} fallback={<Warehouse3D data={data} figures={figuresOf(data)} />} /> : null}
       {!simple ? <LowStockAlert rows={lowStock} compact /> : null}
       {simple ? null : (
       <section aria-label="إجراءات سريعة" className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -267,7 +306,8 @@ function Landing() {
 
 async function HomeContent() {
   const session = await getSession();
-  return session ? <Dashboard /> : <Landing />;
+  if (session) return <Dashboard />;
+  return EDITION.id === "homeware" ? <HomewareLanding /> : <Landing />;
 }
 
 export default function Home() {

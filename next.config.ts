@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
+// كل إصدار يُبنى في مجلده (المستودع: .next، منزلي: .next-homeware) فيعمل الإصداران معاً على نفس الجهاز.
+const edition = process.env.NEXT_PUBLIC_APP_EDITION?.trim();
+
 const nextConfig: NextConfig = {
+  distDir: edition && edition !== "warehouse" ? `.next-${edition}` : ".next",
   cacheComponents: true,
   partialPrefetching: true,
   // PGlite يحمّل ملفات WASM/البيانات من حزمته؛ يُترك خارج الحزمة ليعمل في Node مباشرة.
@@ -8,6 +12,9 @@ const nextConfig: NextConfig = {
   // الـ Service Worker يجب ألا يُخزّن في ذاكرة HTTP حتى تصل تحديثاته فوراً.
   async headers() {
     return [
+      // علامة «هذه الاستجابة من التطبيق نفسه»: الـ Service Worker لا يخزّن صفحة بلا هذه العلامة ولا يقدّمها
+      // بدل نسخة محفوظة — مثل صفحة الإيقاظ الإنجليزية التي تعرضها Render والخادم نائم، أو بوابة واي فاي.
+      { source: "/:path*", headers: [{ key: "X-App-Origin", value: "1" }] },
       {
         source: "/sw.js",
         headers: [

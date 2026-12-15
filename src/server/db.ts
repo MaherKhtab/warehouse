@@ -3,6 +3,7 @@
 //     • pool التطبيق: SET ROLE warehouse_app   (بيانات المتاجر تحت RLS)
 //     • pool المصادقة: SET ROLE warehouse_auth (مخطط auth فقط)
 // - غير موجود (تطوير) → PGlite محلي دائم في .data/pglite مع تطبيق الترحيلات تلقائياً.
+import { EDITION } from "@/core/edition";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PostgresDialect } from "kysely";
@@ -66,8 +67,8 @@ async function createRuntime(): Promise<DbRuntime> {
     import("@/core/db/pglite-adapter"),
   ]);
   mkdirSync(/*turbopackIgnore: true*/ join(process.cwd(), ".data"), { recursive: true });
-  // مجلد مستقل لكل بيئة (LOCAL_DATABASE_DIR) حتى لا تختلط بيانات العملاء ببيانات التطوير
-  const pg = new PGlite(join(process.cwd(), ".data", process.env.LOCAL_DATABASE_DIR || "pglite"));
+  // مجلد مستقل لكل بيئة (LOCAL_DATABASE_DIR) ولكل إصدار (المستودع / منزلي) حتى لا تختلط البيانات
+  const pg = new PGlite(join(process.cwd(), ".data", process.env.LOCAL_DATABASE_DIR || EDITION.localDbDir));
   await runMigrations(adapter.pgliteMigrationExecutor(pg), loadMigrations(join(process.cwd(), "db", "migrations")));
   const hub = adapter.createPgliteHub(pg);
   return {
