@@ -22,6 +22,10 @@ const ENTITY: Record<string, string> = {
   cycle_counts: "جرد دوري",
   memberships: "عضوية",
   tenant_features: "ميزة",
+  // المحاسبة: تُدقَّق أفعال المستخدم فقط (لا التهيئة الآلية)، فلا يظهر أثر للوحدة وهي مخفية
+  acc_settings: "إعدادات المحاسبة",
+  acc_accounts: "حساب",
+  acc_periods: "فترة محاسبية",
 };
 const ACTION: Record<AuditEvent["action"], { label: string; tone: Tone }> = {
   insert: { label: "إنشاء", tone: "emerald" },

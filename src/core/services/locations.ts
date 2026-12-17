@@ -87,7 +87,8 @@ export async function listLocations(db: Database, tenantId: string): Promise<Sto
 /** معرّف الموقع الافتراضي من نوعه داخل معاملة قائمة. */
 export async function getVirtualLocationId(tx: SqlClient, kind: VirtualLocationKind): Promise<string> {
   const { rows } = await tx.query<{ id: string }>(
-    "SELECT id FROM stock_locations WHERE kind = $1 ORDER BY created_at LIMIT 1",
+    // ADJUST أولاً: «الإتلاف» (0019) موقع افتراضي من نوع adjustment أيضاً وقد يُنشأ في اللحظة نفسها
+    "SELECT id FROM stock_locations WHERE kind = $1 ORDER BY (code = 'ADJUST') DESC, created_at LIMIT 1",
     [kind],
   );
   if (!rows[0]) throw new DomainError("LOCATION_RULE", `الموقع الافتراضي ${kind} غير موجود`);
