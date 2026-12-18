@@ -34,15 +34,18 @@ export type FeatureId =
   | "labor"
   | "api"
   | "billing"
-  | "control_tower";
+  | "control_tower"
+  | "accounting";
 
 export interface FeatureDef {
   id: FeatureId;
   label: string;
-  group: "الوارد" | "المخزون" | "الصادر" | "التشغيل" | "التحليل" | "التكامل";
+  group: "الوارد" | "المخزون" | "الصادر" | "التشغيل" | "التحليل" | "التكامل" | "المالية";
   description: string;
   /** مفروضة بمشغّل في قاعدة البيانات (لا في الواجهة فقط). */
   dbEnforced: boolean;
+  /** مقفلة حتى تفتحها إدارة المنصة صراحةً (وحدة تُباع منفصلة). غياب السطر = مقفلة. */
+  optIn?: boolean;
 }
 
 export const FEATURES: readonly FeatureDef[] = [
@@ -76,9 +79,14 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "slotting", group: "التحليل", label: "تحسين مواقع الأصناف", description: "الأسرع حركة إلى الرفوف الأقرب", dbEnforced: false },
   { id: "api", group: "التكامل", label: "واجهة API وWebhooks", description: "مفاتيح API، إشعارات موقّعة، واستيراد ASN وEDI 856", dbEnforced: true },
   { id: "billing", group: "التكامل", label: "فوترة 3PL", description: "عملاء وأسعار تخزين وحركة وكشوف للإلحاق فقط", dbEnforced: true },
+  // المحرك المحاسبي يعمل لكل متجر في الخلفية؛ هذه الميزة تُظهر واجهته فقط (لذلك غير مفروضة في قاعدة البيانات)
+  { id: "accounting", group: "المالية", label: "المحاسبة", description: "الفواتير والذمم والصندوق والقيود والقوائم المالية", dbEnforced: false, optIn: true },
 ];
 
 export const FEATURE_IDS: readonly FeatureId[] = FEATURES.map((f) => f.id);
+
+/** ميزات مقفلة افتراضياً (تُفتح بسطر صريح في tenant_features). */
+export const OPT_IN_FEATURES: ReadonlySet<FeatureId> = new Set(FEATURES.filter((f) => f.optIn).map((f) => f.id));
 
 /** ميزات الإصدار الجاري فقط (للوحة مالك المنصة وصفحات العرض): ما خارج الإصدار لا يُذكر أصلاً. */
 export function editionFeatures(): readonly FeatureDef[] {

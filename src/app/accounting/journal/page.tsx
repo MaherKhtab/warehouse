@@ -1,0 +1,140 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { ENTRY_SOURCE_LABELS } from "@/core/accounting/types";
+import { listAccounts } from "@/core/services/accounting/accounts";
+import { listEntries } from "@/core/services/accounting/journal";
+import { listPeriods } from "@/core/services/accounting/periods";
+import { closePeriodAction, postManualEntryAction, reopenPeriodAction, reverseEntryAction } from "@/server/actions/accounting";
+import { accountingGate } from "@/server/accounting-page";
+import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
+import { Field } from "@/components/ui/form";
+import { Badge, DataTable, table } from "@/components/ui/kit";
+import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { inputClass } from "@/components/ui/styles";
+import { LineEditor } from "@/components/accounting/LineEditor";
+import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
+
+export const metadata: Metadata = { title: "القيود والفترات" };
+
+async function JournalContent() {
+  const gate = await accountingGate({ minLevel: "advanced" });
+  if (!gate.ok) return <GateNotice gate={gate} />;
+  const { ctx, settings, isOwner } = gate;
+  const [accounts, entries, periods] = await Promise.all([
+    listAccounts(ctx.db, ctx.tenant.id),
+    listEntries(ctx.db, ctx.tenant.id, { limit: 100 }),
+    listPeriods(ctx.db, ctx.tenant.id),
+  ]);
+  const postable = accounts.filter((a) => !a.isGroup && a.isActive && a.allowManual);
+  const d = settings.decimals;
+  const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+
+  return (
+    <div className="space-y-6">
+      <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/journal" />
+      <div className="grid gap-6 xl:grid-cols-[1fr_30rem] [&>*]:min-w-0">
+        <Card title="آخر القيود" icon="history" description={settings.lockDate ? `الدفاتر مقفلة حتى ${settings.lockDate}` : "لا فترات مقفلة"}>
+          {entries.length === 0 ? (
+            <EmptyState icon="history">لا قيود.</EmptyState>
+          ) : (
+            <DataTable head={["رقم", "التاريخ", "المصدر", "البيان", "المبلغ", ""]} label="القيود">
+              {entries.map((e) => (
+                <tr key={e.id} className={table.row}>
+                  <td className={`${table.td} ltr-value`}>{e.number}</td>
+                  <td className={`${table.td} ltr-value`}>
+                    {e.date}
+                    {e.originalDate ? <span className="ms-1"><Badge tone="amber">متأخر من {e.originalDate}</Badge></span> : null}
+                  </td>
+                  <td className={table.td}>{ENTRY_SOURCE_LABELS[e.source]}</td>
+                  <td className={`${table.td} text-ink-600`}>{e.memo}</td>
+                  <td className={table.td}>
+                    <Amount value={e.total} decimals={d} />
+                    {e.currency ? <span className="ms-1 text-xs text-ink-500">({e.currency})</span> : null}
+                  </td>
+                  <td className={table.td}>
+                    {e.reversedByEntryId ? (
+                      <Badge>معكوس</Badge>
+                    ) : e.source === "manual" ? (
+                      <ActionButton action={reverseEntryAction} fields={{ entryId: e.id }} label="عكس" variant="danger" size="xs" confirm={`عكس القيد رقم ${e.number} بقيد مطابق؟`} />
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+        </Card>
+
+        <div className="space-y-6">
+          <Card title="قيد يدوي" icon="plus" description="المدين يساوي الدائن. الحسابات الرقابية (المخزون والذمم) لا تقبل قيداً يدوياً.">
+            <ActionForm action={postManualEntryAction} submitLabel="ترحيل القيد">
+              <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="التاريخ">
+                  <input type="date" name="date" className={`${inputClass} ltr-value`} />
+                </Field>
+                <Field label="المرجع">
+                  <input name="reference" className={`${inputClass} ltr-value`} />
+                </Field>
+              </div>
+              <Field label="البيان">
+                <input name="memo" required className={inputClass} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="عملة أجنبية (اختياري)" hint={`فارغ = ${settings.baseCurrency}`}>
+                  <input name="currency" placeholder="USD" maxLength={3} className={`${inputClass} ltr-value uppercase`} />
+                </Field>
+                <Field label="سعر الصرف">
+                  <input name="exchangeRate" inputMode="decimal" className={`${inputClass} ltr-value`} />
+                </Field>
+              </div>
+              <LineEditor
+                columns={[
+                  { name: "accountId", label: "الحساب", kind: "select", placeholder: "اختر حساباً", width: "minmax(0,2fr)", options: postable.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` })) },
+                  { name: "debit", label: "مدين", kind: "number", width: "6rem" },
+                  { name: "credit", label: "دائن", kind: "number", width: "6rem" },
+                ]}
+              />
+            </ActionForm>
+          </Card>
+
+          <Card title="الفترات" icon="shield" description="الإقفال تراكمي: إقفال شهر يقفل كل ما قبله. إعادة الفتح تفتح كل ما بعده، وتُسجَّل.">
+            {isOwner ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ActionForm action={closePeriodAction} submitLabel="إقفال حتى نهاية الشهر" className="space-y-2">
+                  <Field label="الشهر">
+                    <input type="month" name="month" defaultValue={lastMonth} required className={`${inputClass} ltr-value`} />
+                  </Field>
+                </ActionForm>
+                <ActionForm action={reopenPeriodAction} submitLabel="إعادة فتح من الشهر" className="space-y-2">
+                  <Field label="الشهر">
+                    <input type="month" name="month" required className={`${inputClass} ltr-value`} />
+                  </Field>
+                </ActionForm>
+              </div>
+            ) : null}
+            <ul className="divide-y divide-ink-900/5 text-sm">
+              {periods.map((p) => (
+                <li key={p.startsOn} className="flex items-center justify-between py-2">
+                  <span className="ltr-value">{p.startsOn.slice(0, 7)}</span>
+                  <span className="text-ink-500">{p.entries} قيد</span>
+                  {p.status === "closed" ? <Badge tone="violet">مقفلة</Badge> : <Badge tone="emerald">مفتوحة</Badge>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function JournalPage() {
+  return (
+    <div className="space-y-6">
+      <PageHeader icon="history" title="القيود والفترات" description="قيود يدوية متوازنة، وعكسها بقيد مطابق، وإقفال الفترات المحاسبية." />
+      <Suspense fallback={<Loading variant="split" />}>
+        <JournalContent />
+      </Suspense>
+    </div>
+  );
+}

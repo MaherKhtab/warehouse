@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { COMMON_CURRENCIES } from "@/core/accounting/currency";
+import { UI_LEVEL_LABELS, UI_LEVELS } from "@/core/accounting/types";
+import { listTaxRules } from "@/core/services/accounting/parties";
+import { createTaxRuleAction, saveAccountingSettingsAction, toggleTaxRuleAction } from "@/server/actions/accounting";
+import { accountingGate } from "@/server/accounting-page";
+import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
+import { Field } from "@/components/ui/form";
+import { Badge, DataTable, table } from "@/components/ui/kit";
+import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { inputClass } from "@/components/ui/styles";
+import { AccountingTabs, GateNotice } from "@/components/accounting/shared";
+
+export const metadata: Metadata = { title: "إعدادات المحاسبة" };
+
+const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+
+async function SettingsContent() {
+  const gate = await accountingGate({ minRole: "owner" });
+  if (!gate.ok) return <GateNotice gate={gate} />;
+  const { ctx, settings, isOwner } = gate;
+  const taxes = await listTaxRules(ctx.db, ctx.tenant.id);
+  const currencies = COMMON_CURRENCIES.some((c) => c.code === settings.baseCurrency)
+    ? COMMON_CURRENCIES
+    : [{ code: settings.baseCurrency, name: settings.baseCurrency }, ...COMMON_CURRENCIES];
+
+  return (
+    <div className="space-y-6">
+      <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/settings" />
+      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
+        <Card title="الإعدادات العامة" icon="setup">
+          <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="مستوى الواجهة" hint="بسيط: فواتير وقبض ودفع وكشوف. متوسط: + الحسابات وميزان المراجعة. متقدم: + القيود والإقفال">
+                <select name="uiLevel" defaultValue={settings.uiLevel} className={inputClass}>
+                  {UI_LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {UI_LEVEL_LABELS[l]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="العملة الأساسية" hint="تُثبَّت بعد أول فاتورة أو قيد يدوي">
+                <select name="baseCurrency" defaultValue={settings.baseCurrency} className={inputClass}>
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="المنطقة الزمنية" hint="تحدد يوم قيد كل حركة">
+                <input name="timezone" defaultValue={settings.timezone} className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label="بداية السنة المالية">
+                <select name="fiscalYearStartMonth" defaultValue={String(settings.fiscalYearStartMonth)} className={inputClass}>
+                  {MONTHS.map((m, i) => (
+                    <option key={m} value={String(i + 1)}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {!settings.activatedAt ? <input type="hidden" name="activate" value="1" /> : null}
+          </ActionForm>
+        </Card>
+
+        <Card title="الضرائب" icon="percent" description="النسبة ثابتة بعد الإنشاء (الفواتير تحفظ لقطة منها)؛ لتغييرها أنشئ قاعدة جديدة وأوقف القديمة.">
+          {taxes.length === 0 ? (
+            <EmptyState icon="percent">لا قواعد ضريبة؛ الفواتير بلا ضريبة.</EmptyState>
+          ) : (
+            <DataTable head={["القاعدة", "النطاق", "النسبة", "السعر", ""]} label="الضرائب">
+              {taxes.map((t) => (
+                <tr key={t.id} className={`${table.row} ${t.isActive ? "" : "opacity-50"}`}>
+                  <td className={table.td}>
+                    {t.name} <span className="ltr-value text-xs text-ink-400">{t.code}</span>
+                  </td>
+                  <td className={table.td}>{t.scope === "sales" ? "مبيعات" : "مشتريات"}</td>
+                  <td className={`${table.td} ltr-value`}>{Number(t.rate)}%</td>
+                  <td className={table.td}>{t.priceIncludesTax ? <Badge tone="sky">شامل</Badge> : <Badge>مضاف</Badge>}</td>
+                  <td className={table.td}>
+                    <ActionButton action={toggleTaxRuleAction} fields={{ id: t.id, active: t.isActive ? "0" : "1" }} label={t.isActive ? "إيقاف" : "تفعيل"} variant="ghost" size="xs" />
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+          <ActionForm action={createTaxRuleAction} submitLabel="إضافة قاعدة">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="الاسم">
+                <input name="name" required placeholder="ضريبة مبيعات" className={inputClass} />
+              </Field>
+              <Field label="الرمز">
+                <input name="code" required placeholder="VAT10" className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label="النطاق">
+                <select name="scope" defaultValue="sales" className={inputClass}>
+                  <option value="sales">مبيعات</option>
+                  <option value="purchase">مشتريات</option>
+                </select>
+              </Field>
+              <Field label="النسبة %">
+                <input name="rate" required inputMode="decimal" className={`${inputClass} ltr-value`} />
+              </Field>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="priceIncludesTax" value="1" /> السعر المُدخل يشمل الضريبة
+            </label>
+          </ActionForm>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export default function AccountingSettingsPage() {
+  return (
+    <div className="space-y-6">
+      <PageHeader icon="setup" title="إعدادات المحاسبة" description="مستوى الواجهة والعملة والضرائب — للمالك." />
+      <Suspense fallback={<Loading variant="split" />}>
+        <SettingsContent />
+      </Suspense>
+    </div>
+  );
+}

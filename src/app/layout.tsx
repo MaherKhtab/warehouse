@@ -76,6 +76,7 @@ const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRo
   { section: "التحليل", href: "/audit", label: "سجل التدقيق", icon: "history", min: "manager", feature: "audit_log" },
   { section: "التكامل", href: "/integrations", label: "API والتكامل", icon: "plug", min: "manager", feature: "api" },
   { section: "التكامل", href: "/billing", label: "فوترة 3PL", icon: "receipt", min: "manager", feature: "billing" },
+  { section: "المالية", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
   { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
   { section: "الإدارة", href: "/settings/license", label: "الاشتراك والترخيص", icon: "shield", min: "staff" },
 ];
@@ -90,6 +91,7 @@ const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: M
   { section: "العمل اليومي", href: "/catalog", label: "الأصناف", icon: "catalog", min: "staff" },
   { section: "العمل اليومي", href: "/locations", label: "أماكن التخزين", icon: "locations", min: "staff" },
   { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "labels", min: "staff", feature: "labels" },
+  { section: "المتابعة", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
   { section: "المتابعة", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
   { section: "المتابعة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
   { section: "المتابعة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },

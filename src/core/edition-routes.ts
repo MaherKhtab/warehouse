@@ -25,6 +25,7 @@ export const FEATURE_ROUTES: Readonly<Record<string, FeatureId>> = {
   "/integrations": "api",
   "/billing": "billing",
   "/export": "export",
+  "/accounting": "accounting",
 };
 
 /** الميزة التي يتبعها المسار (أول مقطع)، أو null لصفحة عامة. */

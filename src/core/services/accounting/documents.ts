@@ -468,3 +468,39 @@ export async function agingReport(db: Database, tenantId: string, kind: "receiva
     }));
   });
 }
+
+export interface VoucherSummary {
+  id: string;
+  kind: VoucherKind;
+  displayNumber: string;
+  date: string;
+  /** اسم الطرف أو الحساب المقابل. */
+  counterparty: string;
+  cashAccountName: string;
+  amount: string;
+  memo: string | null;
+}
+
+export async function listVouchers(db: Database, tenantId: string, filter: { partyId?: string; limit?: number } = {}): Promise<VoucherSummary[]> {
+  if (filter.partyId !== undefined) assertUuid(filter.partyId, "partyId");
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{
+      id: string; kind: VoucherKind; display_number: string; voucher_date: string; counterparty: string; cash_name: string; amount: string; memo: string | null;
+    }>(
+      `SELECT v.id, v.kind, v.display_number, v.voucher_date::text AS voucher_date,
+              coalesce(p.name, ca.name) AS counterparty, cash.name AS cash_name, v.amount::text AS amount, v.memo
+         FROM acc_vouchers v
+         LEFT JOIN acc_parties p ON p.tenant_id = v.tenant_id AND p.id = v.party_id
+         LEFT JOIN acc_accounts ca ON ca.tenant_id = v.tenant_id AND ca.id = v.counter_account_id
+         JOIN acc_accounts cash ON cash.tenant_id = v.tenant_id AND cash.id = v.cash_account_id
+        WHERE $1::uuid IS NULL OR v.party_id = $1
+        ORDER BY v.voucher_date DESC, v.posted_at DESC
+        LIMIT $2`,
+      [filter.partyId ?? null, Math.min(Math.max(filter.limit ?? 100, 1), 500)],
+    );
+    return rows.map((r) => ({
+      id: r.id, kind: r.kind, displayNumber: r.display_number, date: r.voucher_date, counterparty: r.counterparty,
+      cashAccountName: r.cash_name, amount: r.amount, memo: r.memo,
+    }));
+  });
+}

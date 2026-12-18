@@ -119,6 +119,7 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
       "analytics",
       "audit_log",
       "export",
+      "accounting",
     ],
     showSectorSetup: false,
     terms: {

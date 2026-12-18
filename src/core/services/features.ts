@@ -3,15 +3,20 @@ import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
 import { isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
-import { FEATURE_IDS, featureLabel, isFeatureId, type FeatureId } from "../features";
+import { FEATURE_IDS, OPT_IN_FEATURES, featureLabel, isFeatureId, type FeatureId } from "../features";
 import { TERMS, inEdition } from "../edition";
 
-/** الميزات المفعّلة للمتجر: ميزات الإصدار الجاري التي لم تُقفل صراحة. */
+/** هل الميزة مفعّلة حسب أسطر tenant_features؟ العادية: ما لم تُقفل صراحةً. المقفلة افتراضياً: ما فُتحت صراحةً. */
+export function isFeatureOn(feature: FeatureId, explicit: ReadonlyMap<string, boolean>): boolean {
+  return explicit.get(feature) ?? !OPT_IN_FEATURES.has(feature);
+}
+
+/** الميزات المفعّلة للمتجر: ميزات الإصدار الجاري المفتوحة (انظر isFeatureOn). */
 export async function getEnabledFeatures(db: Database, tenantId: string): Promise<Set<FeatureId>> {
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<{ feature: string }>("SELECT feature FROM tenant_features WHERE NOT enabled");
-    const disabled = new Set(rows.map((r) => r.feature));
-    return new Set(FEATURE_IDS.filter((f) => inEdition(f) && !disabled.has(f)));
+    const { rows } = await tx.query<{ feature: string; enabled: boolean }>("SELECT feature, enabled FROM tenant_features");
+    const explicit = new Map(rows.map((r) => [r.feature, r.enabled]));
+    return new Set(FEATURE_IDS.filter((f) => inEdition(f) && isFeatureOn(f, explicit)));
   });
 }
 
@@ -51,12 +56,13 @@ const asDate = (v: Date | string) => (v instanceof Date ? v : new Date(v));
 export async function adminListTenants(adminDb: Database): Promise<TenantFeatureRow[]> {
   return adminDb.transaction(async (tx) => {
     const { rows } = await tx.query<{
-      id: string; name: string; slug: string; plan: string; trial_ends_at: Date | null; subscription_status: string; license_expires_at: Date | string; created_at: Date; members: number; disabled: string[] | null;
+      id: string; name: string; slug: string; plan: string; trial_ends_at: Date | null; subscription_status: string; license_expires_at: Date | string; created_at: Date; members: number; disabled: string[] | null; enabled: string[] | null;
       owner_emails: string[] | null; owner_name: string | null; variants: number; movements: number; last_activity_at: Date | string | null;
     }>(
       `SELECT t.id, t.name, t.slug, t.plan, t.trial_ends_at, t.subscription_status, t.license_expires_at, t.created_at,
               (SELECT count(*)::int FROM memberships m WHERE m.tenant_id = t.id) AS members,
               (SELECT array_agg(f.feature ORDER BY f.feature) FROM tenant_features f WHERE f.tenant_id = t.id AND NOT f.enabled) AS disabled,
+              (SELECT array_agg(f.feature) FROM tenant_features f WHERE f.tenant_id = t.id AND f.enabled) AS enabled,
               (SELECT array_agg(u.email ORDER BY m.created_at) FROM memberships m JOIN auth."user" u ON u.id = m.user_id
                 WHERE m.tenant_id = t.id AND m.role = 'owner') AS owner_emails,
               (SELECT u.name FROM memberships m JOIN auth."user" u ON u.id = m.user_id
@@ -77,7 +83,11 @@ export async function adminListTenants(adminDb: Database): Promise<TenantFeature
       licenseExpiresAt: asDate(r.license_expires_at),
       createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
       members: Number(r.members),
-      disabled: (r.disabled ?? []).filter(isFeatureId),
+      // المقفلة افتراضياً تظهر مقفلة ما لم تُفتح صراحةً
+      disabled: [
+        ...(r.disabled ?? []).filter(isFeatureId),
+        ...[...OPT_IN_FEATURES].filter((f) => !(r.enabled ?? []).includes(f) && !(r.disabled ?? []).includes(f)),
+      ],
       ownerEmails: r.owner_emails ?? [],
       ownerName: r.owner_name,
       variants: Number(r.variants),
@@ -145,5 +155,16 @@ export async function adminSetFeature(adminDb: Database, tenantId: string, featu
        ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
       [tenantId, feature, enabled],
     );
+  });
+}
+
+/** الميزات المقفلة لمتجر واحد (لوحة تخصيص المتجر). */
+export async function adminTenantDisabledFeatures(adminDb: Database, tenantId: string): Promise<FeatureId[]> {
+  return adminDb.transaction(async (tx) => {
+    const { rows } = await tx.query<{ feature: string }>(
+      "SELECT feature FROM tenant_features WHERE tenant_id = $1 AND NOT enabled ORDER BY feature",
+      [tenantId],
+    );
+    return rows.map((r) => r.feature).filter(isFeatureId);
   });
 }

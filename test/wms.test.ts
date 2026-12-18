@@ -42,7 +42,7 @@ import {
   submitCountLine,
 } from "../src/core/services/operations";
 import { createTenant } from "../src/core/services/tenants";
-import { FEATURE_IDS } from "../src/core/features";
+import { FEATURE_IDS, OPT_IN_FEATURES } from "../src/core/features";
 import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
 
 let db: TestDb;
@@ -91,7 +91,8 @@ afterAll(async () => {
 
 describe("tenant feature flags", () => {
   it("everything is enabled by default, and the app role cannot change flags", async () => {
-    expect([...(await getEnabledFeatures(mdb, tenantId))].sort()).toEqual([...FEATURE_IDS].sort());
+    // كل الميزات مفتوحة افتراضياً عدا المقفلة حتى تفتحها الإدارة (المحاسبة)
+    expect([...(await getEnabledFeatures(mdb, tenantId))].sort()).toEqual(FEATURE_IDS.filter((f) => !OPT_IN_FEATURES.has(f)).sort());
     await expect(
       withTenant(mdb, tenantId, (tx) => tx.query("INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, 'picking', false)", [tenantId])),
     ).rejects.toSatisfy(isCode("PERMISSION_DENIED"));

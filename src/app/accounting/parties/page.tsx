@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { listParties } from "@/core/services/accounting/parties";
+import { createPartyAction } from "@/server/actions/accounting";
+import { accountingGate } from "@/server/accounting-page";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { Field } from "@/components/ui/form";
+import { Badge, DataTable, table } from "@/components/ui/kit";
+import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { inputClass } from "@/components/ui/styles";
+import { AccountingTabs, Amount, GateNotice, PartyBalance } from "@/components/accounting/shared";
+
+export const metadata: Metadata = { title: "العملاء والموردون" };
+
+const KIND = { customer: "عميل", supplier: "مورد", both: "عميل ومورد" } as const;
+
+async function PartiesContent() {
+  const gate = await accountingGate();
+  if (!gate.ok) return <GateNotice gate={gate} />;
+  const { ctx, settings, isOwner } = gate;
+  const parties = await listParties(ctx.db, ctx.tenant.id);
+  const d = settings.decimals;
+
+  return (
+    <div className="space-y-6">
+      <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/parties" />
+      <div className="grid gap-6 xl:grid-cols-[1fr_24rem] [&>*]:min-w-0">
+        <Card title="الأطراف" icon="members" description="الرصيد: «عليه» = له دين علينا تحصيله، «له» = علينا سداده.">
+          {parties.length === 0 ? (
+            <EmptyState icon="members">لا عملاء ولا موردين بعد.</EmptyState>
+          ) : (
+            <DataTable head={["الاسم", "النوع", "الهاتف", "حد الائتمان", "الرصيد"]} label="العملاء والموردون">
+              {parties.map((p) => (
+                <tr key={p.id} className={table.row}>
+                  <td className={table.td}>
+                    <Link href={`/accounting/parties/${p.id}`} className="font-medium text-brand-700 hover:underline">
+                      {p.name}
+                    </Link>{" "}
+                    <span className="ltr-value text-xs text-ink-400">{p.code}</span>
+                    {!p.isActive ? <Badge tone="neutral">موقوف</Badge> : null}
+                  </td>
+                  <td className={table.td}>{KIND[p.kind]}</td>
+                  <td className={`${table.td} ltr-value`}>{p.phone ?? "—"}</td>
+                  <td className={table.td}>{p.creditLimit ? <Amount value={p.creditLimit} decimals={d} /> : "—"}</td>
+                  <td className={table.td}>
+                    <PartyBalance value={p.balance} decimals={d} />
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+        </Card>
+
+        <Card title="طرف جديد" icon="plus" className="xl:sticky xl:top-20 xl:self-start">
+          <ActionForm action={createPartyAction} submitLabel="إضافة">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="النوع">
+                <select name="kind" defaultValue="customer" className={inputClass}>
+                  <option value="customer">عميل</option>
+                  <option value="supplier">مورد</option>
+                  <option value="both">عميل ومورد</option>
+                </select>
+              </Field>
+              <Field label="الرمز" hint="حروف لاتينية وأرقام">
+                <input name="code" required placeholder="C-001" className={`${inputClass} ltr-value`} />
+              </Field>
+            </div>
+            <Field label="الاسم">
+              <input name="name" required className={inputClass} />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="الهاتف">
+                <input name="phone" inputMode="tel" className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label="الرقم الضريبي">
+                <input name="taxNumber" className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label="حد الائتمان" hint="فارغ = بلا حد">
+                <input name="creditLimit" inputMode="decimal" className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label="أيام السداد">
+                <input name="paymentTermsDays" inputMode="numeric" placeholder="0" className={`${inputClass} ltr-value`} />
+              </Field>
+            </div>
+          </ActionForm>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export default function PartiesPage() {
+  return (
+    <div className="space-y-6">
+      <PageHeader icon="members" title="العملاء والموردون" description="من لنا عليه ومن علينا له، وكشف حساب كامل لكل طرف." />
+      <Suspense fallback={<Loading variant="split" />}>
+        <PartiesContent />
+      </Suspense>
+    </div>
+  );
+}
