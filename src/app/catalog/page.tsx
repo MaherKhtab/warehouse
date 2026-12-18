@@ -7,6 +7,7 @@ import { PRESETS, isSectorId } from "@/core/presets";
 import { listTemplates } from "@/core/services/catalog";
 import { getTenantCustomization } from "@/core/services/customization";
 import { CatalogSearch } from "@/components/catalog/CatalogSearch";
+import { HomewareCatalog } from "@/components/catalog-board/HomewareCatalog";
 import { TemplateForm } from "@/components/catalog/TemplateForm";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { Avatar, Badge, formatQty } from "@/components/ui/kit";
@@ -98,6 +99,14 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
 }
 
 export default function CatalogPage({ searchParams }: { searchParams: Promise<{ sector?: string; q?: string }> }) {
+  // «منزلي»: لوحة الأصناف بشجرة التصنيفات والباركود والوحدات والتعديل الجماعي
+  if (EDITION.id === "homeware") {
+    return (
+      <Suspense fallback={<Loading variant="table" />}>
+        <HomewareCatalog searchParams={searchParams as Promise<Record<string, string | string[] | undefined>>} />
+      </Suspense>
+    );
+  }
   return (
     <div className="space-y-6">
       <PageHeader icon="catalog" title="الكتالوج" description="الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب." />

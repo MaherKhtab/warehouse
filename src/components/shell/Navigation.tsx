@@ -13,13 +13,20 @@ export interface NavItem {
   icon: IconName;
   /** عنوان المجموعة؛ يُعرض فوق أول عنصر فيها. */
   section?: string;
+  /** شارة عدد بجانب العنصر (مثل عدد الأصناف). */
+  badge?: string;
 }
 
+/** light: اللوحة البيضاء العائمة (المستودع). dark: الشريط الكحلي (منزلي). */
+export type NavTone = "light" | "dark";
+
 function isActive(pathname: string, href: string): boolean {
+  if (href.includes("#")) return false; // روابط لقسم داخل صفحة (مثل تعديل الأسعار) لا تُبرز كصفحة نشطة
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavList({ items, onNavigate }: { items: readonly NavItem[]; onNavigate?: () => void }) {
+function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavItem[]; onNavigate?: () => void; tone?: NavTone }) {
+  const dark = tone === "dark";
   const pathname = usePathname();
   const listRef = useRef<HTMLUListElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
@@ -48,20 +55,35 @@ function NavList({ items, onNavigate }: { items: readonly NavItem[]; onNavigate?
         const heading = item.section && item.section !== items[i - 1]?.section ? item.section : null;
         return (
           <li key={item.href}>
-            {heading ? <p className="px-3 pb-1.5 pt-4 text-xs font-semibold text-ink-400">{heading}</p> : null}
+            {heading ? <p className={`px-3 pb-1.5 pt-4 text-xs font-semibold ${dark ? "text-white/35" : "text-ink-400"}`}>{heading}</p> : null}
             <Link
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={`group relative z-10 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[0.9rem] transition-colors duration-200 ${
-                active ? "font-semibold text-white" : "text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-900"
+                active
+                  ? "font-semibold text-white"
+                  : dark
+                    ? "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                    : "text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-900"
               }`}
             >
               <Icon
                 name={item.icon}
-                className={`nav-icon size-5 shrink-0 transition-[color,transform] duration-200 ${active ? "text-white" : "text-ink-400 group-hover:text-brand-600"}`}
+                className={`nav-icon size-5 shrink-0 transition-[color,transform] duration-200 ${
+                  active ? (dark ? "text-brand-300" : "text-white") : dark ? "text-white/45 group-hover:text-brand-300" : "text-ink-400 group-hover:text-brand-600"
+                }`}
               />
-              <span className="truncate">{item.label}</span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.badge ? (
+                <span
+                  className={`ltr-value rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    dark ? (active ? "bg-white/15 text-white" : "bg-white/[0.07] text-white/60") : active ? "bg-white/20 text-white" : "bg-ink-900/[0.05] text-ink-500"
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              ) : null}
             </Link>
           </li>
         );
@@ -69,16 +91,16 @@ function NavList({ items, onNavigate }: { items: readonly NavItem[]; onNavigate?
       <span
         ref={barRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl bg-gradient-to-l from-brand-500 to-brand-600 opacity-0 shadow-[0_8px_20px_-8px_rgb(var(--brand-glow-rgb)/0.7)] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+        className={`pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl opacity-0 ${dark ? "bg-white/[0.09] ring-1 ring-white/10" : "bg-gradient-to-l from-brand-500 to-brand-600 shadow-[0_8px_20px_-8px_rgb(var(--brand-glow-rgb)/0.7)]"} transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none`}
       />
     </ul>
   );
 }
 
-export function SideNav({ items }: { items: readonly NavItem[] }) {
+export function SideNav({ items, tone = "light" }: { items: readonly NavItem[]; tone?: NavTone }) {
   return (
     <nav aria-label="التنقل الرئيسي">
-      <NavList items={items} />
+      <NavList items={items} tone={tone} />
     </nav>
   );
 }

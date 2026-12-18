@@ -2,6 +2,7 @@
 // العنصر المميز: معرض ثلاثي الأبعاد لقطع المتجر التجريبي نفسه، وبطاقات بميلان ثلاثي الأبعاد.
 // كل سعر ولون في الصفحة من الكتالوج التجريبي الذي يحصل عليه الزائر عند التسجيل — لا أرقام زينة.
 import Link from "next/link";
+import { EDITION } from "@/core/edition";
 import { homewareShowcase } from "@/core/services/demo-seed-homeware";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { PlayOnView } from "@/components/marketing/PlayOnView";
@@ -11,8 +12,27 @@ import { ShapeIcon } from "@/components/showroom3d/ShowroomFallback";
 
 const money = new Intl.NumberFormat("ar", { maximumFractionDigits: 2 });
 
+// الإجراء الأبرز ذهبي على الليل الكحلي (كما في هوية «منزلي»)
 const CTA =
-  "rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition-[transform,background-color] duration-150 hover:bg-brand-500 active:scale-[0.98] motion-reduce:active:scale-100";
+  "rounded-xl bg-[linear-gradient(180deg,#f6d28f,#e7aa4f)] px-6 py-3 text-sm font-bold text-[#0a1a35] shadow-glow transition-[transform,filter] duration-150 hover:brightness-105 active:scale-[0.98] motion-reduce:active:scale-100";
+
+/** إطار نافذة تطبيق (شريط عنوان كحلي بثلاث نقاط) — كما تُعرض الأنظمة في مواد «منزلي». */
+function AppWindow({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-[1.6rem] bg-[var(--hw-navy-950)] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.6)] ring-1 ring-white/10">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="flex gap-1.5" aria-hidden="true">
+          <span className="size-3 rounded-full bg-[#ef8a7a]" />
+          <span className="size-3 rounded-full bg-[#ecb662]" />
+          <span className="size-3 rounded-full bg-[#5fc7a0]" />
+        </span>
+        <span className="flex-1 text-center text-sm text-white/60">{title}</span>
+        <span className="w-[3.25rem]" aria-hidden="true" />
+      </div>
+      <div className="bg-white">{children}</div>
+    </div>
+  );
+}
 
 const FEATURES: readonly { icon: IconName; title: string; text: string }[] = [
   { icon: "kit", title: "أطقم تُجمَّع وتُفكَّك", text: "طقم سفرة 18 قطعة من صحونه وأكوابه في خطوة واحدة، ويُفكّ إن أراد الزبون قطعاً منفردة — والأرصدة صحيحة دائماً." },
@@ -44,30 +64,37 @@ export function HomewareLanding() {
   return (
     <div className="space-y-20 sm:space-y-28">
       {/* البطل: الوعد ودعوة التسجيل، ثم المعرض ثلاثي الأبعاد */}
-      <section className="relative -mx-4 -mt-8 overflow-hidden bg-[linear-gradient(160deg,#fff8f0,#f6e6d4_55%,#efd5bb)] px-4 py-12 sm:-mx-6 sm:mt-0 sm:rounded-[2rem] sm:px-10 sm:py-16 lg:mx-0">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-40 end-[-10rem] size-[30rem] rounded-full bg-brand-400/25 blur-3xl" />
-        <div className="hero-in relative grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end lg:gap-12">
-          <h1 className="text-[2.1rem] font-bold leading-[1.2] text-balance text-ink-900 sm:text-5xl sm:leading-[1.12] lg:text-[3.3rem]">
-            من صالة العرض إلى المخزن، <span className="text-brand-600">كل طقم وكل جهاز محسوب</span>.
+      <section className="hw-night relative -mx-4 -mt-8 overflow-hidden px-4 py-12 text-white sm:-mx-6 sm:mt-0 sm:rounded-[2rem] sm:px-10 sm:py-16 lg:mx-0">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-40 start-[-8rem] size-[32rem] rounded-full bg-[#1f5fae]/40 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 end-[-10rem] size-[30rem] rounded-full bg-[#c98a3a]/25 blur-3xl" />
+        <div className="hero-in relative space-y-6 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.04] px-4 py-1.5 text-sm font-medium text-brand-300 ring-1 ring-brand-300/30">
+            <span className="size-1.5 rounded-full bg-brand-300" aria-hidden="true" />
+            نظام القطع والأدوات المنزلية
+          </span>
+          <h1 className="mx-auto max-w-4xl text-[2.1rem] font-bold leading-[1.2] text-balance sm:text-5xl sm:leading-[1.12] lg:text-[3.4rem]">
+            آلاف الأصناف الصغيرة… <span className="text-brand-300">تحت السيطرة</span>.
           </h1>
-          <div className="space-y-5">
-            <p className="max-w-[58ch] text-base leading-relaxed text-ink-600 sm:text-lg">
+          <div className="mx-auto max-w-2xl space-y-5">
+            <p className="text-base leading-relaxed text-white/70 sm:text-lg">
               مخزون متجر الأدوات المنزلية والكهربائيات الصغيرة بالعربية: الألوان والسعات، الأطقم، أرقام الأجهزة وكفالاتها،
               وحجوزات الزبائن — بالمسح أو بالصوت، وحتى دون إنترنت.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap justify-center gap-3">
               <Link href="/signup" className={CTA}>
                 ابدأ تجربتك المجانية
               </Link>
-              <Link href="#features" className="rounded-xl px-5 py-3 text-sm font-medium text-ink-800 ring-1 ring-ink-900/15 transition-colors hover:bg-white/60">
+              <Link href="#features" className="rounded-xl px-5 py-3 text-sm font-medium text-white ring-1 ring-white/15 transition-colors hover:bg-white/[0.06]">
                 شاهد الميزات
               </Link>
             </div>
-            <p className="text-xs text-ink-500">10 أيام بكل الميزات · متجر تجريبي جاهز بالأصناف بنقرة واحدة · بلا بطاقة دفع</p>
+            <p className="text-xs text-white/45">10 أيام بكل الميزات · متجر تجريبي جاهز بالأصناف بنقرة واحدة · بلا بطاقة دفع</p>
           </div>
         </div>
-        <div className="relative mt-10 sm:mt-12">
-          <Showroom3D items={items} />
+        <div className="relative mx-auto mt-10 max-w-5xl sm:mt-12">
+          <AppWindow title={`${EDITION.name} · صالة العرض`}>
+            <Showroom3D items={items} />
+          </AppWindow>
         </div>
       </section>
 
@@ -84,9 +111,9 @@ export function HomewareLanding() {
           {cards.map((item) => (
             <Tilt3D key={item.sku} className="h-full">
               <article className="relative flex h-full flex-col overflow-hidden rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5">
-                <div aria-hidden="true" className="absolute inset-x-0 top-0 h-32 bg-[radial-gradient(70%_100%_at_50%_0%,#fbe6d4,transparent)]" />
+                <div aria-hidden="true" className="absolute inset-x-0 top-0 h-32 bg-[radial-gradient(70%_100%_at_50%_0%,#e3ecf8,transparent)]" />
                 <div data-depth="3" className="relative flex h-28 items-end justify-center">
-                  <ShapeIcon shape={item.shape} color={item.swatches[0] ?? "#c2562c"} className="h-28 w-28" />
+                  <ShapeIcon shape={item.shape} color={item.swatches[0] ?? "#8f9db3"} className="h-28 w-28" />
                 </div>
                 <div data-depth="1" className="relative mt-4 flex-1 space-y-1">
                   <p className="text-xs font-medium text-brand-600">{item.category}</p>
@@ -164,12 +191,12 @@ export function HomewareLanding() {
       </section>
 
       {/* دعوة ختامية */}
-      <section className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(150deg,#9a3f1c,#6e2b12)] px-6 py-14 text-center text-white sm:px-12">
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 start-1/2 size-[30rem] -translate-x-1/2 rounded-full bg-brand-300/20 blur-3xl rtl:translate-x-1/2" />
+      <section className="hw-night relative overflow-hidden rounded-[2rem] px-6 py-14 text-center text-white sm:px-12">
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 start-1/2 size-[30rem] -translate-x-1/2 rounded-full bg-[#c98a3a]/25 blur-3xl rtl:translate-x-1/2" />
         <div className="relative mx-auto max-w-xl space-y-5">
           <h2 className="text-2xl font-bold sm:text-3xl">جاهز ترتّب متجرك؟</h2>
           <p className="text-white/80">أنشئ حسابك، واختر «تعبئة ببيانات تجريبية»، وتجوّل في متجر كامل خلال دقيقة.</p>
-          <Link href="/signup" className="inline-block rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand-600 transition-colors hover:bg-brand-300/30 hover:text-white">
+          <Link href="/signup" className={`${CTA} inline-block`}>
             ابدأ تجربتك — 10 أيام بكل الميزات
           </Link>
         </div>

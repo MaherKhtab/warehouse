@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EDITION, TERMS } from "@/core/edition";
+import { countActiveVariants } from "@/core/services/catalog-board";
 import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
 import { ServiceWorkerRegistrar } from "@/components/offline/ServiceWorkerRegistrar";
@@ -97,22 +98,42 @@ const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: M
   { section: "المتابعة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },
 ];
 
-/** كلمات «منزلي» لعناصر التنقل (لغة متجر أدوات منزلية بدل لغة المستودع). */
-const HOMEWARE_LABELS: Readonly<Record<string, string>> = {
-  "/stock": "البيع والاستلام والحركات",
-  "/locations": "صالة العرض والمخازن",
-  "/controls": "الفحص والكسر",
-  "/reservations": "حجوزات الزبائن",
-  "/transfers": "التحويل بين الفروع",
-  "/catalog": "الأصناف والأطقم",
-};
-const HOMEWARE_SIMPLE_LABELS: Readonly<Record<string, string>> = {
-  "/stock": "سجّل بيعاً أو استلاماً",
-  "/catalog": "الأصناف والأطقم",
-  "/locations": "صالة العرض والمخازن",
-};
-const navLabel = (href: string, label: string, simple: boolean) =>
-  EDITION.id === "homeware" ? ((simple ? HOMEWARE_SIMPLE_LABELS : HOMEWARE_LABELS)[href] ?? label) : label;
+type NavDef = { href: string; label: string; icon: IconName; min: MemberRole; section: string; feature?: FeatureId; count?: boolean };
+
+// «منزلي»: تنقل متجر الأدوات المنزلية — الرئيسية / المخزون / الإدارة (كما في التصميم المعتمد).
+const HOME_NAV: readonly NavDef[] = [
+  { section: "الرئيسية", href: "/", label: "لوحة التحكم", icon: "home", min: "staff" },
+  { section: "الرئيسية", href: "/stock", label: "البيع والاستلام", icon: "cart", min: "staff" },
+  { section: "المخزون", href: "/catalog", label: "الأصناف", icon: "box", min: "staff", count: true },
+  { section: "المخزون", href: "/labels", label: "الباركود والملصقات", icon: "barcode", min: "staff", feature: "labels" },
+  { section: "المخزون", href: "/catalog#prices", label: "تعديل الأسعار", icon: "percent", min: "manager" },
+  { section: "المخزون", href: "/counts", label: "الجرد", icon: "clipboard", min: "staff", feature: "cycle_counts" },
+  { section: "المخزون", href: "/locations", label: "صالة العرض والمخازن", icon: "locations", min: "staff" },
+  { section: "المخزون", href: "/transfers", label: "التحويل بين الفروع", icon: "truck", min: "staff", feature: "transfers" },
+  { section: "المخزون", href: "/reservations", label: "حجوزات الزبائن", icon: "tag", min: "staff", feature: "reservations" },
+  { section: "المخزون", href: "/returns", label: "المرتجعات", icon: "history", min: "staff", feature: "returns" },
+  { section: "المخزون", href: "/controls", label: "الفحص والكسر", icon: "shield", min: "staff", feature: "quarantine" },
+  { section: "الإدارة", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "الإدارة", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
+  { section: "الإدارة", href: "/audit", label: "سجل التدقيق", icon: "history", min: "manager", feature: "audit_log" },
+  { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+  { section: "الإدارة", href: "/settings/license", label: "الاشتراك والترخيص", icon: "shield", min: "staff" },
+];
+
+const HOME_SIMPLE_NAV: readonly NavDef[] = [
+  { section: "الرئيسية", href: "/", label: "ماذا أفعل الآن؟", icon: "home", min: "staff" },
+  { section: "العمل اليومي", href: "/stock", label: "سجّل بيعاً أو استلاماً", icon: "cart", min: "staff" },
+  { section: "العمل اليومي", href: "/catalog", label: "الأصناف", icon: "box", min: "staff", count: true },
+  { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "barcode", min: "staff", feature: "labels" },
+  { section: "العمل اليومي", href: "/counts", label: "الجرد", icon: "clipboard", min: "staff", feature: "cycle_counts" },
+  { section: "المتابعة", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "المتابعة", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
+  { section: "المتابعة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+  { section: "المتابعة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },
+];
+
+const HOME = EDITION.id === "homeware";
+const countFmt = new Intl.NumberFormat("en-US");
 
 /** عناصر التنقل حسب الجلسة الموثّقة والدور في المتجر النشط وميزاته. */
 async function navItems(): Promise<NavItem[] | null> {
@@ -130,35 +151,39 @@ async function navItems(): Promise<NavItem[] | null> {
   if (!ctx) return admin ? adminItem : [{ href: "/stores", label: TERMS.myPlaces, icon: "stores" }];
   const features = await getFeatures();
   const simple = (await getUiMode()) === "simple";
-  const source = simple ? SIMPLE_NAV : NAV;
+  const source: readonly NavDef[] = HOME ? (simple ? HOME_SIMPLE_NAV : HOME_NAV) : simple ? SIMPLE_NAV : NAV;
+  const itemCount = HOME ? await countActiveVariants(ctx.db, ctx.tenant.id) : 0;
   return [
-    ...source.filter((n) => hasRole(ctx.role, n.min) && (!n.feature || features.has(n.feature))).map(({ href, label, icon, section }) => ({
+    ...source.filter((n) => hasRole(ctx.role, n.min) && (!n.feature || features.has(n.feature))).map(({ href, label, icon, section, count }) => ({
       href,
-      label: navLabel(href, label, simple),
+      label,
       icon,
       section,
+      ...(count && itemCount ? { badge: countFmt.format(itemCount) } : {}),
     })),
     ...adminItem,
   ];
 }
 
 /** مفتاح الوضع: البسيط يعرض الأساسيات فقط، والكامل كل أدوات المستودعات الاحترافية. */
-async function ModeSwitch() {
+async function ModeSwitch({ dark = false }: { dark?: boolean }) {
   const mode = await getUiMode();
   const next = mode === "simple" ? "full" : "simple";
   return (
     <form action={setUiModeAction} className="px-1">
       <input type="hidden" name="mode" value={next} />
       <button
-        className="group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-xs text-ink-600 ring-1 ring-ink-900/[0.06] transition-colors hover:bg-ink-900/[0.03]"
+        className={`group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-xs transition-colors ${
+          dark ? "text-white/60 ring-1 ring-white/10 hover:bg-white/[0.05]" : "text-ink-600 ring-1 ring-ink-900/[0.06] hover:bg-ink-900/[0.03]"
+        }`}
         aria-label={mode === "simple" ? "الانتقال إلى الوضع الكامل: كل الأدوات المتقدمة" : "العودة إلى الوضع البسيط"}
       >
-        <span className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${mode === "simple" ? "bg-brand-500" : "bg-ink-200"}`} aria-hidden="true">
+        <span className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${mode === "simple" ? "bg-brand-500" : dark ? "bg-white/20" : "bg-ink-200"}`} aria-hidden="true">
           <span className={`absolute top-0.5 size-3 rounded-full bg-white shadow ${mode === "simple" ? "start-0.5" : "start-3.5"}`} />
         </span>
         <span className="min-w-0">
-          <span className="block font-medium text-ink-900">{mode === "simple" ? "الوضع البسيط" : "الوضع الكامل"}</span>
-          <span className="block truncate text-[11px] text-ink-500">{mode === "simple" ? "اضغط لعرض كل الأدوات" : "اضغط للعودة للأساسيات فقط"}</span>
+          <span className={`block font-medium ${dark ? "text-white" : "text-ink-900"}`}>{mode === "simple" ? "الوضع البسيط" : "الوضع الكامل"}</span>
+          <span className={`block truncate text-[11px] ${dark ? "text-white/45" : "text-ink-500"}`}>{mode === "simple" ? "اضغط لعرض كل الأدوات" : "اضغط للعودة للأساسيات فقط"}</span>
         </span>
       </button>
     </form>
@@ -182,9 +207,55 @@ function StoreCard({ name, role }: { name: string; role: string }) {
   );
 }
 
+/** «منزلي»: بطاقة المستخدم أسفل الشريط الكحلي — أحرف اسمه بالذهبي، ودوره، واسم المتجر للتبديل. */
+function OwnerCard({ user, role, store }: { user: string; role: MemberRole; store: string }) {
+  const initials = user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("·");
+  const roleLabel = role === "owner" ? "صاحب المحل" : ROLE_LABELS[role];
+  return (
+    <Link href="/stores" className="flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-400 text-sm font-bold text-[var(--hw-navy-950)]">{initials}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-white">{user}</span>
+        <span className="block truncate text-xs text-white/50">
+          {roleLabel} · {store}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+async function HomeSidebar({ items }: { items: NavItem[] }) {
+  const [ctx, session] = await Promise.all([getTrialLock().then((lock) => (lock ? null : getStoreContext())), getSession()]);
+  return (
+    // شريط كحلي ليلي بطول الشاشة: العلامة في الأعلى، الأقسام، ثم بطاقة صاحب المحل
+    <aside className="no-print sticky top-0 hidden h-screen w-[17rem] shrink-0 lg:flex">
+      <div className="flex w-full flex-col border-e border-white/5 bg-[var(--hw-navy-900)] px-3 py-5 text-white">
+        <Link href="/" className="flex items-center gap-3 px-2 pb-5">
+          <BrandMark className="size-10" />
+          <span>
+            <span className="block text-base font-bold">{EDITION.name}</span>
+            <span className="block text-xs text-white/50">{EDITION.tagline}</span>
+          </span>
+        </Link>
+        <div className="-mx-3 border-t border-white/[0.06]" />
+        <div className="mt-2 flex-1 overflow-y-auto">
+          <SideNav items={items} tone="dark" />
+        </div>
+        {ctx && session ? (
+          <div className="space-y-2 border-t border-white/[0.06] pt-3">
+            <ModeSwitch dark />
+            <OwnerCard user={session.user.name} role={ctx.role} store={ctx.tenant.name} />
+          </div>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
+
 async function Sidebar() {
   const items = await navItems();
   if (!items) return null;
+  if (HOME) return <HomeSidebar items={items} />;
   const ctx = (await getTrialLock()) ? null : await getStoreContext();
   return (
     // شريط جانبي فاتح عائم: لوحة بيضاء بحواف مستديرة تطفو فوق الخلفية الرملية

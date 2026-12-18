@@ -21,7 +21,7 @@ export function PageHeader({
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 items-start gap-4">
         {icon ? (
-          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-[0_10px_24px_-10px_rgb(13_148_136/0.8)] sm:flex">
+          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-[0_10px_24px_-10px_rgb(var(--brand-shadow-rgb)/0.8)] sm:flex">
             <Icon name={icon} className="size-6" />
           </span>
         ) : null}

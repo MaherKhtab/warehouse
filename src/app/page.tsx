@@ -41,7 +41,9 @@ import { getUiMode } from "@/server/ui-mode";
 
 const ACTIONS: readonly { href: string; title: string; text: string; icon: IconName; min: MemberRole }[] = [
   { href: "/stock", title: "تسجيل حركة", text: "استلام، صرف، نقل، جرد — بالمسح أو الكاميرا أو الصوت، ودون اتصال.", icon: "scan", min: "staff" },
-  { href: "/catalog", title: "الكتالوج", text: "الأصناف ونسخها بالعبوة والمقاس، والباركود لكل نسخة.", icon: "catalog", min: "staff" },
+  EDITION.id === "homeware"
+    ? { href: "/catalog", title: "الأصناف", text: "الأصناف بألوانها وسعاتها ووحداتها، والباركود والسعر لكل نسخة.", icon: "box", min: "staff" }
+    : { href: "/catalog", title: "الكتالوج", text: "الأصناف ونسخها بالعبوة والمقاس، والباركود لكل نسخة.", icon: "catalog", min: "staff" },
   { href: "/labels", title: "طباعة الملصقات", text: "EAN-13 وCode 128 وQR وGS1-128، حراري أو A4.", icon: "labels", min: "staff" },
   { href: "/reports", title: "التقارير", text: `مؤشرات ${TERMS.thePlace}، أصناف تحت حد الطلب، وتقرير مطبوع منظم.`, icon: "report", min: "staff" },
 ];
@@ -161,7 +163,7 @@ async function Dashboard() {
       {!empty && !simple && home ? (
         <StatStrip label="حال المتجر الآن">
           <Stat icon="tag" tone="brand" label="حجوزات الزبائن" value={tower.figures.ordersInFlight} hint="طلبات محجوزة تنتظر التسليم" />
-          <Stat icon="box" label="قطع في المتجر" value={Number(data.itemsOnHand)} hint="في الصالة والمخزن والفروع" />
+          <Stat icon="box" label="أصناف بالرصيد" value={Number(data.itemsOnHand)} hint="في الصالة والمخزن والفروع" />
           <Stat icon="arrow" tone="violet" label="نقل داخلي" value={data.internalTransfers} hint="خلال 30 يوماً" />
           <Stat icon="report" tone={lowStock.length ? "amber" : "emerald"} label="تحت حد إعادة الطلب" value={lowStock.length} hint={lowStock.length ? "تحتاج شراء" : "كل الأرصدة فوق حدها"} />
         </StatStrip>

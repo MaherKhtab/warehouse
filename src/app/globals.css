@@ -32,6 +32,9 @@
 :root {
   /* لون الوهج بمكوّناته (للشفافية): يتبع هوية الإصدار */
   --brand-glow-rgb: 45 212 191;
+  /* حلقة التركيز وظل الزر الأساسي (بمكوّناتها للشفافية) */
+  --brand-ring-rgb: 45 212 191;
+  --brand-shadow-rgb: 15 118 110;
 }
 
 /* ═══════════════════ هوية «منزلي» (إصدار القطع المنزلية) ═══════════════════
@@ -44,6 +47,8 @@ html[data-edition="homeware"] {
   --color-brand-600: #1f619c;
   --color-canvas: #eef2f7;
   --brand-glow-rgb: 236 182 98;
+  --brand-ring-rgb: 47 124 192;
+  --brand-shadow-rgb: 31 97 156;
   --hw-navy-950: #061024;
   --hw-navy-900: #0a1a35;
   --hw-navy-850: #0f2142;
@@ -1424,4 +1429,22 @@ a:hover .nav-icon {
 @media (prefers-reduced-motion: reduce) {
   .sr3d-card { animation: none; }
   .sr3d-fb-item { transition: none; }
+}
+
+/* ═══════════════════ لوحة الأصناف («منزلي») ═══════════════════ */
+.hw-barcode svg { display: block; height: 1.75rem; width: auto; max-width: 7.5rem; }
+.hw-label-code svg { display: block; height: 2.1rem; width: 100%; max-width: 8rem; }
+.hw-bulkbar { animation: hw-bar-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes hw-bar-in { from { opacity: 0; transform: translateY(12px); } }
+.hw-dialog[open] { animation: hw-dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes hw-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .hw-bulkbar, .hw-dialog[open] { animation: none; }
+}
+
+/* ليل «منزلي»: تدرج كحلي عميق بنقاط خفيفة (أسطح الإقناع: البطل، الدعوة الختامية، لوحة الدخول) */
+.hw-night {
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.05) 1px, transparent 1.3px) 0 0 / 22px 22px,
+    linear-gradient(165deg, #0d2347 0%, #081631 48%, #050d20 100%);
 }

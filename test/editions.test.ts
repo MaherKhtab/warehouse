@@ -123,8 +123,9 @@ describe("showroom from the store's own catalog", () => {
     await seedDemoHomeware(mdb, tenant.id);
     const items = await getShowroomItems(mdb, tenant.id);
     expect(items.length).toBe(9);
-    // الأكثر حضوراً أولاً: المصابيح (240 قطعة في المخزن) — والأجهزة القليلة في الآخر
-    expect(items[0]).toMatchObject({ name: "مصباح LED موفر 12 واط" });
+    // المعرض لا يعرض إلا ما يُعرف شكله: المصابيح (الأكثر رصيداً) تُستبعد بدل أن تُرسم علباً
+    expect(items.map((i) => i.name)).not.toContain("مصباح LED موفر 12 واط");
+    expect(items.every((i) => i.shape !== "jar" || /علب|منظف/.test(i.name))).toBe(true);
     const all = await getShowroomItems(mdb, tenant.id, 50);
     expect(all.findIndex((i) => i.shape === "kettle")).toBeGreaterThan(all.findIndex((i) => i.shape === "plate"));
     const kettle = all.find((i) => i.shape === "kettle");

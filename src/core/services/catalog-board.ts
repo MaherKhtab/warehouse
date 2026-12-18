@@ -114,6 +114,18 @@ export async function listBoardRows(db: Database, tenantId: string): Promise<Boa
   });
 }
 
+/** عدد النسخ النشطة (لشارة «الأصناف» في الشريط الجانبي) — استعلام واحد خفيف. */
+export async function countActiveVariants(db: Database, tenantId: string): Promise<number> {
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM product_variants v
+         JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
+        WHERE v.status = 'active' AND t.status = 'active'`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  });
+}
+
 /** شجرة بمستويين: التصنيفات الرئيسية بأعدادها، وتحت كل منها فروعه. مرتبة بالأكثر أصنافاً. */
 export function buildCategoryTree(rows: readonly BoardRow[]): CategoryNode[] {
   const map = new Map<string, { count: number; children: Map<string, number> }>();

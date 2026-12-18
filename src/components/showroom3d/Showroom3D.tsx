@@ -101,7 +101,7 @@ export function Showroom3D({ items, variant = "hero" }: { items: readonly Showca
   const tall = variant === "hero" ? "h-[22rem] sm:h-[28rem]" : "h-[18rem] sm:h-[22rem]";
 
   return (
-    <figure className="sr3d relative overflow-hidden rounded-[2rem] bg-[radial-gradient(120%_90%_at_50%_10%,#fff7ee,#f1dfcc_60%,#e6ccb1)] ring-1 ring-ink-900/5">
+    <figure className="sr3d relative overflow-hidden rounded-[2rem] bg-[radial-gradient(120%_90%_at_50%_10%,#ffffff,#eef2f8_58%,#d9e2ee)] ring-1 ring-ink-900/5">
       <div
         ref={stageRef}
         className={`relative ${tall} w-full touch-pan-y select-none`}

@@ -2,7 +2,7 @@
 // قراءة فقط تحت RLS للمتجر نفسه.
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
-import { colorSwatch, inferShape, type ShowcaseItem } from "../showroom";
+import { colorSwatch, inferShape, knownShape, type ShowcaseItem } from "../showroom";
 
 export async function getShowroomItems(db: Database, tenantId: string, limit = 9): Promise<ShowcaseItem[]> {
   return withTenant(db, tenantId, async (tx) => {
@@ -25,9 +25,12 @@ export async function getShowroomItems(db: Database, tenantId: string, limit = 9
         GROUP BY t.tenant_id, t.id
         ORDER BY on_hand DESC, t.name
         LIMIT $1`,
-      [limit],
+      [limit * 4],
     );
-    return rows.map((r) => {
+    // المعرض يعرض ما يُعرف شكله فعلاً (طنجرة، صحن، غلاية…)؛ ولا يلجأ للأشكال التقريبية إلا إن قلّت القطع
+    const confident = rows.filter((r) => knownShape({ name: r.name, category: r.category, isKit: r.is_kit }) !== null);
+    const picked = (confident.length >= Math.min(4, rows.length) ? confident : rows).slice(0, limit);
+    return picked.map((r) => {
       const colors = (r.colors ?? []).slice(0, 4);
       return {
         sku: r.sku,

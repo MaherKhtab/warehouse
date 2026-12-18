@@ -28,11 +28,20 @@ const SHAPE_WORDS: readonly [ShowcaseShape, RegExp][] = [
   ["jar", /علب|برطمان|حافظ|منظف|عبوة|وعاء/],
 ];
 
-export function inferShape(input: { name: string; category?: string | null; isKit?: boolean; trackSerial?: boolean }): ShowcaseShape {
+type ShapeInput = { name: string; category?: string | null; isKit?: boolean; trackSerial?: boolean };
+
+/** الشكل المستنتج بثقة من الكلمات (أو null إن لم تدل الكلمات على شكل معروف). */
+export function knownShape(input: ShapeInput): ShowcaseShape | null {
   if (input.isKit) return "set";
-  const text = `${input.name} ${input.category ?? ""}`;
-  for (const [shape, re] of SHAPE_WORDS) if (re.test(text)) return shape;
-  return input.trackSerial ? "kettle" : "jar";
+  // الاسم أولاً: «مصباح» في تصنيف «المطبخ» ليس قِدراً
+  for (const text of [input.name, input.category ?? ""]) {
+    for (const [shape, re] of SHAPE_WORDS) if (re.test(text)) return shape;
+  }
+  return null;
+}
+
+export function inferShape(input: ShapeInput): ShowcaseShape {
+  return knownShape(input) ?? (input.trackSerial ? "kettle" : "jar");
 }
 
 const COLOR_WORDS: readonly [RegExp, string][] = [
