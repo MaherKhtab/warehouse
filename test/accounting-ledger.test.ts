@@ -527,3 +527,20 @@ describe("settings and activation", () => {
     expect((await trialBalance(st.owner, st.tenantId)).balanced).toBe(true);
   });
 });
+
+describe("the accounting UI is opt-in per store", () => {
+  it("is hidden by default while the engine keeps the books; the platform owner turns it on per store", async () => {
+    const { adminSetFeature, getEnabledFeatures, adminListTenants } = await import("../src/core/services/features");
+    const st = await newStore();
+    expect((await getEnabledFeatures(st.owner, st.tenantId)).has("accounting")).toBe(false);
+    expect((await getEnabledFeatures(st.owner, st.tenantId)).has("returns")).toBe(true); // بقية الميزات كما هي
+    expect((await adminListTenants(db.owner)).find((t) => t.id === st.tenantId)?.disabled).toContain("accounting");
+    expect(await listAccounts(st.owner, st.tenantId)).toHaveLength(33); // الدفاتر موجودة والوحدة مخفية
+
+    await adminSetFeature(db.owner, st.tenantId, "accounting", true);
+    expect((await getEnabledFeatures(st.owner, st.tenantId)).has("accounting")).toBe(true);
+    expect((await adminListTenants(db.owner)).find((t) => t.id === st.tenantId)?.disabled).not.toContain("accounting");
+    await adminSetFeature(db.owner, st.tenantId, "accounting", false);
+    expect((await getEnabledFeatures(st.owner, st.tenantId)).has("accounting")).toBe(false);
+  });
+});
