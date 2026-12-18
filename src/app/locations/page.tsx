@@ -9,6 +9,8 @@ import { LocationLookup } from "@/components/scan/LocationLookup";
 import { Badge, Code, Qty, type Tone } from "@/components/ui/kit";
 import Link from "next/link";
 import { LocationForm } from "@/components/locations/LocationForm";
+import { CustomValueList } from "@/components/customization/CustomValueList";
+import { getCustomValues, getTenantCustomization } from "@/core/services/customization";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { requireStore } from "@/server/auth/session";
 import { hasRole } from "@/core/services/memberships";
@@ -50,10 +52,11 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const at = typeof sp.at === "string" && UUID_RE.test(sp.at) ? sp.at : undefined;
   const item = typeof sp.item === "string" && UUID_RE.test(sp.item) ? sp.item : undefined;
-  const [all, variants, onHand] = await Promise.all([
+  const [all, variants, onHand, customization] = await Promise.all([
     listLocations(ctx.db, tenant.id),
     listStockableVariants(ctx.db, tenant.id),
     getStockOnHand(ctx.db, tenant.id),
+    getTenantCustomization(ctx.db, tenant.id),
   ]);
   const lookupRows = at ? onHand.filter((r) => r.locationId === at) : item ? onHand.filter((r) => r.variantId === item) : null;
   // ملخص كل موقع: عدد البطاقات والوحدات (للشجرة)
@@ -66,6 +69,9 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
   }
   const physical = all.filter((l) => !l.isVirtual);
   const virtual = all.filter((l) => l.isVirtual);
+  // قيم الخانات المخصصة للمواقع (إن عرّف مالك المنصة خانات لهذا المتجر)
+  const hasLocationFields = customization.customFields.some((f) => f.form === "location" && f.active);
+  const locationValues = hasLocationFields ? await getCustomValues(ctx.db, tenant.id, "location", physical.map((l) => l.id)) : new Map();
   const variantOf = new Map(variants.map((v) => [v.id, v]));
   const lookupTitle = at
     ? `محتويات ${physical.find((l) => l.id === at)?.path ?? "الموقع"}`
@@ -139,6 +145,11 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
                       <Badge tone={KIND_TONE[l.kind]}>{KIND_LABELS[l.kind]}</Badge>
                       <span className="min-w-0 flex-1 truncate">
                         <span className="font-medium text-ink-900">{l.name}</span> <Code muted>{l.path}</Code>
+                        {locationValues.has(l.id) ? (
+                          <span className="mt-1 block">
+                            <CustomValueList form="location" fields={customization.customFields} values={locationValues.get(l.id)} />
+                          </span>
+                        ) : null}
                       </span>
                       {u ? (
                         <span className="text-xs text-ink-500">
@@ -172,7 +183,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
       </div>
       {canManage ? (
         <Card title="موقع جديد" icon="plus" description="الرمز والأب ثابتان بعد الإنشاء" className="lg:sticky lg:top-20 lg:self-start">
-          <LocationForm parents={physical.map((l) => ({ id: l.id, path: l.path, name: l.name }))} />
+          <LocationForm parents={physical.map((l) => ({ id: l.id, path: l.path, name: l.name }))} customization={customization} />
         </Card>
       ) : null}
     </div>

@@ -22,7 +22,7 @@ function checkRange(field: FieldDef, n: number): string | null {
 }
 
 /** يعيد القيمة المطبّعة أو رسالة خطأ. القيم الفارغة تُعامل كغير موجودة. */
-function coerceField(field: FieldDef, raw: unknown): { value?: AttributeValue; error?: string } {
+export function coerceField(field: FieldDef, raw: unknown): { value?: AttributeValue; error?: string } {
   switch (field.type) {
     case "text": {
       if (typeof raw !== "string") return { error: "يجب أن تكون نصاً" };
@@ -70,7 +70,7 @@ function coerceField(field: FieldDef, raw: unknown): { value?: AttributeValue; e
   }
 }
 
-function isEmpty(raw: unknown): boolean {
+export function isEmptyValue(raw: unknown): boolean {
   return raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "");
 }
 
@@ -91,7 +91,7 @@ export function validateAttributes(preset: SectorPreset, level: FieldLevel, inpu
     const field = fields.find((f) => f.key === key);
     if (!field) {
       issues.push({ key, message: `حقل غير معروف في قطاع ${preset.nameAr}` });
-    } else if (field.feature && !preset.features[field.feature] && !isEmpty(input[key])) {
+    } else if (field.feature && !preset.features[field.feature] && !isEmptyValue(input[key])) {
       issues.push({ key, message: `الحقل "${field.label}" غير مفعّل في هذا القطاع` });
     }
   }
@@ -99,7 +99,7 @@ export function validateAttributes(preset: SectorPreset, level: FieldLevel, inpu
   for (const field of fields) {
     if (field.feature && !preset.features[field.feature]) continue;
     const raw = input[field.key];
-    if (isEmpty(raw)) {
+    if (isEmptyValue(raw)) {
       if (field.required) issues.push({ key: field.key, message: `"${field.label}" إلزامي` });
       continue;
     }

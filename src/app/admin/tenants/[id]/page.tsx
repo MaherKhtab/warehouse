@@ -1,0 +1,367 @@
+// لوحة تحكم مالك المنصة في متجر واحد: الميزات، خانات النماذج، والخانات المخصصة.
+// كل حفظ يمر عبر اتصال مالك الجداول ومقيّد بـ tenant_id هذا المتجر فقط.
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import {
+  CUSTOM_FIELD_TYPE_LABELS,
+  CUSTOM_FIELD_TYPES,
+  FORM_IDS,
+  FORM_LABELS,
+  PROTECTION_LABELS,
+  isFormId,
+  resolveForm,
+  visibleFields,
+  type CustomFieldDef,
+  type FormId,
+  type ResolvedField,
+} from "@/core/customization";
+import { editionFeatures } from "@/core/features";
+import { adminTenantDisabledFeatures } from "@/core/services/features";
+import { adminGetTenantCustomization, adminListTenantBriefs, tenantPresets } from "@/core/services/customization";
+import { isPlatformAdmin, requireUser } from "@/server/auth/session";
+import { getRuntime } from "@/server/db";
+import {
+  createCustomFieldAction,
+  deleteCustomFieldAction,
+  resetFormSettingsAction,
+  saveFieldSettingsAction,
+  toggleCustomFieldAction,
+  updateCustomFieldAction,
+} from "@/server/actions/customization";
+import { TenantPicker } from "@/components/admin/TenantPicker";
+import { TenantFeatureToggles } from "@/components/wms/TenantFeatureToggles";
+import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
+import { Field } from "@/components/ui/form";
+import { Badge, Code, table } from "@/components/ui/kit";
+import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/layout";
+import { btn, inputClass } from "@/components/ui/styles";
+
+export const metadata: Metadata = { title: "تخصيص متجر · إدارة المنصة" };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TABS = [
+  { id: "fields", label: "خانات النماذج" },
+  { id: "custom", label: "الخانات المخصصة" },
+  { id: "features", label: "الميزات" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+const TOGGLES = editionFeatures().map(({ id, label, group, dbEnforced }) => ({ id, label, group, dbEnforced }));
+const SOURCE_LABELS = { core: "أساسية", attr: "خاصية قطاع", custom: "مخصصة" } as const;
+const SOURCE_TONES = { core: "neutral", attr: "sky", custom: "violet" } as const;
+const small = `${inputClass} py-1.5`;
+
+function tabHref(id: string, tab: Tab, form?: FormId) {
+  return `/admin/tenants/${id}?tab=${tab}${form ? `&form=${form}` : ""}`;
+}
+
+function SegLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`rounded-xl px-3 py-1.5 text-sm transition-colors duration-150 ${active ? "bg-ink-900 font-semibold text-white" : "text-ink-600 hover:bg-ink-900/5"}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** صف تحكم خانة واحدة داخل نموذج الحفظ الجماعي. المعطّل لا يُرسل (فيبقى الافتراضي). */
+function FieldRow({ f }: { f: ResolvedField }) {
+  const k = f.id;
+  const reqDefault = f.defaultRequired ? "مطلوب" : "اختياري";
+  const reqValue = f.required === f.defaultRequired ? "" : f.required ? "yes" : "no";
+  return (
+    <tr className={table.row}>
+      <td className={table.td}>
+        <input type="hidden" name="fields" value={k} />
+        <span className="block font-medium text-ink-900">{f.defaultLabel}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-1.5">
+          <Badge tone={SOURCE_TONES[f.source]}>{SOURCE_LABELS[f.source]}</Badge>
+          <Code muted>{f.key}</Code>
+        </span>
+        {f.protection ? <span className="mt-1 block text-[11px] text-amber-700">{PROTECTION_LABELS[f.protection]}</span> : null}
+      </td>
+      <td className={table.td}>
+        <input name={`label.${k}`} defaultValue={f.label === f.defaultLabel ? "" : f.label} placeholder={f.defaultLabel} maxLength={60} aria-label={`تسمية «${f.defaultLabel}»`} className={small} />
+      </td>
+      <td className={table.td}>
+        <input name={`order.${k}`} type="number" min={0} max={100000} defaultValue={f.order} aria-label={`ترتيب «${f.defaultLabel}»`} className={`${small} ltr-value w-24`} />
+      </td>
+      <td className={table.td}>
+        <select name={`required.${k}`} defaultValue={reqValue} disabled={!f.canToggleRequired} aria-label={`إلزام «${f.defaultLabel}»`} className={small}>
+          <option value="">افتراضي ({reqDefault})</option>
+          <option value="yes">مطلوب</option>
+          <option value="no">اختياري</option>
+        </select>
+      </td>
+      <td className={`${table.td} text-center`}>
+        <input
+          type="checkbox"
+          name={`hidden.${k}`}
+          defaultChecked={f.hidden}
+          disabled={!f.canHide}
+          aria-label={`إخفاء «${f.defaultLabel}»`}
+          title={f.canHide ? "إخفاء من النموذج لهذا المتجر" : "هذه الخانة محمية"}
+          className="size-4 accent-brand-500"
+        />
+      </td>
+    </tr>
+  );
+}
+
+function FormPreview({ fields }: { fields: readonly ResolvedField[] }) {
+  const shown = visibleFields(fields);
+  return (
+    <ol className="space-y-1.5 text-sm">
+      {shown.map((f, i) => (
+        <li key={f.id} className="flex items-center gap-2 rounded-lg bg-canvas px-3 py-2">
+          <span className="ltr-value w-5 text-xs text-ink-400">{i + 1}</span>
+          <span className="flex-1 text-ink-800">
+            {f.label}
+            {f.required ? <span className="ms-1 text-rose-600">*</span> : null}
+          </span>
+          {f.source !== "core" ? <Badge tone={SOURCE_TONES[f.source]}>{SOURCE_LABELS[f.source]}</Badge> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function CustomFieldCard({ tenantId, f, values }: { tenantId: string; f: CustomFieldDef; values: number }) {
+  return (
+    <li className={`space-y-3 rounded-2xl p-4 ring-1 ${f.active ? "bg-white ring-ink-900/5" : "bg-canvas ring-ink-900/5 opacity-75"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-ink-900">{f.label}</span>
+        <Code muted>{f.key}</Code>
+        <Badge tone="violet">{CUSTOM_FIELD_TYPE_LABELS[f.type]}</Badge>
+        <Badge>{FORM_LABELS[f.form]}</Badge>
+        {f.required ? <Badge tone="rose">مطلوب</Badge> : null}
+        {!f.active ? <Badge tone="amber" dot>مؤرشفة</Badge> : null}
+        <span className="text-xs text-ink-500">{values} قيمة مخزنة</span>
+      </div>
+      <ActionForm action={updateCustomFieldAction} submitLabel="حفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="tenantId" value={tenantId} />
+        <input type="hidden" name="fieldId" value={f.id} />
+        <Field label="التسمية">
+          <input name="label" defaultValue={f.label} required maxLength={60} className={small} />
+        </Field>
+        <Field label="الترتيب">
+          <input name="sortOrder" type="number" min={0} max={100000} defaultValue={f.sortOrder} className={`${small} ltr-value w-24`} />
+        </Field>
+        {f.type !== "boolean" ? (
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" name="required" defaultChecked={f.required} className="accent-brand-500" /> مطلوب
+          </label>
+        ) : null}
+        {f.type === "select" ? (
+          <Field label="الخيارات (سطر لكل خيار: القيمة|التسمية)">
+            <textarea name="options" rows={3} defaultValue={f.options.map((o) => (o.label === o.value ? o.value : `${o.value}|${o.label}`)).join("\n")} className={`${small} min-w-64`} />
+          </Field>
+        ) : null}
+      </ActionForm>
+      <div className="flex flex-wrap gap-2">
+        <ActionButton
+          action={toggleCustomFieldAction}
+          fields={{ tenantId, fieldId: f.id, active: f.active ? "false" : "true" }}
+          label={f.active ? "أرشفة (تختفي وتبقى قيمها)" : "إعادة التفعيل"}
+          size="xs"
+        />
+        <ActionButton
+          action={deleteCustomFieldAction}
+          fields={{ tenantId, fieldId: f.id }}
+          label="حذف نهائي"
+          variant="danger"
+          size="xs"
+          confirm={`حذف الخانة «${f.label}» نهائياً مع ${values} قيمة مخزنة لهذا المتجر؟ لا يمكن التراجع.`}
+        />
+      </div>
+    </li>
+  );
+}
+
+async function TenantContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
+  await requireUser();
+  if (!(await isPlatformAdmin())) return <Notice tone="danger" title="غير مصرح">هذه اللوحة لمالك المنصة فقط (PLATFORM_ADMIN_EMAILS).</Notice>;
+  const { admin } = await getRuntime();
+  if (!admin) return <Notice tone="warning">اتصال الإدارة غير مهيأ: اضبط MIGRATION_DATABASE_URL في الإنتاج.</Notice>;
+  const { id } = await params;
+  if (!UUID_RE.test(id)) notFound();
+  const sp = await searchParams;
+  const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "fields";
+  const form: FormId = isFormId(sp.form) ? sp.form : "template";
+
+  const tenants = await adminListTenantBriefs(admin);
+  if (!tenants.some((t) => t.id === id)) notFound();
+  const [view, disabled] = await Promise.all([adminGetTenantCustomization(admin, id), adminTenantDisabledFeatures(admin, id)]);
+  const { tenant, customization, valueCounts } = view;
+  const presets = tenantPresets(tenant.sectors);
+  const fields = resolveForm(form, presets, customization);
+  const editable = fields.filter((f) => f.source !== "custom");
+  const formSettings = customization.settings.filter((s) => s.form === form).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink-900/[0.04]">
+        <TenantPicker current={id} tenants={tenants} />
+        <span className="flex flex-wrap gap-1.5 text-xs">
+          <Badge tone="amber">{disabled.length} ميزة مقفلة</Badge>
+          <Badge tone="sky">{customization.settings.length} خانة معدّلة</Badge>
+          <Badge tone="violet">{customization.customFields.filter((f) => f.active).length} خانة مخصصة</Badge>
+        </span>
+      </div>
+
+      <Notice tone="info" title={`كل ما تحفظه هنا يخص «${tenant.name}» وحده`}>
+        بقية العملاء يبقون على الافتراضي. الخانات الهيكلية والمحاسبية ومحاور مصفوفة النسخ محمية من الإخفاء، والتحقق يجري على الخادم بالقواعد نفسها.
+      </Notice>
+
+      <nav aria-label="أقسام التخصيص" className="flex flex-wrap gap-1 rounded-2xl bg-white p-1.5 shadow-card ring-1 ring-ink-900/[0.04]">
+        {TABS.map((t) => (
+          <SegLink key={t.id} href={tabHref(id, t.id, form)} active={tab === t.id}>
+            {t.label}
+          </SegLink>
+        ))}
+      </nav>
+
+      {tab === "features" ? (
+        <Card title="الميزات والوحدات" icon="shield" description="القفل يُخفي الميزة من واجهة هذا المتجر، والميزات ذات المستندات تُرفض أيضاً في قاعدة البيانات">
+          <TenantFeatureToggles tenantId={id} features={TOGGLES} disabled={disabled} />
+        </Card>
+      ) : null}
+
+      {tab !== "features" ? (
+        <nav aria-label="النموذج" className="flex flex-wrap gap-1">
+          {FORM_IDS.map((f) => (
+            <SegLink key={f} href={tabHref(id, tab, f)} active={form === f}>
+              {FORM_LABELS[f]}
+            </SegLink>
+          ))}
+        </nav>
+      ) : null}
+
+      {tab === "fields" ? (
+        <div className="grid gap-6 xl:grid-cols-[1fr_20rem] [&>*]:min-w-0">
+          <Card
+            title={FORM_LABELS[form]}
+            icon="clipboard"
+            description="اترك التسمية فارغة للإبقاء على الافتراضي. الترتيب: الأصغر أولاً."
+            action={
+              formSettings > 0 ? (
+                <ActionButton
+                  action={resetFormSettingsAction}
+                  fields={{ tenantId: id, form }}
+                  label="إعادة للافتراضي"
+                  variant="danger"
+                  size="xs"
+                  confirm={`إعادة ${FORM_LABELS[form]} إلى الافتراضي لـ «${tenant.name}»؟`}
+                />
+              ) : null
+            }
+          >
+            <ActionForm action={saveFieldSettingsAction} submitLabel="حفظ لهذا المتجر" resetOnSuccess={false}>
+              <input type="hidden" name="tenantId" value={id} />
+              <input type="hidden" name="form" value={form} />
+              <div className={table.wrap}>
+                <table className={table.table}>
+                  <thead className={table.head}>
+                    <tr>
+                      <th scope="col" className={table.th}>الخانة</th>
+                      <th scope="col" className={table.th}>التسمية لهذا المتجر</th>
+                      <th scope="col" className={table.th}>الترتيب</th>
+                      <th scope="col" className={table.th}>الإلزام</th>
+                      <th scope="col" className={`${table.th} text-center`}>إخفاء</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {editable.map((f) => (
+                      <FieldRow key={f.id} f={f} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </ActionForm>
+          </Card>
+          <Card title="معاينة كما يراه العميل" icon="search" description="الخانات الظاهرة بترتيبها" className="xl:sticky xl:top-20 xl:self-start">
+            <FormPreview fields={fields} />
+            <Link href={tabHref(id, "custom", form)} className={btn("secondary", "sm")}>
+              إضافة خانة مخصصة لهذا النموذج
+            </Link>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "custom" ? (
+        <div className="grid gap-6 xl:grid-cols-[1fr_22rem] [&>*]:min-w-0">
+          <Card title={`الخانات المخصصة · ${FORM_LABELS[form]}`} icon="tag" description="تُحفظ قيمها في جدول مستقل مربوط بالسجل، دون أي تغيير في جداول الأصناف أو المحاسبة">
+            {customization.customFields.filter((f) => f.form === form).length === 0 ? (
+              <EmptyState icon="tag">لا خانات مخصصة لهذا النموذج بعد. أضف أول خانة من النموذج المجاور.</EmptyState>
+            ) : (
+              <ul className="space-y-3">
+                {customization.customFields
+                  .filter((f) => f.form === form)
+                  .map((f) => (
+                    <CustomFieldCard key={f.id} tenantId={id} f={f} values={valueCounts[f.id] ?? 0} />
+                  ))}
+              </ul>
+            )}
+          </Card>
+          <Card title="خانة جديدة" icon="plus" description={`لـ «${tenant.name}» فقط`} className="xl:sticky xl:top-20 xl:self-start">
+            <ActionForm action={createCustomFieldAction} submitLabel="إضافة الخانة">
+              <input type="hidden" name="tenantId" value={id} />
+              <input type="hidden" name="form" value={form} />
+              <Field label="التسمية (كما يراها العميل)">
+                <input name="label" required maxLength={60} className={inputClass} placeholder="مرجع المورد" />
+              </Field>
+              <Field label="المفتاح (إنجليزي، ثابت)" hint="أحرف صغيرة وأرقام و_ ، مثل supplier_ref. لا يتغير بعد الإنشاء.">
+                <input name="key" required pattern="[a-z][a-z0-9_]{1,40}" className={`${inputClass} ltr-value`} placeholder="supplier_ref" />
+              </Field>
+              <Field label="النوع" hint="النوع ثابت بعد الإنشاء حتى لا تفسد القيم المخزنة">
+                <select name="type" defaultValue="text" className={inputClass}>
+                  {CUSTOM_FIELD_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {CUSTOM_FIELD_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="خيارات القائمة (لنوع «قائمة اختيار» فقط)" hint="سطر لكل خيار: القيمة|التسمية">
+                <textarea name="options" rows={3} className={inputClass} placeholder={"a|درجة أولى\nb|درجة ثانية"} />
+              </Field>
+              <Field label="الترتيب" hint="الخانات الأساسية 10–60، خصائص القطاع من 100">
+                <input name="sortOrder" type="number" min={0} max={100000} defaultValue={1000} className={`${inputClass} ltr-value`} />
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="required" className="accent-brand-500" /> مطلوب عند الإدخال
+              </label>
+            </ActionForm>
+          </Card>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default function AdminTenantPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon="setup"
+        title="تخصيص متجر"
+        description="تحكم كامل في ميزات وخانات عميل واحد، دون أي أثر على بقية العملاء."
+        actions={
+          <>
+            <Link href="/admin/tenants" className={btn("secondary", "sm")}>كل المتاجر</Link>
+            <Link href="/admin" className={btn("secondary", "sm")}>إدارة المنصة</Link>
+          </>
+        }
+      />
+      <Suspense fallback={<Loading variant="list" />}>
+        <TenantContent params={params} searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}

@@ -25,12 +25,14 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
       category: normalizeCategory(optionalText(fd, "category")) ?? undefined,
       brand: optionalText(fd, "brand"),
       unit: optionalText(fd, "unit"),
-      basePrice: optionalText(fd, "basePrice") ?? 0,
-      baseCost: optionalText(fd, "baseCost") ?? 0,
+      // فارغ = غير مُدخل (الخدمة تفرض الإلزام إن جعله المتجر إلزامياً، وإلا تضع 0)
+      basePrice: optionalText(fd, "basePrice"),
+      baseCost: optionalText(fd, "baseCost"),
       trackSerial: fd.get("trackSerial") === "on",
       trackLot: fd.get("trackLot") === "on",
       isKit: fd.get("isKit") === "on",
       attributes: jsonObject(fd, "attributes"),
+      custom: jsonObject(fd, "custom"),
     });
     revalidatePath("/catalog");
     templateId = template.id;
@@ -55,6 +57,7 @@ export async function createVariantAction(_prev: ActionState, fd: FormData): Pro
       cost: optionalText(fd, "cost"),
       reorderPoint: optionalText(fd, "reorderPoint"),
       attributes: jsonObject(fd, "attributes"),
+      custom: jsonObject(fd, "custom"),
     });
     revalidatePath(`/catalog/${templateId}`);
     return ok(`تمت إضافة ${variant.sku}`);
@@ -72,7 +75,7 @@ export async function createMatrixAction(_prev: ActionState, fd: FormData): Prom
     for (const [axis, values] of Object.entries(axes)) {
       if (Array.isArray(values)) axisValues[axis] = values.filter((v): v is string => typeof v === "string");
     }
-    const created = await createVariantMatrix(ctx.db, ctx.tenant.id, templateId, text(fd, "baseSku"), axisValues);
+    const created = await createVariantMatrix(ctx.db, ctx.tenant.id, templateId, text(fd, "baseSku"), axisValues, jsonObject(fd, "custom"));
     revalidatePath(`/catalog/${templateId}`);
     return ok(`تم إنشاء ${created.length} نسخة`);
   } catch (error) {

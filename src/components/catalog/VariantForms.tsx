@@ -1,44 +1,56 @@
 "use client";
-// إضافة نسخة واحدة، أو توليد مصفوفة نسخ دفعة واحدة.
+// إضافة نسخة واحدة، أو توليد مصفوفة نسخ دفعة واحدة — بخانات حسب تخصيص المتجر.
+import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
 import { PRESETS, type SectorId } from "@/core/presets";
 import { createMatrixAction, createVariantAction, setReorderPointAction } from "@/server/actions/catalog";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
-import { AttributeFields } from "./AttributeFields";
+import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
 import { MatrixEditor } from "./MatrixEditor";
 import { btn } from "@/components/ui/styles";
 
 interface Props {
   templateId: string;
   sector: SectorId;
+  customization?: TenantCustomization;
 }
 
-export function VariantForm({ templateId, sector }: Props) {
+export function VariantForm({ templateId, sector, customization = EMPTY_CUSTOMIZATION }: Props) {
   const { state, pending, onSubmit } = useFormAction(createVariantAction);
   const preset = PRESETS[sector];
+  const core: CoreRenderers = {
+    sku: (f) => (
+      <Field label={fieldLabel(f, preset.terminology.sku)}>
+        <input name="sku" required className={`${inputClass} ltr-value`} />
+      </Field>
+    ),
+    barcode: (f) => (
+      <Field label={fieldLabel(f)}>
+        <input name="barcode" required={f.required} className={`${inputClass} ltr-value`} />
+      </Field>
+    ),
+    price: (f) => (
+      <Field label={fieldLabel(f)} hint={f.required ? undefined : "فارغ = يرث السعر الأساسي"}>
+        <input name="price" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />
+      </Field>
+    ),
+    cost: (f) => (
+      <Field label={fieldLabel(f)}>
+        <input name="cost" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />
+      </Field>
+    ),
+    reorder_point: (f) => (
+      <Field label={fieldLabel(f)} hint={f.required ? undefined : "تنبيه عندما يصل الرصيد إليه؛ فارغ = بلا تنبيه"}>
+        <input name="reorderPoint" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />
+      </Field>
+    ),
+  };
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <input type="hidden" name="templateId" value={templateId} />
       {/* إعادة ضبط الحقول بعد كل إضافة ناجحة */}
       <div key={state.status === "ok" ? state.at : "fields"} className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={preset.terminology.sku}>
-            <input name="sku" required className={`${inputClass} ltr-value`} />
-          </Field>
-          <Field label="الباركود">
-            <input name="barcode" className={`${inputClass} ltr-value`} />
-          </Field>
-          <Field label="السعر" hint="فارغ = يرث السعر الأساسي">
-            <input name="price" inputMode="decimal" className={`${inputClass} ltr-value`} />
-          </Field>
-          <Field label="التكلفة">
-            <input name="cost" inputMode="decimal" className={`${inputClass} ltr-value`} />
-          </Field>
-          <Field label="حد إعادة الطلب" hint="تنبيه عندما يصل الرصيد إليه؛ فارغ = بلا تنبيه">
-            <input name="reorderPoint" inputMode="decimal" className={`${inputClass} ltr-value`} />
-          </Field>
-        </div>
-        <AttributeFields preset={preset} level="variant" />
+        <CustomizedFields form="variant" preset={preset} customization={customization} core={core} />
       </div>
       <FormStatus state={state} />
       <SubmitButton pending={pending}>إضافة {preset.terminology.variant}</SubmitButton>
@@ -46,17 +58,21 @@ export function VariantForm({ templateId, sector }: Props) {
   );
 }
 
-export function MatrixForm({ templateId, sector, defaultBaseSku }: Props & { defaultBaseSku: string }) {
+export function MatrixForm({ templateId, sector, defaultBaseSku, customization = EMPTY_CUSTOMIZATION }: Props & { defaultBaseSku: string }) {
   const { state, pending, onSubmit } = useFormAction(createMatrixAction);
+  const hasCustom = customization.customFields.some((f) => f.form === "variant" && f.active);
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <input type="hidden" name="templateId" value={templateId} />
-      <MatrixEditor
-        key={state.status === "ok" ? state.at : "matrix"}
-        preset={PRESETS[sector]}
-        defaultBaseSku={defaultBaseSku}
-        formNames={{ baseSku: "baseSku", axes: "axes" }}
-      />
+      <div key={state.status === "ok" ? state.at : "matrix"} className="space-y-4">
+        <MatrixEditor preset={PRESETS[sector]} defaultBaseSku={defaultBaseSku} formNames={{ baseSku: "baseSku", axes: "axes" }} />
+        {hasCustom ? (
+          <div className="space-y-2 border-t border-ink-100 pt-4">
+            <p className="text-xs text-ink-500">الخانات الإضافية تُطبَّق على كل النسخ المولّدة</p>
+            <CustomizedFields form="variant" preset={PRESETS[sector]} customization={customization} only={["custom"]} />
+          </div>
+        ) : null}
+      </div>
       <FormStatus state={state} />
       <SubmitButton pending={pending} pendingLabel="جارٍ التوليد...">توليد النسخ</SubmitButton>
     </form>

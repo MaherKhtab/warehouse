@@ -2,6 +2,8 @@
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
+import { resolveForm } from "../customization";
+import { applyCustomValuesOnCreate, enforceCoreFields, loadCustomization } from "./customization";
 
 export type PhysicalLocationKind = "warehouse" | "zone" | "shelf" | "bin" | "container";
 export type VirtualLocationKind = "supplier" | "customer" | "adjustment" | "transit" | "production";
@@ -60,6 +62,8 @@ export interface CreateLocationInput {
   name: string;
   kind: PhysicalLocationKind;
   parentId?: string;
+  /** قيم الخانات المخصصة للمتجر (المفتاح = key الخانة). */
+  custom?: Record<string, unknown>;
 }
 
 /** المواقع الافتراضية تُنشأ فقط مع المتجر؛ هنا مواقع فيزيائية فقط. */
@@ -68,12 +72,16 @@ export async function createLocation(db: Database, tenantId: string, input: Crea
     throw new DomainError("LOCATION_RULE", "نوع موقع غير مسموح");
   }
   return withTenant(db, tenantId, async (tx) => {
+    const c = await loadCustomization(tx, tenantId);
+    const core = enforceCoreFields(resolveForm("location", [], c), { parent_id: input.parentId });
     const { rows } = await tx.query<LocationRow>(
       `INSERT INTO stock_locations (tenant_id, parent_id, code, name, kind)
        VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
-      [tenantId, input.parentId ?? null, input.code, input.name, input.kind],
+      [tenantId, core.parent_id ?? null, input.code, input.name, input.kind],
     );
-    return toLocation(rows[0] as LocationRow);
+    const location = toLocation(rows[0] as LocationRow);
+    await applyCustomValuesOnCreate(tx, tenantId, "location", location.id, c, input.custom);
+    return location;
   });
 }
 

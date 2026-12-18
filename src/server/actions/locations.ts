@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createLocation, type PhysicalLocationKind } from "@/core/services/locations";
 import type { ActionState } from "@/lib/action-state";
-import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
+import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireStore } from "../auth/session";
 
 const KINDS: readonly PhysicalLocationKind[] = ["warehouse", "zone", "shelf", "bin"];
@@ -26,6 +26,7 @@ export async function createLocationAction(_prev: ActionState, fd: FormData): Pr
       name,
       kind,
       parentId: optionalText(fd, "parentId"),
+      custom: jsonObject(fd, "custom"),
     });
     revalidatePath("/locations");
     return ok(`تمت إضافة ${location.path}`);

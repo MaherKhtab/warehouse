@@ -102,6 +102,7 @@ async function AdminContent({ searchParams }: { searchParams: Search }) {
               {t.ownerEmails.map((e) => (
                 <a key={e} href={`mailto:${e}`} dir="ltr" className="ltr-value text-xs text-brand-600 underline-offset-2 hover:underline">{e}</a>
               ))}
+              <Link href={`/admin/tenants/${t.id}`} className={btn("secondary", "xs")}>تخصيص الخانات</Link>
               <Code muted>{t.slug}</Code>
               <Badge tone={trialOf(t).tone} dot>{trialOf(t).label}</Badge>
               <Badge tone={subOf(t).tone} dot>{subOf(t).label}</Badge>
@@ -161,7 +162,12 @@ export default function AdminPage({ searchParams }: { searchParams: Search }) {
         icon="setup"
         title="إدارة المنصة"
         description="كل متاجر العملاء في مكان واحد: التجربة، الميزات، والتواصل مع المالك."
-        actions={<Link href="/admin/customers" className={btn("secondary", "sm")}>كل العملاء</Link>}
+        actions={
+          <>
+            <Link href="/admin/tenants" className={btn("primary", "sm")}>تخصيص المتاجر</Link>
+            <Link href="/admin/customers" className={btn("secondary", "sm")}>كل العملاء</Link>
+          </>
+        }
       />
       <Suspense fallback={<Loading variant="list" />}>
         <AdminContent searchParams={searchParams} />

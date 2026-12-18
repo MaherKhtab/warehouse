@@ -14,6 +14,8 @@ import {
   type SectorId,
   type SectorPreset,
 } from "../presets";
+import { customizePreset, resolveForm, type TenantCustomization } from "../customization";
+import { applyCustomValuesOnCreate, enforceCoreFields, loadCustomization } from "./customization";
 
 export interface ProductTemplate {
   id: string;
@@ -132,6 +134,8 @@ export interface CreateTemplateInput {
   trackLot?: boolean;
   isKit?: boolean;
   attributes?: Record<string, unknown>;
+  /** قيم الخانات المخصصة للمتجر (المفتاح = key الخانة). */
+  custom?: Record<string, unknown>;
 }
 
 export async function createProductTemplate(
@@ -148,9 +152,17 @@ export async function createProductTemplate(
     isKit: input.isKit,
   });
   if (!flags.ok) throw new DomainError("VALIDATION", flags.errors.join("؛ "), flags.errors);
-  const attributes = validateOrThrow(preset, "template", input.attributes);
 
   return withTenant(db, tenantId, async (tx) => {
+    // تخصيص هذا المتجر وحده (RLS): خانات مخفية/إلزامية، خصائص قطاع معدّلة، وخانات مخصصة
+    const c = await loadCustomization(tx, tenantId);
+    const core = enforceCoreFields(resolveForm("template", [preset], c), {
+      category: input.category,
+      brand: input.brand,
+      base_price: input.basePrice,
+      base_cost: input.baseCost,
+    });
+    const attributes = validateOrThrow(customizePreset(preset, "template", c), "template", input.attributes);
     const { rows } = await tx.query<TemplateRow>(
       `INSERT INTO product_templates
          (tenant_id, sector, name, category, brand, unit, base_price, base_cost,
@@ -161,11 +173,11 @@ export async function createProductTemplate(
         tenantId,
         input.sector,
         input.name,
-        input.category ?? null,
-        input.brand ?? null,
+        core.category ?? null,
+        core.brand ?? null,
         flags.flags.unit,
-        String(input.basePrice ?? 0),
-        String(input.baseCost ?? 0),
+        String(core.base_price ?? 0),
+        String(core.base_cost ?? 0),
         flags.flags.allowFractional,
         flags.flags.trackSerial,
         flags.flags.trackLot,
@@ -173,7 +185,9 @@ export async function createProductTemplate(
         JSON.stringify(attributes),
       ],
     );
-    return toTemplate(rows[0] as TemplateRow);
+    const template = toTemplate(rows[0] as TemplateRow);
+    await applyCustomValuesOnCreate(tx, tenantId, "template", template.id, c, input.custom);
+    return template;
   });
 }
 
@@ -196,6 +210,8 @@ export interface CreateVariantInput {
   cost?: number | string;
   reorderPoint?: number | string;
   attributes?: Record<string, unknown>;
+  /** قيم الخانات المخصصة للمتجر (المفتاح = key الخانة). */
+  custom?: Record<string, unknown>;
 }
 
 async function insertVariant(
@@ -203,11 +219,19 @@ async function insertVariant(
   tenantId: string,
   template: ProductTemplate,
   input: CreateVariantInput,
+  c: TenantCustomization,
 ): Promise<ProductVariant> {
-  const attributes = validateOrThrow(getPreset(template.sector), "variant", input.attributes);
+  const preset = getPreset(template.sector);
+  const core = enforceCoreFields(resolveForm("variant", [preset], c), {
+    barcode: input.barcode,
+    price: input.price,
+    cost: input.cost,
+    reorder_point: input.reorderPoint,
+  });
+  const attributes = validateOrThrow(customizePreset(preset, "variant", c), "variant", input.attributes);
   let barcode: string | null = null;
-  if (input.barcode !== undefined && input.barcode.trim() !== "") {
-    const check = validateBarcode(input.barcode);
+  if (core.barcode !== undefined && core.barcode.trim() !== "") {
+    const check = validateBarcode(core.barcode);
     if (!check.ok) throw new DomainError("VALIDATION", check.message, [{ key: "barcode", message: check.message }]);
     barcode = check.value;
   }
@@ -221,13 +245,15 @@ async function insertVariant(
       input.sku.trim(),
       barcode,
       input.name ?? null,
-      input.price === undefined ? null : String(input.price),
-      input.cost === undefined ? null : String(input.cost),
+      core.price === undefined || core.price === "" ? null : String(core.price),
+      core.cost === undefined || core.cost === "" ? null : String(core.cost),
       JSON.stringify(attributes),
-      input.reorderPoint === undefined || input.reorderPoint === "" ? null : String(input.reorderPoint),
+      core.reorder_point === undefined || core.reorder_point === "" ? null : String(core.reorder_point),
     ],
   );
-  return toVariant(rows[0] as VariantRow);
+  const variant = toVariant(rows[0] as VariantRow);
+  await applyCustomValuesOnCreate(tx, tenantId, "variant", variant.id, c, input.custom);
+  return variant;
 }
 
 export async function createProductVariant(
@@ -235,7 +261,9 @@ export async function createProductVariant(
   tenantId: string,
   input: CreateVariantInput,
 ): Promise<ProductVariant> {
-  return withTenant(db, tenantId, async (tx) => insertVariant(tx, tenantId, await loadTemplate(tx, input.templateId), input));
+  return withTenant(db, tenantId, async (tx) =>
+    insertVariant(tx, tenantId, await loadTemplate(tx, input.templateId), input, await loadCustomization(tx, tenantId)),
+  );
 }
 
 function buildMatrixOrThrow(
@@ -278,13 +306,16 @@ export async function createVariantMatrix(
   templateId: string,
   baseSku: string,
   axisValues: Readonly<Record<string, readonly string[]>>,
+  /** خانات مخصصة تُطبَّق على كل النسخ المولّدة. */
+  custom?: Record<string, unknown>,
 ): Promise<ProductVariant[]> {
   return withTenant(db, tenantId, async (tx) => {
     const template = await loadTemplate(tx, templateId);
+    const c = await loadCustomization(tx, tenantId);
     const matrix = buildMatrixOrThrow(getPreset(template.sector), baseSku, axisValues);
     const created: ProductVariant[] = [];
     for (const v of matrix) {
-      created.push(await insertVariant(tx, tenantId, template, { templateId, sku: v.sku, attributes: v.attributes }));
+      created.push(await insertVariant(tx, tenantId, template, { templateId, sku: v.sku, attributes: v.attributes, custom }, c));
     }
     return created;
   });

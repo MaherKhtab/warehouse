@@ -13,6 +13,10 @@ import { AttributeList } from "@/components/catalog/AttributeList";
 import { MatrixForm, ReorderPointForm, VariantForm } from "@/components/catalog/VariantForms";
 import { Card, EmptyState, Loading } from "@/components/ui/layout";
 import { requireStore } from "@/server/auth/session";
+import { coreField, resolveForm } from "@/core/customization";
+import { getCustomValues, getTenantCustomization } from "@/core/services/customization";
+import { CustomValueList } from "@/components/customization/CustomValueList";
+import { CustomValuesForm } from "@/components/customization/CustomValuesForm";
 import { hasRole } from "@/core/services/memberships";
 import { btn } from "@/components/ui/styles";
 
@@ -33,7 +37,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
   const term = preset.terminology;
 
   // بيانات الأطقم تُحمّل فقط لقوالب الأطقم
-  const [kitData, onHand] = await Promise.all([
+  const [kitData, onHand, customization, templateValues, variantValues] = await Promise.all([
     t.isKit
       ? Promise.all([
           Promise.all(variants.map((v) => listKitComponents(ctx.db, tenant.id, v.id))),
@@ -42,7 +46,21 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         ])
       : Promise.resolve(null),
     getStockOnHand(ctx.db, tenant.id),
+    getTenantCustomization(ctx.db, tenant.id),
+    getCustomValues(ctx.db, tenant.id, "template", [t.id]),
+    getCustomValues(ctx.db, tenant.id, "variant", variants.map((v) => v.id)),
   ]);
+  // تسميات وإخفاء أعمدة هذا المتجر (تخصيص مالك المنصة)
+  const vForm = resolveForm("variant", [preset], customization);
+  const tForm = resolveForm("template", [preset], customization);
+  const vLabel = (key: string, fallback: string) => {
+    const f = coreField(vForm, key);
+    return f && f.label !== f.defaultLabel ? f.label : fallback;
+  };
+  const vShown = (key: string) => !coreField(vForm, key)?.hidden;
+  const tBasePrice = coreField(tForm, "base_price");
+  const hasTemplateFields = customization.customFields.some((f) => f.form === "template" && f.active);
+  const hasVariantFields = customization.customFields.some((f) => f.form === "variant" && f.active);
   const qtyOf = new Map<string, number>();
   for (const r of onHand) qtyOf.set(r.variantId, (qtyOf.get(r.variantId) ?? 0) + Number(r.quantity));
   const totalQty = variants.reduce((n, v) => n + (qtyOf.get(v.id) ?? 0), 0);
@@ -70,12 +88,15 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
             <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-300">
               <AttributeList preset={preset} attributes={t.attributes} level="template" />
             </div>
+            {templateValues.has(t.id) ? (
+              <CustomValueList form="template" fields={customization.customFields} values={templateValues.get(t.id)} className="bg-white/10 text-ink-200" />
+            ) : null}
           </div>
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10">
             {[
               { k: "الرصيد", v: `${formatQty(totalQty)}`, s: unit },
               { k: term.variantPlural, v: String(variants.length), s: "نسخة" },
-              { k: "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
+              { k: tBasePrice && tBasePrice.label !== tBasePrice.defaultLabel ? tBasePrice.label : "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
             ].map((x) => (
               <div key={x.k} className="bg-ink-950/80 px-4 py-3">
                 <dt className="text-[11px] text-ink-400">{x.k}</dt>
@@ -128,12 +149,13 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
             <table className={table.table}>
               <thead className={table.head}>
                 <tr>
-                  <th scope="col" className={table.th}>{term.sku}</th>
-                  <th scope="col" className={table.th}>الباركود</th>
-                  <th scope="col" className={`${table.th} text-end`}>السعر</th>
+                  <th scope="col" className={table.th}>{vLabel("sku", term.sku)}</th>
+                  {vShown("barcode") ? <th scope="col" className={table.th}>{vLabel("barcode", "الباركود")}</th> : null}
+                  <th scope="col" className={`${table.th} text-end`}>{vLabel("price", "السعر")}</th>
                   <th scope="col" className={`${table.th} text-end`}>الرصيد</th>
-                  <th scope="col" className={table.th}>حد إعادة الطلب</th>
+                  {vShown("reorder_point") ? <th scope="col" className={table.th}>{vLabel("reorder_point", "حد إعادة الطلب")}</th> : null}
                   <th scope="col" className={table.th}>الخصائص</th>
+                  {hasVariantFields ? <th scope="col" className={table.th}>خانات إضافية</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -146,9 +168,11 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                         <Code>{v.sku}</Code>
                         {v.name ? <span className="ms-2 text-xs text-ink-500">{v.name}</span> : null}
                       </td>
-                      <td className={`${table.td} text-xs text-ink-600`}>
-                        <span className="ltr-value tabular-nums">{v.barcode ?? "—"}</span>
-                      </td>
+                      {vShown("barcode") ? (
+                        <td className={`${table.td} text-xs text-ink-600`}>
+                          <span className="ltr-value tabular-nums">{v.barcode ?? "—"}</span>
+                        </td>
+                      ) : null}
                       <td className={`${table.td} text-end`}>
                         <Qty value={v.price ?? t.basePrice} />
                       </td>
@@ -158,16 +182,23 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                           <Qty value={qty} className="font-semibold text-ink-900" />
                         </span>
                       </td>
-                      <td className={table.td}>
-                        {canManage ? (
-                          <ReorderPointForm templateId={t.id} variantId={v.id} sku={v.sku} value={v.reorderPoint} />
-                        ) : (
-                          <Qty value={v.reorderPoint ?? "—"} />
-                        )}
-                      </td>
+                      {vShown("reorder_point") ? (
+                        <td className={table.td}>
+                          {canManage ? (
+                            <ReorderPointForm templateId={t.id} variantId={v.id} sku={v.sku} value={v.reorderPoint} />
+                          ) : (
+                            <Qty value={v.reorderPoint ?? "—"} />
+                          )}
+                        </td>
+                      ) : null}
                       <td className={table.td}>
                         <AttributeList preset={preset} attributes={v.attributes} level="variant" />
                       </td>
+                      {hasVariantFields ? (
+                        <td className={table.td}>
+                          <CustomValueList form="variant" fields={customization.customFields} values={variantValues.get(v.id)} />
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -177,14 +208,20 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         )}
       </Card>
 
+      {canManage && hasTemplateFields ? (
+        <Card title="خانات إضافية" icon="clipboard" description={`خانات خاصة بـ${tenant.name}`}>
+          <CustomValuesForm form="template" recordId={t.id} customization={customization} initial={templateValues.get(t.id)} revalidate={`/catalog/${t.id}`} />
+        </Card>
+      ) : null}
+
       {canManage && (
       <div className={`grid gap-6 ${preset.features.variantMatrix ? "lg:grid-cols-2" : ""}`}>
         <Card title={`إضافة ${term.variant}`} icon="plus">
-          <VariantForm templateId={t.id} sector={t.sector} />
+          <VariantForm templateId={t.id} sector={t.sector} customization={customization} />
         </Card>
         {preset.features.variantMatrix && (
           <Card title={`توليد مصفوفة ${term.variantPlural}`}>
-            <MatrixForm templateId={t.id} sector={t.sector} defaultBaseSku={`P${t.id.slice(0, 4).toUpperCase()}`} />
+            <MatrixForm templateId={t.id} sector={t.sector} defaultBaseSku={`P${t.id.slice(0, 4).toUpperCase()}`} customization={customization} />
           </Card>
         )}
       </div>

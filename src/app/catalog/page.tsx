@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { EDITION, visibleSectors } from "@/core/edition";
 import { PRESETS, isSectorId } from "@/core/presets";
 import { listTemplates } from "@/core/services/catalog";
+import { getTenantCustomization } from "@/core/services/customization";
 import { CatalogSearch } from "@/components/catalog/CatalogSearch";
 import { TemplateForm } from "@/components/catalog/TemplateForm";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
@@ -23,7 +24,10 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
   const { sector: raw, q: rawQ } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.slice(0, 80) : "";
   const sector = isSectorId(raw) && sectors.includes(raw) ? raw : EDITION.showSectorSetup ? undefined : sectors[0];
-  const templates = await listTemplates(ctx.db, tenant.id, { sector, q: q || undefined });
+  const [templates, customization] = await Promise.all([
+    listTemplates(ctx.db, tenant.id, { sector, q: q || undefined }),
+    getTenantCustomization(ctx.db, tenant.id),
+  ]);
   const showSector = sectors.length > 1;
 
   return (
@@ -86,7 +90,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
       </Card>
       {canManage ? (
         <Card title="صنف جديد" icon="plus" description="بعد الإنشاء تضيف نسخه (عبوة، مقاس، لون) وباركوداتها" className="lg:sticky lg:top-20 lg:self-start">
-          <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} />
+          <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} customization={customization} />
         </Card>
       ) : null}
     </div>

@@ -1,17 +1,67 @@
 "use client";
-// نموذج قالب منتج يتغير بالكامل حسب القطاع المختار: الوحدات، أعلام التتبع، والحقول التخصصية.
+// نموذج قالب منتج يتغير بالكامل حسب القطاع المختار (الوحدات، أعلام التتبع، الحقول التخصصية)
+// وحسب تخصيص المتجر (ترتيب الخانات وتسمياتها وإلزامها وإخفاؤها، والخانات المخصصة).
 import { useState } from "react";
+import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
 import { PRESETS, type SectorId } from "@/core/presets";
 import { createTemplateAction } from "@/server/actions/catalog";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
-import { AttributeFields } from "./AttributeFields";
+import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
 
-export function TemplateForm({ sectors, defaultSector }: { sectors: readonly SectorId[]; defaultSector: SectorId }) {
+export function TemplateForm({
+  sectors,
+  defaultSector,
+  customization = EMPTY_CUSTOMIZATION,
+}: {
+  sectors: readonly SectorId[];
+  defaultSector: SectorId;
+  customization?: TenantCustomization;
+}) {
   const { state, pending, onSubmit } = useFormAction(createTemplateAction);
   const [sector, setSector] = useState<SectorId>(defaultSector);
   const preset = PRESETS[sector];
   const f = preset.features;
+
+  const core: CoreRenderers = {
+    name: (fd) => (
+      <Field label={fieldLabel(fd, `اسم ${preset.terminology.template}`)}>
+        <input name="name" required className={inputClass} />
+      </Field>
+    ),
+    category: (fd) => (
+      <Field label={fieldLabel(fd)}>
+        <input name="category" required={fd.required} className={inputClass} />
+      </Field>
+    ),
+    brand: (fd) => (
+      <Field label={fieldLabel(fd)}>
+        <input name="brand" required={fd.required} className={inputClass} />
+      </Field>
+    ),
+    unit: (fd) => (
+      <Field label={fieldLabel(fd)}>
+        <select name="unit" defaultValue={preset.defaultUnit} className={inputClass}>
+          {preset.units.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.label}
+              {u.fractional && f.fractionalUnits ? " (عشري)" : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+    ),
+    base_price: (fd) => (
+      <Field label={fieldLabel(fd)}>
+        <input name="basePrice" required={fd.required} inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
+      </Field>
+    ),
+    base_cost: (fd) => (
+      <Field label={fieldLabel(fd)}>
+        <input name="baseCost" required={fd.required} inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
+      </Field>
+    ),
+  };
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -29,35 +79,9 @@ export function TemplateForm({ sectors, defaultSector }: { sectors: readonly Sec
         <input type="hidden" name="sector" value={sector} />
       )}
 
-      {/* key: إعادة بناء الحقول عند تبديل القطاع */}
-      <div key={sector} className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={`اسم ${preset.terminology.template}`}>
-            <input name="name" required className={inputClass} />
-          </Field>
-          <Field label="الفئة">
-            <input name="category" className={inputClass} />
-          </Field>
-          <Field label="العلامة التجارية">
-            <input name="brand" className={inputClass} />
-          </Field>
-          <Field label="الوحدة">
-            <select name="unit" defaultValue={preset.defaultUnit} className={inputClass}>
-              {preset.units.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.label}
-                  {u.fractional && f.fractionalUnits ? " (عشري)" : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="السعر الأساسي">
-            <input name="basePrice" inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
-          </Field>
-          <Field label="التكلفة الأساسية">
-            <input name="baseCost" inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
-          </Field>
-        </div>
+      {/* key: إعادة بناء الحقول عند تبديل القطاع، وبعد كل إنشاء ناجح */}
+      <div key={`${sector}-${state.status === "ok" ? state.at : "form"}`} className="space-y-4">
+        <CustomizedFields form="template" preset={preset} customization={customization} core={core} />
 
         {(f.serialTracking || f.lotTracking || f.kits) && (
           <div className="flex flex-wrap gap-4 text-sm">
@@ -78,11 +102,6 @@ export function TemplateForm({ sectors, defaultSector }: { sectors: readonly Sec
             )}
           </div>
         )}
-
-        <div className="space-y-2 border-t border-ink-100 pt-4">
-          <h3 className="text-sm font-semibold text-ink-700">خصائص {preset.nameAr}</h3>
-          <AttributeFields preset={preset} level="template" />
-        </div>
       </div>
 
       <FormStatus state={state} />
