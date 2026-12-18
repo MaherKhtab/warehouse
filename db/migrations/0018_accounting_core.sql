@@ -207,10 +207,14 @@ CREATE TRIGGER acc_journal_lines_no_truncate BEFORE TRUNCATE ON acc_journal_line
   FOR EACH STATEMENT EXECUTE FUNCTION app.acc_forbid_journal_mutation();
 
 -- ── خط الدفاع الثاني: كل قيد متوازن وله سطران على الأقل عند COMMIT، أياً كان مسار الإدراج ──
+-- يعمل عند COMMIT: يضبط سياق متجر القيد نفسه (المعاملة قد تمر على عدة متاجر، كتهيئة الترحيل)، ويعيده كما كان.
 CREATE OR REPLACE FUNCTION app.acc_check_entry_balanced() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, app, pg_temp
 AS $$
 DECLARE
+  v_prev   text := current_setting('app.current_tenant_id', true);
   v_entry  uuid;
   v_n      int;
   v_debit  numeric;
@@ -223,6 +227,7 @@ BEGIN
   ELSE
     v_entry := NEW.entry_id;
   END IF;
+  PERFORM set_config('app.current_tenant_id', NEW.tenant_id::text, true);
   SELECT count(*), coalesce(sum(debit), 0), coalesce(sum(credit), 0) INTO v_n, v_debit, v_credit
     FROM acc_journal_lines WHERE tenant_id = NEW.tenant_id AND entry_id = v_entry;
   SELECT total, number INTO v_total, v_number
@@ -231,6 +236,7 @@ BEGIN
     RAISE EXCEPTION 'القيد رقم % غير متوازن: المدين % والدائن % (الأسطر %)', v_number, v_debit, v_credit, v_n
       USING ERRCODE = 'W0023';
   END IF;
+  PERFORM set_config('app.current_tenant_id', coalesce(v_prev, ''), true);
   RETURN NULL;
 END
 $$;

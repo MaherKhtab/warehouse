@@ -712,6 +712,8 @@ BEGIN
   PERFORM set_config('app.current_tenant_id', '', true);
 END
 $$;
+-- فحص التوازن المؤجل للقيود الافتتاحية الآن: ALTER TABLE يُرفض وعلى الجدول أحداث مشغّلات معلّقة
+SET CONSTRAINTS ALL IMMEDIATE;
 ALTER TABLE stock_locations     ENABLE TRIGGER a00_trial_stock_locations;
 ALTER TABLE stock_locations     ENABLE TRIGGER stock_locations_audit;
 ALTER TABLE acc_periods         ENABLE TRIGGER a00_trial_acc_periods;
