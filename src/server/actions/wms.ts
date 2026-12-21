@@ -326,15 +326,17 @@ export async function fetchAuditAction(sinceIso: string | null): Promise<AuditEv
 
 export async function setTenantFeatureAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    await requireUser();
+    const session = await requireUser();
     if (!(await isPlatformAdmin())) return fail("هذه اللوحة لمالك المنصة فقط");
     const feature = text(fd, "feature");
     if (!isFeatureId(feature)) return fail("ميزة غير معروفة");
     const { admin } = await getRuntime();
     if (!admin) return fail("اتصال الإدارة غير مهيأ (MIGRATION_DATABASE_URL)");
     const enabled = text(fd, "enabled") === "true";
-    await adminSetFeature(admin, text(fd, "tenantId"), feature, enabled);
+    const tenantId = text(fd, "tenantId");
+    await adminSetFeature(admin, tenantId, feature, enabled, { email: session.user.email });
     revalidatePath("/admin");
+    revalidatePath(`/admin/tenants/${tenantId}`);
     return ok(enabled ? "فُعّلت الميزة" : "قُفلت الميزة");
   } catch (e) {
     return toErrorState(e);

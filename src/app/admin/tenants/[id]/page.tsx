@@ -19,13 +19,21 @@ import {
 } from "@/core/customization";
 import { editionFeatures } from "@/core/features";
 import { adminTenantDisabledFeatures } from "@/core/services/features";
-import { adminGetTenantCustomization, adminListTenantBriefs, tenantPresets } from "@/core/services/customization";
+import {
+  REVISION_KIND_LABELS,
+  adminGetTenantCustomization,
+  adminListRevisions,
+  adminListTenantBriefs,
+  tenantPresets,
+  type CustomizationRevision,
+} from "@/core/services/customization";
 import { isPlatformAdmin, requireUser } from "@/server/auth/session";
 import { getRuntime } from "@/server/db";
 import {
   createCustomFieldAction,
   deleteCustomFieldAction,
   resetFormSettingsAction,
+  restoreRevisionAction,
   saveFieldSettingsAction,
   toggleCustomFieldAction,
   updateCustomFieldAction,
@@ -45,6 +53,7 @@ const TABS = [
   { id: "fields", label: "خانات النماذج" },
   { id: "custom", label: "الخانات المخصصة" },
   { id: "features", label: "الميزات" },
+  { id: "history", label: "السجل" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -53,6 +62,7 @@ const TOGGLES = editionFeatures().map(({ id, label, group, dbEnforced }) => ({ i
 const SOURCE_LABELS = { core: "أساسية", attr: "خاصية قطاع", custom: "مخصصة" } as const;
 const SOURCE_TONES = { core: "neutral", attr: "sky", custom: "violet" } as const;
 const small = `${inputClass} py-1.5`;
+const stamp = new Intl.DateTimeFormat("ar", { dateStyle: "medium", timeStyle: "short" });
 
 function tabHref(id: string, tab: Tab, form?: FormId) {
   return `/admin/tenants/${id}?tab=${tab}${form ? `&form=${form}` : ""}`;
@@ -184,6 +194,69 @@ function CustomFieldCard({ tenantId, f, values }: { tenantId: string; f: CustomF
   );
 }
 
+
+/** مراجعة واحدة في سجل التغييرات: ما تغيّر، من غيّره، ومتى — مع التراجع. */
+function RevisionItem({ tenantId, r, latest, seqOf }: { tenantId: string; r: CustomizationRevision; latest: boolean; seqOf: Map<string, number> }) {
+  const shown = r.changes.slice(0, 6);
+  const more = r.changes.slice(6);
+  const from = r.restoredFrom ? seqOf.get(r.restoredFrom) : undefined;
+  return (
+    <li className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-ink-900/5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="ltr-value rounded-lg bg-ink-900 px-2 py-0.5 text-xs font-semibold text-white">#{r.seq}</span>
+        <Badge tone={r.kind === "restore" ? "amber" : "sky"}>{REVISION_KIND_LABELS[r.kind]}</Badge>
+        {from ? <span className="text-xs text-ink-500">من المراجعة #{from}</span> : null}
+        {latest ? <Badge tone="emerald" dot>الحالية</Badge> : null}
+        <span className="ms-auto text-xs text-ink-500">
+          {stamp.format(r.createdAt)}
+          {r.actor ? <> · <span dir="ltr" className="ltr-value">{r.actor}</span></> : null}
+        </span>
+      </div>
+      <ul className="space-y-1 text-sm text-ink-700">
+        {shown.map((c) => (
+          <li key={c.id} className="flex gap-2">
+            <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-500" />
+            {c.text}
+          </li>
+        ))}
+      </ul>
+      {more.length > 0 ? (
+        <details className="text-sm text-ink-600">
+          <summary className="cursor-pointer text-brand-700">و{more.length} تغييرات أخرى</summary>
+          <ul className="mt-1 space-y-1">
+            {more.map((c) => (
+              <li key={c.id}>{c.text}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <ActionButton
+          action={restoreRevisionAction}
+          fields={{ tenantId, revisionId: r.id, point: "before" }}
+          label={latest ? "تراجع عن هذا التغيير" : "الرجوع إلى ما قبل هذا التغيير"}
+          size="xs"
+          variant={latest ? "secondary" : "danger"}
+          confirm={
+            latest
+              ? `التراجع عن المراجعة #${r.seq}؟ يُسجَّل التراجع نفسه كمراجعة جديدة، ولا تُحذف أي قيم مخزنة.`
+              : `الرجوع إلى الحالة قبل المراجعة #${r.seq}؟ هذا يلغي أيضاً كل ما تغيّر بعدها. الخانات المخصصة التي أُضيفت لاحقاً تُؤرشف وتبقى قيمها.`
+          }
+        />
+        {!latest ? (
+          <ActionButton
+            action={restoreRevisionAction}
+            fields={{ tenantId, revisionId: r.id, point: "after" }}
+            label="العودة إلى هذه النسخة"
+            size="xs"
+            confirm={`إعادة إعدادات المتجر كما كانت بعد المراجعة #${r.seq}؟`}
+          />
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
 async function TenantContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   await requireUser();
   if (!(await isPlatformAdmin())) return <Notice tone="danger" title="غير مصرح">هذه اللوحة لمالك المنصة فقط (PLATFORM_ADMIN_EMAILS).</Notice>;
@@ -197,7 +270,11 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
 
   const tenants = await adminListTenantBriefs(admin);
   if (!tenants.some((t) => t.id === id)) notFound();
-  const [view, disabled] = await Promise.all([adminGetTenantCustomization(admin, id), adminTenantDisabledFeatures(admin, id)]);
+  const [view, disabled, revisions] = await Promise.all([
+    adminGetTenantCustomization(admin, id),
+    adminTenantDisabledFeatures(admin, id),
+    tab === "history" ? adminListRevisions(admin, id, 100) : Promise.resolve([] as CustomizationRevision[]),
+  ]);
   const { tenant, customization, valueCounts } = view;
   const presets = tenantPresets(tenant.sectors);
   const fields = resolveForm(form, presets, customization);
@@ -233,7 +310,21 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
         </Card>
       ) : null}
 
-      {tab !== "features" ? (
+      {tab === "history" ? (
+        <Card title="سجل التغييرات" icon="history" description={`كل تعديل على تخصيص «${tenant.name}»: ماذا تغيّر، ومن غيّره، ومتى. التراجع يُسجَّل أيضاً ولا يمحو التاريخ.`}>
+          {revisions.length === 0 ? (
+            <EmptyState icon="history">لا تغييرات مسجلة لهذا المتجر بعد. أي حفظ في الخانات أو الميزات سيظهر هنا.</EmptyState>
+          ) : (
+            <ol className="space-y-3">
+              {revisions.map((r, i) => (
+                <RevisionItem key={r.id} tenantId={id} r={r} latest={i === 0} seqOf={new Map(revisions.map((x) => [x.id, x.seq]))} />
+              ))}
+            </ol>
+          )}
+        </Card>
+      ) : null}
+
+      {tab === "fields" || tab === "custom" ? (
         <nav aria-label="النموذج" className="flex flex-wrap gap-1">
           {FORM_IDS.map((f) => (
             <SegLink key={f} href={tabHref(id, tab, f)} active={form === f}>

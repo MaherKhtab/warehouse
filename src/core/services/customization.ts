@@ -19,6 +19,18 @@ import {
   LABEL_MAX,
 } from "../customization";
 import { coreField, requiredFieldMessage, type ResolvedField } from "../customization";
+import {
+  canonicalSnapshot,
+  diffSnapshots,
+  parseSnapshot,
+  sameSnapshot,
+  snapshotOf,
+  summarizeChanges,
+  type CustomizationSnapshot,
+  type SnapshotChange,
+  type SnapshotCustomField,
+} from "../customization-snapshot";
+import { isFeatureId, type FeatureId } from "../features";
 import { isEmptyValue } from "../presets/validate";
 import { DomainError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
@@ -256,16 +268,273 @@ export async function adminGetTenantCustomization(admin: Database, tenantId: str
   });
 }
 
+// ── لقطات الإعدادات وسجل التغييرات (المراجعات) ──
+
+/** من قام بالتغيير (بريد مالك المنصة) — يُكتب في سجل التغييرات. */
+export interface AdminActor {
+  email?: string | null;
+}
+
+async function readFeatureRows(tx: SqlClient, tenantId: string): Promise<Partial<Record<FeatureId, boolean>>> {
+  const { rows } = await tx.query<{ feature: string; enabled: boolean }>(
+    "SELECT feature, enabled FROM tenant_features WHERE tenant_id = $1",
+    [tenantId],
+  );
+  const out: Partial<Record<FeatureId, boolean>> = {};
+  for (const r of rows) if (isFeatureId(r.feature)) out[r.feature] = r.enabled;
+  return out;
+}
+
+/** لقطة إعدادات المتجر الحالية (اتصال الإدارة؛ مقيدة بـ tenant_id). */
+export async function readSnapshot(tx: SqlClient, tenantId: string): Promise<CustomizationSnapshot> {
+  const c = await readCustomization(tx, tenantId);
+  return snapshotOf(c, await readFeatureRows(tx, tenantId));
+}
+
+function toLines(options: readonly { value: string; label: string }[]): string {
+  return options.map((o) => (o.label === o.value ? o.value : `${o.value}|${o.label}`)).join("\n");
+}
+
+/**
+ * ينقّي لقطة لتناسب قطاعات متجر: يُسقط إعدادات خانات لا يعرفها المتجر أو تخالف الحماية،
+ * وخانات مخصصة غير صالحة أو تتصادم مع خانة أساسية. يعيد ما أُسقط بعبارات عربية.
+ */
+export function sanitizeSnapshot(
+  s: CustomizationSnapshot,
+  presets: readonly SectorPreset[],
+): { snapshot: CustomizationSnapshot; dropped: string[] } {
+  const dropped: string[] = [];
+  const settings: FieldSetting[] = [];
+  for (const x of s.settings) {
+    const r = normalizeFieldSettings(x.form, presets, [x]);
+    if (r.ok) settings.push(...r.rows);
+    else dropped.push(...r.errors);
+  }
+  const customFields: SnapshotCustomField[] = [];
+  for (const f of s.customFields) {
+    const r = validateCustomFieldInput(
+      { form: f.form, key: f.key, label: f.label, type: f.type, required: f.required, options: toLines(f.options), sortOrder: f.sortOrder },
+      customFields.map((c) => ({ form: c.form, key: c.key })),
+      presets,
+    );
+    if (r.ok) customFields.push({ ...r.value, active: f.active });
+    else dropped.push(`«${f.label}»: ${r.errors.join("؛ ")}`);
+  }
+  return { snapshot: canonicalSnapshot({ settings, customFields, features: s.features }), dropped };
+}
+
+/**
+ * يجعل إعدادات المتجر الحية مطابقة للقطة (لا تُحذف قيم مخزنة أبداً):
+ *   - الإعدادات تُستبدل بالكامل.
+ *   - خانة مخصصة في اللقطة: تُحدَّث إن وُجدت بالمفتاح نفسه (النوع ثابت)، وإلا تُنشأ.
+ *   - خانة حية غائبة عن اللقطة: تُؤرشف (قيمها محفوظة).
+ *   - أسطر الميزات تُضبط كما في اللقطة.
+ */
+export async function applySnapshot(tx: SqlClient, tenantId: string, raw: CustomizationSnapshot, presets: readonly SectorPreset[]): Promise<string[]> {
+  const { snapshot: s, dropped } = sanitizeSnapshot(raw, presets);
+  await tx.query("DELETE FROM tenant_field_settings WHERE tenant_id = $1", [tenantId]);
+  for (const r of s.settings) {
+    await tx.query(
+      `INSERT INTO tenant_field_settings (tenant_id, form, field_key, hidden, required, label, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenantId, r.form, r.fieldKey, r.hidden, r.required, r.label, r.sortOrder],
+    );
+  }
+  const live = await readCustomization(tx, tenantId);
+  const wanted = new Map(s.customFields.map((f) => [`${f.form}/${f.key}`, f]));
+  for (const f of live.customFields) {
+    const w = wanted.get(`${f.form}/${f.key}`);
+    if (!w) {
+      if (f.active) await tx.query("UPDATE tenant_custom_fields SET active = false WHERE tenant_id = $1 AND id = $2", [tenantId, f.id]);
+      continue;
+    }
+    if (w.type !== f.type) {
+      throw new DomainError(
+        "CUSTOM_FIELD_RULE",
+        `الخانة «${f.label}» (${f.key}) موجودة بنوع مختلف لدى هذا المتجر؛ النوع لا يتغير بعد الإنشاء`,
+      );
+    }
+    await tx.query(
+      `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, f.id, w.label, w.required, JSON.stringify(w.options), w.sortOrder, w.active],
+    );
+    wanted.delete(`${f.form}/${f.key}`);
+  }
+  for (const w of wanted.values()) {
+    await tx.query(
+      `INSERT INTO tenant_custom_fields (tenant_id, form, key, label, type, required, options, sort_order, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+      [tenantId, w.form, w.key, w.label, w.type, w.required, JSON.stringify(w.options), w.sortOrder, w.active],
+    );
+  }
+  const features = Object.entries(s.features) as [FeatureId, boolean][];
+  await tx.query("DELETE FROM tenant_features WHERE tenant_id = $1 AND NOT (feature = ANY($2::text[]))", [tenantId, features.map(([k]) => k)]);
+  for (const [feature, enabled] of features) {
+    await tx.query(
+      `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, $2, $3)
+       ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()
+       WHERE tenant_features.enabled IS DISTINCT FROM EXCLUDED.enabled`,
+      [tenantId, feature, enabled],
+    );
+  }
+  return dropped;
+}
+
+export type RevisionKind = "fields" | "custom_field" | "feature" | "restore" | "publish" | "template" | "copy" | "import";
+
+export const REVISION_KIND_LABELS: Readonly<Record<RevisionKind, string>> = {
+  fields: "خانات النماذج",
+  custom_field: "خانة مخصصة",
+  feature: "الميزات",
+  restore: "استعادة",
+  publish: "نشر مسودة",
+  template: "تطبيق قالب",
+  copy: "نسخ من متجر",
+  import: "استيراد",
+};
+
+export interface CustomizationRevision {
+  id: string;
+  seq: number;
+  kind: RevisionKind;
+  summary: string;
+  changes: SnapshotChange[];
+  before: CustomizationSnapshot;
+  after: CustomizationSnapshot;
+  actor: string | null;
+  restoredFrom: string | null;
+  createdAt: Date;
+}
+
+/**
+ * ينفّذ تعديلاً إدارياً على متجر واحد ويسجّله مراجعةً (قبل/بعد) في المعاملة نفسها.
+ * قفل صف المتجر يسلسل المراجعات المتزامنة. تعديل بلا أثر فعلي لا يُسجَّل.
+ */
+export async function withRevision<T>(
+  admin: Database,
+  tenantId: string,
+  actor: AdminActor | undefined,
+  kind: RevisionKind,
+  fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
+  opts: { restoredFrom?: string } = {},
+): Promise<{ result: T; revision: CustomizationRevision | null }> {
+  return admin.transaction(async (tx) => {
+    const tenant = await adminTenant(tx, tenantId);
+    await tx.query("SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE", [tenantId]);
+    const before = await readSnapshot(tx, tenantId);
+    const result = await fn(tx, tenant);
+    const after = await readSnapshot(tx, tenantId);
+    const changes = diffSnapshots(before, after, tenantPresets(tenant.sectors));
+    if (sameSnapshot(before, after)) return { result, revision: null };
+    const { rows } = await tx.query<RevisionRow>(
+      `INSERT INTO tenant_customization_revisions (tenant_id, seq, kind, summary, changes, before, after, actor, restored_from)
+       VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM tenant_customization_revisions WHERE tenant_id = $1),
+               $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8)
+       RETURNING ${REVISION_COLUMNS}`,
+      [
+        tenantId,
+        kind,
+        summarizeChanges(changes.length > 0 ? changes : [{ scope: "field", id: "other", text: "تعديل داخلي في الإعدادات" }]),
+        JSON.stringify(changes),
+        JSON.stringify(before),
+        JSON.stringify(after),
+        actor?.email?.slice(0, 320) ?? null,
+        opts.restoredFrom ?? null,
+      ],
+    );
+    return { result, revision: rows[0] ? toRevision(rows[0]) : null };
+  });
+}
+
+interface RevisionRow {
+  id: string;
+  seq: number;
+  kind: string;
+  summary: string;
+  changes: unknown;
+  before: unknown;
+  after: unknown;
+  actor: string | null;
+  restored_from: string | null;
+  created_at: Date | string;
+}
+
+const REVISION_COLUMNS = "id, seq, kind, summary, changes, before, after, actor, restored_from, created_at";
+
+function toRevision(r: RevisionRow): CustomizationRevision {
+  const changes = (Array.isArray(r.changes) ? r.changes : []).filter(
+    (c): c is SnapshotChange => typeof c === "object" && c !== null && typeof (c as SnapshotChange).text === "string",
+  );
+  return {
+    id: r.id,
+    seq: Number(r.seq),
+    kind: (r.kind in REVISION_KIND_LABELS ? r.kind : "fields") as RevisionKind,
+    summary: r.summary,
+    changes,
+    before: parseSnapshot(r.before),
+    after: parseSnapshot(r.after),
+    actor: r.actor,
+    restoredFrom: r.restored_from,
+    createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
+  };
+}
+
+/** مراجعات متجر واحد، الأحدث أولاً. */
+export async function adminListRevisions(admin: Database, tenantId: string, limit = 50): Promise<CustomizationRevision[]> {
+  return admin.transaction(async (tx) => {
+    await adminTenant(tx, tenantId);
+    const { rows } = await tx.query<RevisionRow>(
+      `SELECT ${REVISION_COLUMNS} FROM tenant_customization_revisions WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2`,
+      [tenantId, Math.min(Math.max(limit, 1), 200)],
+    );
+    return rows.map(toRevision);
+  });
+}
+
+/**
+ * يعيد إعدادات المتجر إلى حالتها قبل مراجعة ما («before» = التراجع عنها وعمّا بعدها)
+ * أو بعدها («after» = العودة إلى تلك النسخة). يُسجَّل كمراجعة «استعادة» جديدة.
+ */
+export async function adminRestoreRevision(
+  admin: Database,
+  tenantId: string,
+  revisionId: string,
+  point: "before" | "after",
+  actor?: AdminActor,
+): Promise<{ revision: CustomizationRevision | null; dropped: string[] }> {
+  assertUuid(revisionId, "revisionId");
+  const { result, revision } = await withRevision(
+    admin,
+    tenantId,
+    actor,
+    "restore",
+    async (tx, tenant) => {
+      const { rows } = await tx.query<RevisionRow>(
+        `SELECT ${REVISION_COLUMNS} FROM tenant_customization_revisions WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, revisionId],
+      );
+      if (!rows[0]) throw new DomainError("NOT_FOUND", "المراجعة غير موجودة لهذا المتجر");
+      const target = toRevision(rows[0]);
+      return applySnapshot(tx, tenantId, point === "before" ? target.before : target.after, tenantPresets(tenant.sectors));
+    },
+    { restoredFrom: revisionId },
+  );
+  return { revision, dropped: result };
+}
+
+// ── تعديلات خانات النماذج والخانات المخصصة (كلها تمر عبر withRevision) ──
+
 /** يستبدل إعدادات خانات نموذج واحد لمتجر واحد (الفروق عن الافتراضي فقط). */
 export async function adminSaveFieldSettings(
   admin: Database,
   tenantId: string,
   form: string,
   inputs: readonly FieldSettingInput[],
+  actor?: AdminActor,
 ): Promise<number> {
   if (!isFormId(form)) throw new DomainError("VALIDATION", "النموذج غير معروف");
-  return admin.transaction(async (tx) => {
-    const tenant = await adminTenant(tx, tenantId);
+  const { result } = await withRevision(admin, tenantId, actor, "fields", async (tx, tenant) => {
     const result = normalizeFieldSettings(form, tenantPresets(tenant.sectors), inputs);
     if (!result.ok) throw new DomainError("VALIDATION", result.errors.join("؛ "), result.errors.map((m, i) => ({ key: String(i), message: m })));
     await tx.query("DELETE FROM tenant_field_settings WHERE tenant_id = $1 AND form = $2", [tenantId, form]);
@@ -278,11 +547,11 @@ export async function adminSaveFieldSettings(
     }
     return result.rows.length;
   });
+  return result;
 }
 
-export async function adminCreateCustomField(admin: Database, tenantId: string, input: CustomFieldInput): Promise<CustomFieldDef> {
-  return admin.transaction(async (tx) => {
-    const tenant = await adminTenant(tx, tenantId);
+export async function adminCreateCustomField(admin: Database, tenantId: string, input: CustomFieldInput, actor?: AdminActor): Promise<CustomFieldDef> {
+  const { result } = await withRevision(admin, tenantId, actor, "custom_field", async (tx, tenant) => {
     const existing = await readCustomization(tx, tenantId);
     const result = validateCustomFieldInput(
       input,
@@ -300,6 +569,7 @@ export async function adminCreateCustomField(admin: Database, tenantId: string, 
     if (!created) throw new DomainError("NOT_FOUND", "تعذر إنشاء الخانة");
     return created;
   });
+  return result;
 }
 
 export interface CustomFieldPatch {
@@ -312,10 +582,15 @@ export interface CustomFieldPatch {
 }
 
 /** تعديل تعريف خانة مخصصة (النوع والمفتاح والنموذج ثابتة: مفروض في قاعدة البيانات أيضاً). */
-export async function adminUpdateCustomField(admin: Database, tenantId: string, fieldId: string, patch: CustomFieldPatch): Promise<void> {
+export async function adminUpdateCustomField(
+  admin: Database,
+  tenantId: string,
+  fieldId: string,
+  patch: CustomFieldPatch,
+  actor?: AdminActor,
+): Promise<void> {
   assertUuid(fieldId, "fieldId");
-  await admin.transaction(async (tx) => {
-    await adminTenant(tx, tenantId);
+  await withRevision(admin, tenantId, actor, "custom_field", async (tx) => {
     const { rows } = await tx.query<CustomFieldRow>(`SELECT ${CUSTOM_COLUMNS} FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2`, [tenantId, fieldId]);
     const current = rows[0] ? toCustomField(rows[0]) : null;
     if (!current) throw new DomainError("NOT_FOUND", "الخانة غير موجودة لهذا المتجر");
@@ -339,10 +614,9 @@ export async function adminUpdateCustomField(admin: Database, tenantId: string, 
 }
 
 /** حذف نهائي لخانة مخصصة وكل قيمها (لهذا المتجر فقط). */
-export async function adminDeleteCustomField(admin: Database, tenantId: string, fieldId: string): Promise<void> {
+export async function adminDeleteCustomField(admin: Database, tenantId: string, fieldId: string, actor?: AdminActor): Promise<void> {
   assertUuid(fieldId, "fieldId");
-  await admin.transaction(async (tx) => {
-    await adminTenant(tx, tenantId);
+  await withRevision(admin, tenantId, actor, "custom_field", async (tx) => {
     const { rows } = await tx.query("DELETE FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2 RETURNING id", [tenantId, fieldId]);
     if (rows.length === 0) throw new DomainError("NOT_FOUND", "الخانة غير موجودة لهذا المتجر");
   });

@@ -5,6 +5,7 @@ import type { Database } from "../db/types";
 import { isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import { FEATURE_IDS, OPT_IN_FEATURES, featureLabel, isFeatureId, type FeatureId } from "../features";
 import { TERMS, inEdition } from "../edition";
+import { withRevision, type AdminActor } from "./customization";
 
 /** هل الميزة مفعّلة حسب أسطر tenant_features؟ العادية: ما لم تُقفل صراحةً. المقفلة افتراضياً: ما فُتحت صراحةً. */
 export function isFeatureOn(feature: FeatureId, explicit: ReadonlyMap<string, boolean>): boolean {
@@ -145,11 +146,16 @@ export async function adminListCustomers(adminDb: Database, limit = 200): Promis
 }
 
 /** يفتح أو يقفل ميزة لمتجر. يُسجَّل في سجل التدقيق تلقائياً (مشغّل). */
-export async function adminSetFeature(adminDb: Database, tenantId: string, feature: string, enabled: boolean): Promise<void> {
+export async function adminSetFeature(
+  adminDb: Database,
+  tenantId: string,
+  feature: string,
+  enabled: boolean,
+  actor?: AdminActor,
+): Promise<void> {
   if (!isFeatureId(feature)) throw new DomainError("VALIDATION", "ميزة غير معروفة");
-  await adminDb.transaction(async (tx) => {
-    const { rows } = await tx.query("SELECT 1 FROM tenants WHERE id = $1", [tenantId]);
-    if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");
+  // يُسجَّل في سجل تغييرات تخصيص المتجر (قبل/بعد) ليمكن التراجع عنه
+  await withRevision(adminDb, tenantId, actor, "feature", async (tx) => {
     await tx.query(
       `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, $2, $3)
        ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
