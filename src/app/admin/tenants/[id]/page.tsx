@@ -22,7 +22,7 @@ import { adminTenantDisabledFeatures } from "@/core/services/features";
 import { customizationOf, diffSnapshots, EMPTY_SNAPSHOT, featureOn, type CustomizationSnapshot } from "@/core/customization-snapshot";
 import { FEATURE_IDS } from "@/core/features";
 import { getPreset, isSectorId } from "@/core/presets";
-import { adminListTemplates, type CustomizationTemplate } from "@/core/services/customization-templates";
+import { adminListTemplates, adminSourceSnapshot, type CustomizationTemplate } from "@/core/services/customization-templates";
 import {
   REVISION_KIND_LABELS,
   adminGetDraft,
@@ -41,6 +41,7 @@ import {
   discardDraftAction,
   publishDraftAction,
   applyTemplateAction,
+  copyFromTenantAction,
   deleteTemplateAction,
   saveTemplateAction,
   updateTemplateAction,
@@ -67,7 +68,7 @@ const TABS = [
   { id: "fields", label: "خانات النماذج" },
   { id: "custom", label: "الخانات المخصصة" },
   { id: "features", label: "الميزات" },
-  { id: "templates", label: "القوالب" },
+  { id: "templates", label: "القوالب والنسخ" },
   { id: "history", label: "السجل" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -448,12 +449,14 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
 
   const tenants = await adminListTenantBriefs(admin);
   if (!tenants.some((t) => t.id === id)) notFound();
-  const [view, liveDisabled, revisions, draft, templates] = await Promise.all([
+  const copyFrom = tab === "templates" && typeof sp.copyFrom === "string" && UUID_RE.test(sp.copyFrom) && sp.copyFrom !== id ? sp.copyFrom : null;
+  const [view, liveDisabled, revisions, draft, templates, source] = await Promise.all([
     adminGetTenantCustomization(admin, id),
     adminTenantDisabledFeatures(admin, id),
     tab === "history" ? adminListRevisions(admin, id, 100) : Promise.resolve([] as CustomizationRevision[]),
     adminGetDraft(admin, id),
     tab === "templates" ? adminListTemplates(admin) : Promise.resolve([] as CustomizationTemplate[]),
+    copyFrom && tenants.some((t) => t.id === copyFrom) ? adminSourceSnapshot(admin, copyFrom) : Promise.resolve(null),
   ]);
   const { tenant, valueCounts } = view;
   // في المسودة: كل ما يُعرض ويُعدَّل هو المسودة (الخانة المخصصة تُعرَّف بنموذجها/مفتاحها)
@@ -533,6 +536,56 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
                 <input type="checkbox" name="replace" className="accent-brand-500" /> استبدال قالب بالاسم نفسه إن وُجد
               </label>
             </ActionForm>
+          </Card>
+          <Card title="النسخ من متجر آخر" icon="stores" description="انسخ إعدادات متجر عميل آخر إلى هذا المتجر: نسخ لا ربط، ولا تُنسخ أي قيم أو بيانات." className="xl:col-span-2">
+            <form method="get" className="flex flex-wrap items-end gap-3">
+              <input type="hidden" name="tab" value="templates" />
+              <Field label="المتجر المصدر">
+                <select name="copyFrom" defaultValue={copyFrom ?? ""} className={inputClass} required>
+                  <option value="" disabled>
+                    اختر متجراً…
+                  </option>
+                  {tenants
+                    .filter((t) => t.id !== id)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} — {t.slug} ({t.settings + t.customFields} تخصيص)
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <button className={btn("secondary", "sm")}>معاينة الفروق</button>
+            </form>
+            {source && copyFrom ? (
+              (() => {
+                const presets = tenantPresets([...new Set([...tenant.sectors, ...source.sectors])]);
+                const changes = diffSnapshots(draft?.live ?? view.snapshot, source.snapshot, presets);
+                const from = tenants.find((t) => t.id === copyFrom);
+                return (
+                  <div className="mt-4 space-y-3 rounded-2xl bg-canvas p-4 ring-1 ring-ink-900/5">
+                    <p className="text-sm font-semibold text-ink-900">
+                      {changes.length === 0 ? `إعدادات «${from?.name}» مطابقة لهذا المتجر` : `${changes.length} فرق: ما سيتغيّر في «${tenant.name}» عند النسخ من «${from?.name}»`}
+                    </p>
+                    {changes.length > 0 ? (
+                      <ul className="grid gap-1 text-sm text-ink-700 md:grid-cols-2">
+                        {changes.map((c) => (
+                          <li key={c.id}>• {c.text}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {changes.length > 0 ? (
+                      <ActionForm action={copyFromTenantAction} submitLabel={draft ? "استبدال المسودة بهذه الإعدادات" : "نسخ إلى مسودة"} resetOnSuccess={false} className="flex flex-wrap items-center gap-3">
+                        <input type="hidden" name="tenantId" value={id} />
+                        <input type="hidden" name="sourceId" value={copyFrom} />
+                        <label className="flex items-center gap-2 text-sm text-ink-600">
+                          <input type="checkbox" name="keepFeatures" className="accent-brand-500" /> إبقاء ميزات هذا المتجر كما هي
+                        </label>
+                      </ActionForm>
+                    ) : null}
+                  </div>
+                );
+              })()
+            ) : null}
           </Card>
         </div>
       ) : null}

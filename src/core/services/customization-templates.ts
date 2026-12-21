@@ -148,3 +148,29 @@ export async function adminApplyTemplate(
   const { dropped } = await adminStartDraft(admin, tenantId, actor, snapshot);
   return { template, dropped };
 }
+
+/** معاينة نسخ إعدادات متجر إلى آخر: لقطة المصدر الحية (للعرض قبل النسخ). */
+export async function adminSourceSnapshot(admin: Database, sourceId: string): Promise<{ sectors: string[]; snapshot: CustomizationSnapshot }> {
+  return admin.transaction(async (tx) => ({ sectors: await tenantSectors(tx, sourceId), snapshot: await readSnapshot(tx, sourceId) }));
+}
+
+/**
+ * ينسخ إعدادات متجر (الحية) إلى متجر آخر في مسودة تُراجع قبل النشر — نسخ لا ربط:
+ * الخانات المخصصة تُنشأ في الهدف بمعرّفات خاصة به، ولا تُنسخ أي قيم.
+ */
+export async function adminCopyFromTenant(
+  admin: Database,
+  targetId: string,
+  sourceId: string,
+  opts: { keepFeatures?: boolean } = {},
+  actor?: AdminActor,
+): Promise<{ dropped: string[] }> {
+  if (targetId === sourceId) throw new DomainError("VALIDATION", "اختر متجراً مصدراً غير هذا المتجر");
+  const { source, live } = await admin.transaction(async (tx) => {
+    await tenantSectors(tx, targetId);
+    await tenantSectors(tx, sourceId);
+    return { source: await readSnapshot(tx, sourceId), live: await readSnapshot(tx, targetId) };
+  });
+  const snapshot: CustomizationSnapshot = opts.keepFeatures ? { ...source, features: live.features } : source;
+  return adminStartDraft(admin, targetId, actor, snapshot);
+}

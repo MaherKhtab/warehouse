@@ -5,7 +5,13 @@
 import { revalidatePath } from "next/cache";
 import { isFormId, type FieldSettingInput } from "@/core/customization";
 import { adminSetFeature } from "@/core/services/features";
-import { adminApplyTemplate, adminDeleteTemplate, adminSaveTemplate, adminUpdateTemplate } from "@/core/services/customization-templates";
+import {
+  adminApplyTemplate,
+  adminCopyFromTenant,
+  adminDeleteTemplate,
+  adminSaveTemplate,
+  adminUpdateTemplate,
+} from "@/core/services/customization-templates";
 import {
   adminCreateCustomField,
   adminDeleteCustomField,
@@ -306,6 +312,21 @@ export async function applyTemplateAction(_prev: ActionState, fd: FormData): Pro
     refresh(tenantId);
     const note = dropped.length > 0 ? ` أُسقط ${dropped.length} إعداداً لا يناسب قطاعات هذا المتجر.` : "";
     return ok(`وُضع القالب «${template.name}» في مسودة. راجع الفروق في الشريط أعلاه ثم انشر.${note}`);
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+/** ينسخ إعدادات متجر آخر إلى هذا المتجر في مسودة. */
+export async function copyFromTenantAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    const { dropped } = await adminCopyFromTenant(ctx.admin, tenantId, text(fd, "sourceId"), { keepFeatures: fd.get("keepFeatures") === "on" }, ctx.actor);
+    refresh(tenantId);
+    const note = dropped.length > 0 ? ` أُسقط ${dropped.length} إعداداً لا يناسب قطاعات هذا المتجر.` : "";
+    return ok(`نُسخت الإعدادات إلى مسودة. راجعها في الشريط أعلاه ثم انشر.${note}`);
   } catch (e) {
     return toErrorState(e);
   }

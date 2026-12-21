@@ -12,6 +12,7 @@ import {
 } from "../src/core/services/customization";
 import {
   adminApplyTemplate,
+  adminCopyFromTenant,
   adminDeleteTemplate,
   adminListTemplates,
   adminSaveTemplate,
@@ -118,5 +119,34 @@ describe("customization templates", () => {
 
   it("is invisible to store users", async () => {
     await expect(withTenant(db.app, a.tenant.id, (tx) => tx.query("SELECT * FROM customization_templates"))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("copy settings from one store to another", () => {
+  it("copies the source's live settings into the target's draft, without values or links", async () => {
+    const src = await seedStore(db.app, ["clothes", "tools"]);
+    const dst = await seedStore(db.app, ["clothes", "tools"]);
+    await adminSaveFieldSettings(db.owner, src.tenant.id, "variant", [{ fieldKey: "core:barcode", hidden: true }], actor);
+    await adminCreateCustomField(db.owner, src.tenant.id, { form: "location", key: "zone_temp", label: "الحرارة", type: "number" }, actor);
+    await adminSetFeature(db.owner, src.tenant.id, "voice", false, actor);
+
+    await adminCopyFromTenant(db.owner, dst.tenant.id, src.tenant.id, { keepFeatures: true }, actor);
+    expect(await getTenantCustomization(db.app, dst.tenant.id)).toEqual({ settings: [], customFields: [] });
+    const draft = await adminGetDraft(db.owner, dst.tenant.id);
+    expect(draft?.changes.map((c) => c.text)).toEqual([
+      "إخفاء «الباركود» في نموذج النسخة",
+      "خانة مخصصة جديدة «الحرارة» (رقم عشري) في نموذج الموقع",
+    ]);
+    await adminPublishDraft(db.owner, dst.tenant.id, actor);
+    const c = await getTenantCustomization(db.app, dst.tenant.id);
+    expect(c.customFields.map((f) => f.key)).toEqual(["zone_temp"]);
+    expect((await getEnabledFeatures(db.app, dst.tenant.id)).has("voice")).toBe(true);
+    // المصدر لم يتغير
+    expect((await getTenantCustomization(db.app, src.tenant.id)).settings).toHaveLength(1);
+  });
+
+  it("refuses copying a store onto itself", async () => {
+    const e = await rejects(adminCopyFromTenant(db.owner, a.tenant.id, a.tenant.id, {}, actor));
+    expect(e.code).toBe("VALIDATION");
   });
 });
