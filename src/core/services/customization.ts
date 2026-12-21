@@ -255,6 +255,8 @@ export interface AdminCustomizationView {
   customization: TenantCustomization;
   /** عدد القيم المخزنة لكل خانة مخصصة (قبل الأرشفة أو الحذف). */
   valueCounts: Record<string, number>;
+  /** لقطة الإعدادات الحية كاملة (مع الميزات). */
+  snapshot: CustomizationSnapshot;
 }
 
 export async function adminGetTenantCustomization(admin: Database, tenantId: string): Promise<AdminCustomizationView> {
@@ -265,7 +267,12 @@ export async function adminGetTenantCustomization(admin: Database, tenantId: str
       "SELECT field_id, count(*)::int AS n FROM custom_field_values WHERE tenant_id = $1 GROUP BY field_id",
       [tenantId],
     );
-    return { tenant, customization, valueCounts: Object.fromEntries(rows.map((r) => [r.field_id, Number(r.n)])) };
+    return {
+      tenant,
+      customization,
+      valueCounts: Object.fromEntries(rows.map((r) => [r.field_id, Number(r.n)])),
+      snapshot: snapshotOf(customization, await readFeatureRows(tx, tenantId)),
+    };
   });
 }
 

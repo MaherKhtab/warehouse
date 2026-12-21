@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { isFormId, type FieldSettingInput } from "@/core/customization";
 import { adminSetFeature } from "@/core/services/features";
+import { adminApplyTemplate, adminDeleteTemplate, adminSaveTemplate, adminUpdateTemplate } from "@/core/services/customization-templates";
 import {
   adminCreateCustomField,
   adminDeleteCustomField,
@@ -242,6 +243,69 @@ export async function setTenantFeatureDraftAwareAction(_prev: ActionState, fd: F
     refresh(tenantId);
     revalidatePath("/admin");
     return ok(await saved(ctx.admin, tenantId, enabled ? "فُعّلت الميزة" : "قُفلت الميزة"));
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+// ── قوالب التخصيص ──
+
+export async function saveTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const template = await adminSaveTemplate(
+      ctx.admin,
+      {
+        tenantId: text(fd, "tenantId"),
+        name: text(fd, "name"),
+        description: optionalText(fd, "description"),
+        source: text(fd, "source") === "draft" ? "draft" : "live",
+        replace: fd.get("replace") === "on",
+      },
+      ctx.actor,
+    );
+    revalidatePath("/admin/tenants", "layout");
+    return ok(`حُفظ القالب «${template.name}»`);
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+export async function updateTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    await adminUpdateTemplate(ctx.admin, text(fd, "templateId"), { name: text(fd, "name"), description: optionalText(fd, "description") });
+    revalidatePath("/admin/tenants", "layout");
+    return ok("حُفظ القالب");
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+export async function deleteTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    await adminDeleteTemplate(ctx.admin, text(fd, "templateId"));
+    revalidatePath("/admin/tenants", "layout");
+    return ok("حُذف القالب (المتاجر التي طُبّق عليها لا تتأثر)");
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+/** يطبّق قالباً على متجر في مسودة تُراجع قبل النشر. */
+export async function applyTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    const { template, dropped } = await adminApplyTemplate(ctx.admin, tenantId, text(fd, "templateId"), { keepFeatures: fd.get("keepFeatures") === "on" }, ctx.actor);
+    refresh(tenantId);
+    const note = dropped.length > 0 ? ` أُسقط ${dropped.length} إعداداً لا يناسب قطاعات هذا المتجر.` : "";
+    return ok(`وُضع القالب «${template.name}» في مسودة. راجع الفروق في الشريط أعلاه ثم انشر.${note}`);
   } catch (e) {
     return toErrorState(e);
   }

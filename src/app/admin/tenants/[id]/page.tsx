@@ -19,7 +19,10 @@ import {
 } from "@/core/customization";
 import { editionFeatures } from "@/core/features";
 import { adminTenantDisabledFeatures } from "@/core/services/features";
-import { customizationOf } from "@/core/customization-snapshot";
+import { customizationOf, diffSnapshots, EMPTY_SNAPSHOT, featureOn, type CustomizationSnapshot } from "@/core/customization-snapshot";
+import { FEATURE_IDS } from "@/core/features";
+import { getPreset, isSectorId } from "@/core/presets";
+import { adminListTemplates, type CustomizationTemplate } from "@/core/services/customization-templates";
 import {
   REVISION_KIND_LABELS,
   adminGetDraft,
@@ -37,6 +40,10 @@ import {
   deleteCustomFieldAction,
   discardDraftAction,
   publishDraftAction,
+  applyTemplateAction,
+  deleteTemplateAction,
+  saveTemplateAction,
+  updateTemplateAction,
   resetFormSettingsAction,
   restoreRevisionAction,
   saveFieldSettingsAction,
@@ -60,6 +67,7 @@ const TABS = [
   { id: "fields", label: "خانات النماذج" },
   { id: "custom", label: "الخانات المخصصة" },
   { id: "features", label: "الميزات" },
+  { id: "templates", label: "القوالب" },
   { id: "history", label: "السجل" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -330,6 +338,103 @@ function DraftBar({ tenantId, tenantName, draft }: { tenantId: string; tenantNam
   );
 }
 
+function snapshotCounts(s: CustomizationSnapshot) {
+  return {
+    settings: s.settings.length,
+    custom: s.customFields.filter((f) => f.active).length,
+    locked: FEATURE_IDS.filter((f) => !featureOn(s, f)).length,
+  };
+}
+
+/** قالب واحد: محتواه، مدى مناسبته لقطاعات المتجر، فروقه عن المتجر، وتطبيقه في مسودة. */
+function TemplateCard({
+  tenantId,
+  tenantSectors,
+  t,
+  live,
+  hasDraft,
+}: {
+  tenantId: string;
+  tenantSectors: readonly string[];
+  t: CustomizationTemplate;
+  live: CustomizationSnapshot;
+  hasDraft: boolean;
+}) {
+  const presets = [...new Set([...tenantSectors, ...t.sectors])].filter(isSectorId).map(getPreset);
+  const contents = diffSnapshots(EMPTY_SNAPSHOT, t.snapshot, presets);
+  const diff = diffSnapshots(live, t.snapshot, presets);
+  const c = snapshotCounts(t.snapshot);
+  const fits = t.sectors.length === 0 || t.sectors.some((s) => tenantSectors.includes(s));
+  return (
+    <li className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-ink-900/5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-ink-900">{t.name}</span>
+        {t.sectors.filter(isSectorId).map((s) => (
+          <Badge key={s}>{getPreset(s).nameAr}</Badge>
+        ))}
+        {fits ? <Badge tone="emerald" dot>يناسب قطاعات المتجر</Badge> : <Badge tone="amber" dot>قطاعات مختلفة: يُسقط ما لا يناسب</Badge>}
+        <span className="ms-auto text-xs text-ink-500">
+          {c.settings} خانة معدّلة · {c.custom} خانة مخصصة · {c.locked} ميزة مقفلة
+        </span>
+      </div>
+      {t.description ? <p className="text-sm text-ink-600">{t.description}</p> : null}
+      <details className="text-sm text-ink-700">
+        <summary className="cursor-pointer text-brand-700">
+          محتوى القالب ({contents.length}) · {diff.length === 0 ? "مطابق لهذا المتجر" : `${diff.length} فرق عن هذا المتجر`}
+        </summary>
+        <div className="mt-2 grid gap-3 md:grid-cols-2">
+          <ul className="space-y-1">
+            {contents.map((x) => (
+              <li key={x.id}>• {x.text}</li>
+            ))}
+          </ul>
+          {diff.length > 0 ? (
+            <div>
+              <p className="text-xs font-semibold text-ink-500">ما سيتغيّر في هذا المتجر</p>
+              <ul className="mt-1 space-y-1">
+                {diff.map((x) => (
+                  <li key={x.id}>• {x.text}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </details>
+      <div className="flex flex-wrap items-start gap-3">
+        <ActionForm action={applyTemplateAction} submitLabel={hasDraft ? "استبدال المسودة بهذا القالب" : "تطبيق في مسودة"} resetOnSuccess={false} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="tenantId" value={tenantId} />
+          <input type="hidden" name="templateId" value={t.id} />
+          <label className="flex items-center gap-2 text-sm text-ink-600">
+            <input type="checkbox" name="keepFeatures" className="accent-brand-500" /> إبقاء ميزات المتجر كما هي
+          </label>
+        </ActionForm>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-ink-500">تعديل أو حذف</summary>
+          <div className="mt-2 space-y-2">
+            <ActionForm action={updateTemplateAction} submitLabel="حفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="templateId" value={t.id} />
+              <Field label="الاسم">
+                <input name="name" defaultValue={t.name} required maxLength={80} className={small} />
+              </Field>
+              <Field label="الوصف">
+                <input name="description" defaultValue={t.description ?? ""} maxLength={300} className={`${small} min-w-64`} />
+              </Field>
+            </ActionForm>
+            <ActionButton
+              action={deleteTemplateAction}
+              fields={{ templateId: t.id }}
+              label="حذف القالب"
+              variant="danger"
+              size="xs"
+              confirm={`حذف القالب «${t.name}»؟ المتاجر التي طُبّق عليها لا تتأثر.`}
+            />
+          </div>
+        </details>
+      </div>
+    </li>
+  );
+}
+
 async function TenantContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   await requireUser();
   if (!(await isPlatformAdmin())) return <Notice tone="danger" title="غير مصرح">هذه اللوحة لمالك المنصة فقط (PLATFORM_ADMIN_EMAILS).</Notice>;
@@ -343,11 +448,12 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
 
   const tenants = await adminListTenantBriefs(admin);
   if (!tenants.some((t) => t.id === id)) notFound();
-  const [view, liveDisabled, revisions, draft] = await Promise.all([
+  const [view, liveDisabled, revisions, draft, templates] = await Promise.all([
     adminGetTenantCustomization(admin, id),
     adminTenantDisabledFeatures(admin, id),
     tab === "history" ? adminListRevisions(admin, id, 100) : Promise.resolve([] as CustomizationRevision[]),
     adminGetDraft(admin, id),
+    tab === "templates" ? adminListTemplates(admin) : Promise.resolve([] as CustomizationTemplate[]),
   ]);
   const { tenant, valueCounts } = view;
   // في المسودة: كل ما يُعرض ويُعدَّل هو المسودة (الخانة المخصصة تُعرَّف بنموذجها/مفتاحها)
@@ -391,6 +497,44 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
         <Card title="الميزات والوحدات" icon="shield" description="القفل يُخفي الميزة من واجهة هذا المتجر، والميزات ذات المستندات تُرفض أيضاً في قاعدة البيانات">
           <TenantFeatureToggles key={draft ? "draft" : "live"} tenantId={id} features={TOGGLES} disabled={disabled} action={setTenantFeatureDraftAwareAction} />
         </Card>
+      ) : null}
+
+      {tab === "templates" ? (
+        <div className="grid gap-6 xl:grid-cols-[1fr_22rem] [&>*]:min-w-0">
+          <Card title="قوالب التخصيص" icon="folder" description="إعدادات جاهزة تُطبَّق على متجر في مسودة: تراجع الفروق والتحذيرات ثم تنشر. القالب لا يربط المتاجر ببعضها.">
+            {templates.length === 0 ? (
+              <EmptyState icon="folder">لا قوالب بعد. احفظ إعدادات هذا المتجر كأول قالب من النموذج المجاور.</EmptyState>
+            ) : (
+              <ul className="space-y-3">
+                {templates.map((t) => (
+                  <TemplateCard key={t.id} tenantId={id} tenantSectors={tenant.sectors} t={t} live={draft?.live ?? view.snapshot} hasDraft={Boolean(draft)} />
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card title="حفظ كقالب" icon="plus" description={`من إعدادات «${tenant.name}»`} className="xl:sticky xl:top-20 xl:self-start">
+            <ActionForm action={saveTemplateAction} submitLabel="حفظ القالب">
+              <input type="hidden" name="tenantId" value={id} />
+              <Field label="اسم القالب">
+                <input name="name" required maxLength={80} className={inputClass} placeholder="متجر ألبسة" />
+              </Field>
+              <Field label="الوصف (اختياري)">
+                <input name="description" maxLength={300} className={inputClass} placeholder="مقاسات ولون إلزامي، بلا باركود" />
+              </Field>
+              {draft ? (
+                <Field label="المصدر">
+                  <select name="source" defaultValue="draft" className={inputClass}>
+                    <option value="draft">المسودة الحالية</option>
+                    <option value="live">إعدادات العميل الحية</option>
+                  </select>
+                </Field>
+              ) : null}
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="replace" className="accent-brand-500" /> استبدال قالب بالاسم نفسه إن وُجد
+              </label>
+            </ActionForm>
+          </Card>
+        </div>
       ) : null}
 
       {tab === "history" ? (
