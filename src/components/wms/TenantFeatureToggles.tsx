@@ -32,21 +32,28 @@ export function TenantFeatureToggles({
   const [locked, setLocked] = useState<ReadonlySet<FeatureId>>(new Set(disabled));
   const [busy, setBusy] = useState<FeatureId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // تحذير أثر ينتظر التأكيد (قفل ميزة مفروضة في قاعدة البيانات مثلاً)
+  const [pendingConfirm, setPendingConfirm] = useState<{ id: FeatureId; token: string; message: string; warnings: readonly string[] } | null>(null);
   const [, startTransition] = useTransition();
   const groups = [...new Set(features.map((f) => f.group))];
 
-  function toggle(id: FeatureId) {
+  function toggle(id: FeatureId, confirmToken?: string) {
     const enable = locked.has(id);
     setBusy(id);
     setError(null);
+    setPendingConfirm(null);
     startTransition(async () => {
       const fd = new FormData();
       fd.set("tenantId", tenantId);
       fd.set("feature", id);
       fd.set("enabled", enable ? "true" : "false");
+      if (confirmToken) fd.set("confirmToken", confirmToken);
       const result = await action(IDLE, fd);
       setBusy(null);
-      if (result.status === "ok") {
+      if (result.status === "confirm") {
+        playCue("error");
+        setPendingConfirm({ id, token: result.token, message: result.message, warnings: result.warnings });
+      } else if (result.status === "ok") {
         playCue("success");
         setLocked((prev) => {
           const next = new Set(prev);
@@ -68,6 +75,24 @@ export function TenantFeatureToggles({
         {locked.size === 0 ? "كل الميزات مفعّلة" : `${locked.size} ميزة مقفلة`}
         {error ? <span role="alert" className="shake ms-2 inline-block text-rose-700">{error}</span> : null}
       </p>
+      {pendingConfirm ? (
+        <div role="alert" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300/70">
+          <p className="font-semibold">{pendingConfirm.message}</p>
+          <ul className="list-disc space-y-0.5 ps-5 text-xs">
+            {pendingConfirm.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => toggle(pendingConfirm.id, pendingConfirm.token)} disabled={busy !== null} className={btn("danger", "xs")}>
+              تأكيد رغم التحذير
+            </button>
+            <button type="button" onClick={() => setPendingConfirm(null)} className={btn("secondary", "xs")}>
+              إلغاء
+            </button>
+          </span>
+        </div>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {groups.map((g) => (
           <fieldset key={g} className="space-y-2 rounded-xl bg-canvas/70 p-3 ring-1 ring-ink-900/5">

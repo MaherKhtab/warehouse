@@ -82,7 +82,7 @@ export async function saveFieldSettingsAction(_prev: ActionState, fd: FormData):
         sortOrder: intOrNull(text(fd, `order.${key}`)),
       };
     });
-    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto");
+    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, stored === 0 ? "أُعيد النموذج إلى الافتراضي لهذا المتجر" : `حُفظ ${stored} تخصيصاً لهذا المتجر فقط`));
   } catch (e) {
@@ -95,7 +95,7 @@ export async function resetFormSettingsAction(_prev: ActionState, fd: FormData):
     const ctx = await platformAdmin();
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
-    await adminSaveFieldSettings(ctx.admin, tenantId, text(fd, "form"), [], ctx.actor, "auto");
+    await adminSaveFieldSettings(ctx.admin, tenantId, text(fd, "form"), [], ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, "أُعيد النموذج إلى الافتراضي لهذا المتجر"));
   } catch (e) {
@@ -117,7 +117,7 @@ export async function createCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       options: typeof fd.get("options") === "string" ? (fd.get("options") as string) : "",
       sortOrder: order ?? undefined,
-    }, ctx.actor, "auto");
+    }, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, `أُضيفت الخانة «${field.label}» لهذا المتجر فقط`));
   } catch (e) {
@@ -137,7 +137,7 @@ export async function updateCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       sortOrder: order ?? undefined,
       options: typeof options === "string" ? options : undefined,
-    }, ctx.actor, "auto");
+    }, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, "حُفظت الخانة"));
   } catch (e) {
@@ -151,7 +151,7 @@ export async function toggleCustomFieldAction(_prev: ActionState, fd: FormData):
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const active = text(fd, "active") === "true";
-    await adminUpdateCustomField(ctx.admin, tenantId, text(fd, "fieldId"), { active }, ctx.actor, "auto");
+    await adminUpdateCustomField(ctx.admin, tenantId, text(fd, "fieldId"), { active }, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, active ? "أُعيد تفعيل الخانة" : "أُرشفت الخانة (القيم محفوظة)"));
   } catch (e) {
@@ -179,7 +179,7 @@ export async function restoreRevisionAction(_prev: ActionState, fd: FormData): P
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const point = text(fd, "point") === "after" ? "after" : "before";
-    const { revision, dropped } = await adminRestoreRevision(ctx.admin, tenantId, text(fd, "revisionId"), point, ctx.actor);
+    const { revision, dropped } = await adminRestoreRevision(ctx.admin, tenantId, text(fd, "revisionId"), point, ctx.actor, text(fd, "confirmToken"));
     refresh(tenantId);
     if (!revision) return ok("الإعدادات مطابقة لتلك الحالة أصلاً؛ لا شيء تغيّر");
     const note = dropped.length > 0 ? ` (أُسقط ${dropped.length} إعداداً لا يناسب قطاعات المتجر الحالية)` : "";
@@ -238,7 +238,7 @@ export async function setTenantFeatureDraftAwareAction(_prev: ActionState, fd: F
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const enabled = text(fd, "enabled") === "true";
-    await adminSetFeature(ctx.admin, tenantId, text(fd, "feature"), enabled, ctx.actor, "auto");
+    await adminSetFeature(ctx.admin, tenantId, text(fd, "feature"), enabled, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh(tenantId);
     revalidatePath("/admin");
     return ok(await saved(ctx.admin, tenantId, enabled ? "فُعّلت الميزة" : "قُفلت الميزة"));

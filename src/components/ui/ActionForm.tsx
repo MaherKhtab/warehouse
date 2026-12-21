@@ -36,9 +36,11 @@ export function ActionForm({
       <div key={resetOnSuccess && state.status === "ok" ? state.at : "fields"} className="contents">
         {children}
       </div>
+      {/* تأكيد الأثر: إعادة الإرسال تحمل بصمة التحذيرات المعروضة (أي تعديل آخر يعيد التحذير) */}
+      {state.status === "confirm" ? <input type="hidden" name="confirmToken" value={state.token} /> : null}
       <FormStatus state={state} />
       <SubmitButton pending={pending} pendingLabel={pendingLabel}>
-        {submitLabel}
+        {state.status === "confirm" ? "تأكيد رغم التحذير" : submitLabel}
       </SubmitButton>
     </form>
   );
@@ -70,7 +72,7 @@ export function ActionButton({
   return (
     <form
       onSubmit={(e) => {
-        if (confirm && !window.confirm(confirm)) return e.preventDefault();
+        if (confirm && state.status !== "confirm" && !window.confirm(confirm)) return e.preventDefault();
         onSubmit(e);
       }}
       className="inline-flex flex-wrap items-center gap-2"
@@ -78,12 +80,23 @@ export function ActionButton({
       {Object.entries(fields).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <button disabled={pending} className={btn(variant, size)}>
-        {pending ? "…" : label}
+      {state.status === "confirm" ? <input type="hidden" name="confirmToken" value={state.token} /> : null}
+      <button disabled={pending} className={btn(state.status === "confirm" ? "danger" : variant, size)}>
+        {pending ? "…" : state.status === "confirm" ? "تأكيد رغم التحذير" : label}
       </button>
       {state.status === "error" ? (
         <span role="alert" className="shake inline-block text-xs text-rose-700">
           {state.message}
+        </span>
+      ) : null}
+      {state.status === "confirm" ? (
+        <span role="alert" className="block w-full rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-300/70">
+          <span className="font-semibold">{state.message}</span>
+          <span className="mt-1 block space-y-0.5">
+            {state.warnings.map((w) => (
+              <span key={w} className="block">• {w}</span>
+            ))}
+          </span>
         </span>
       ) : null}
     </form>

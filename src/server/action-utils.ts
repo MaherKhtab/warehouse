@@ -4,6 +4,7 @@ import { isAPIError } from "better-auth/api";
 import { unstable_rethrow } from "next/navigation";
 import { DomainError } from "@/core/db/errors";
 import { domainErrorMessage } from "@/core/db/error-messages";
+import { ImpactConfirmationRequired } from "@/core/services/customization-impact";
 import type { ActionState, FieldIssue } from "@/lib/action-state";
 
 
@@ -44,6 +45,15 @@ function authErrorCode(error: unknown): { code?: string; status: number } | null
  */
 export function toErrorState(error: unknown): ActionState {
   unstable_rethrow(error);
+  if (error instanceof ImpactConfirmationRequired) {
+    return {
+      status: "confirm",
+      message: "لهذا التغيير أثر على بيانات العميل. راجعه ثم أكّد.",
+      warnings: error.warnings.map((w) => w.text),
+      token: error.token,
+      at: Date.now(),
+    };
+  }
   if (error instanceof DomainError) {
     if (error.code === "VALIDATION") {
       return fail(error.message, isIssueList(error.details) ? error.details : undefined);

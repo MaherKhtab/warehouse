@@ -153,6 +153,7 @@ export async function adminSetFeature(
   enabled: boolean,
   actor?: AdminActor,
   mode: EditMode = "live",
+  confirmToken?: string,
 ): Promise<void> {
   if (!isFeatureId(feature)) throw new DomainError("VALIDATION", "ميزة غير معروفة");
   // يُسجَّل في سجل تغييرات تخصيص المتجر (قبل/بعد) ليمكن التراجع عنه؛ أو يُحفظ في المسودة (mode=auto)
@@ -162,7 +163,7 @@ export async function adminSetFeature(
        ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
       [tenantId, feature, enabled],
     );
-  }, { mode });
+  }, { mode, confirmToken });
 }
 
 /** الميزات المقفلة لمتجر واحد (لوحة تخصيص المتجر). */

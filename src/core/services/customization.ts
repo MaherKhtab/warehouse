@@ -31,6 +31,7 @@ import {
   type SnapshotCustomField,
 } from "../customization-snapshot";
 import { isFeatureId, type FeatureId } from "../features";
+import { analyzeImpact, impactToken, ImpactConfirmationRequired, type ImpactWarning } from "./customization-impact";
 import { isEmptyValue } from "../presets/validate";
 import { DomainError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
@@ -430,7 +431,7 @@ export async function adminEdit<T>(
   actor: AdminActor | undefined,
   kind: RevisionKind,
   fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
-  opts: { restoredFrom?: string; mode?: EditMode } = {},
+  opts: { restoredFrom?: string; mode?: EditMode; confirmToken?: string } = {},
 ): Promise<EditOutcome<T>> {
   return admin.transaction(async (tx) => {
     const tenant = await adminTenant(tx, tenantId);
@@ -452,6 +453,12 @@ export async function adminEdit<T>(
     const before = await readSnapshot(tx, tenantId);
     const result = await fn(tx, tenant);
     const after = await readSnapshot(tx, tenantId);
+    // تأكيد الأثر (عند الطلب): تغيير له أثر على بيانات العميل لا يُطبَّق حتى يُؤكَّد بالبصمة نفسها
+    if (opts.confirmToken !== undefined) {
+      const warnings = await analyzeImpact(tx, tenantId, before, after, tenantPresets(tenant.sectors));
+      const token = impactToken(warnings);
+      if (warnings.length > 0 && opts.confirmToken !== token) throw new ImpactConfirmationRequired(warnings, token);
+    }
     const revision = await insertRevision(tx, tenant, before, after, kind, actor, opts.restoredFrom);
     return { result, revision, drafted: false };
   });
@@ -464,7 +471,7 @@ export async function withRevision<T>(
   actor: AdminActor | undefined,
   kind: RevisionKind,
   fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
-  opts: { restoredFrom?: string } = {},
+  opts: { restoredFrom?: string; confirmToken?: string } = {},
 ): Promise<{ result: T; revision: CustomizationRevision | null }> {
   const { result, revision } = await adminEdit(admin, tenantId, actor, kind, fn, { ...opts, mode: "live" });
   return { result, revision };
@@ -532,6 +539,8 @@ export interface AdminDraftView extends CustomizationDraft {
   changes: SnapshotChange[];
   /** تغيّر الحي منذ بدء المسودة (من مكان آخر): النشر سيستبدل تلك التغييرات. */
   liveMoved: boolean;
+  /** أثر النشر على بيانات العميل. */
+  warnings: ImpactWarning[];
 }
 
 export async function adminGetDraft(admin: Database, tenantId: string): Promise<AdminDraftView | null> {
@@ -540,11 +549,13 @@ export async function adminGetDraft(admin: Database, tenantId: string): Promise<
     const draft = await readDraftRow(tx, tenantId);
     if (!draft) return null;
     const live = await readSnapshot(tx, tenantId);
+    const presets = tenantPresets(tenant.sectors);
     return {
       ...draft,
       live,
-      changes: diffSnapshots(live, draft.snapshot, tenantPresets(tenant.sectors)),
+      changes: diffSnapshots(live, draft.snapshot, presets),
       liveMoved: !sameSnapshot(live, draft.base),
+      warnings: await analyzeImpact(tx, tenantId, live, draft.snapshot, presets),
     };
   });
 }
@@ -664,6 +675,7 @@ export async function adminRestoreRevision(
   revisionId: string,
   point: "before" | "after",
   actor?: AdminActor,
+  confirmToken?: string,
 ): Promise<{ revision: CustomizationRevision | null; dropped: string[] }> {
   assertUuid(revisionId, "revisionId");
   const { result, revision } = await withRevision(
@@ -680,7 +692,7 @@ export async function adminRestoreRevision(
       const target = toRevision(rows[0]);
       return applySnapshot(tx, tenantId, point === "before" ? target.before : target.after, tenantPresets(tenant.sectors));
     },
-    { restoredFrom: revisionId },
+    { restoredFrom: revisionId, confirmToken },
   );
   return { revision, dropped: result };
 }
@@ -695,6 +707,7 @@ export async function adminSaveFieldSettings(
   inputs: readonly FieldSettingInput[],
   actor?: AdminActor,
   mode: EditMode = "live",
+  confirmToken?: string,
 ): Promise<number> {
   if (!isFormId(form)) throw new DomainError("VALIDATION", "النموذج غير معروف");
   const { result } = await adminEdit(admin, tenantId, actor, "fields", async (tx, tenant) => {
@@ -709,7 +722,7 @@ export async function adminSaveFieldSettings(
       );
     }
     return result.rows.length;
-  }, { mode });
+  }, { mode, confirmToken });
   return result;
 }
 
@@ -719,6 +732,7 @@ export async function adminCreateCustomField(
   input: CustomFieldInput,
   actor?: AdminActor,
   mode: EditMode = "live",
+  confirmToken?: string,
 ): Promise<CustomFieldDef> {
   const { result } = await adminEdit(admin, tenantId, actor, "custom_field", async (tx, tenant) => {
     const existing = await readCustomization(tx, tenantId);
@@ -737,7 +751,7 @@ export async function adminCreateCustomField(
     const created = rows[0] ? toCustomField(rows[0]) : null;
     if (!created) throw new DomainError("NOT_FOUND", "تعذر إنشاء الخانة");
     return created;
-  }, { mode });
+  }, { mode, confirmToken });
   return result;
 }
 
@@ -776,6 +790,7 @@ export async function adminUpdateCustomField(
   patch: CustomFieldPatch,
   actor?: AdminActor,
   mode: EditMode = "live",
+  confirmToken?: string,
 ): Promise<void> {
   await adminEdit(admin, tenantId, actor, "custom_field", async (tx) => {
     const current = await findCustomField(tx, tenantId, fieldId);
@@ -795,7 +810,7 @@ export async function adminUpdateCustomField(
         WHERE tenant_id = $1 AND id = $2`,
       [tenantId, current.id, label, required, JSON.stringify(options), sortOrder, patch.active ?? current.active],
     );
-  }, { mode });
+  }, { mode, confirmToken });
 }
 
 /** حذف نهائي لخانة مخصصة وكل قيمها (لهذا المتجر فقط). */
@@ -807,6 +822,7 @@ export async function adminDeleteCustomField(
   actor?: AdminActor,
   mode: EditMode = "live",
 ): Promise<void> {
+  // الحذف النهائي له تأكيده الخاص في الواجهة (عدد القيم)؛ لا تحليل أثر إضافي
   await adminEdit(admin, tenantId, actor, "custom_field", async (tx) => {
     const current = await findCustomField(tx, tenantId, fieldId);
     await tx.query("DELETE FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2", [tenantId, current.id]);

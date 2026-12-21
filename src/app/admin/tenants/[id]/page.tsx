@@ -295,11 +295,21 @@ function DraftBar({ tenantId, tenantName, draft }: { tenantId: string; tenantNam
             label="نشر للعميل"
             size="sm"
             variant="primary"
-            confirm={`نشر ${n} ${n === 1 ? "تغيير" : "تغييرات"} إلى «${tenantName}» الآن؟ يمكنك التراجع لاحقاً من تبويب «السجل».`}
+            confirm={`نشر ${n} ${n === 1 ? "تغيير" : "تغييرات"} إلى «${tenantName}» الآن؟${draft.warnings.length > 0 ? ` انتبه: ${draft.warnings.length} تحذير على بيانات العميل (معروضة في الشريط).` : ""} يمكنك التراجع لاحقاً من تبويب «السجل».`}
           />
           <ActionButton action={discardDraftAction} fields={{ tenantId }} label="تجاهل المسودة" size="sm" variant="danger" confirm="تجاهل كل ما في المسودة؟ إعدادات العميل لن تتغير." />
         </span>
       </div>
+      {draft.warnings.length > 0 ? (
+        <div role="note" className="rounded-xl bg-white/70 p-3 text-sm text-amber-900 ring-1 ring-amber-300/70">
+          <p className="font-semibold">أثر النشر على بيانات العميل</p>
+          <ul className="mt-1 list-disc space-y-0.5 ps-5 text-xs">
+            {draft.warnings.map((w) => (
+              <li key={w.id}>{w.text}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {draft.liveMoved ? (
         <p className="text-xs text-amber-800">تنبيه: تغيّرت إعدادات العميل الحية منذ بدء المسودة (من مكان آخر). النشر يجعلها مطابقة للمسودة كما تراها أدناه.</p>
       ) : null}
