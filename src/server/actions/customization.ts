@@ -4,10 +4,15 @@
 //   - بقية الإجراءات لمالك المنصة فقط، عبر اتصال مالك الجداول، ولمتجر واحد يُمرَّر معرّفه صراحةً.
 import { revalidatePath } from "next/cache";
 import { isFormId, type FieldSettingInput } from "@/core/customization";
+import { adminSetFeature } from "@/core/services/features";
 import {
   adminCreateCustomField,
   adminDeleteCustomField,
+  adminDiscardDraft,
+  adminHasDraft,
+  adminPublishDraft,
   adminRestoreRevision,
+  adminStartDraft,
   adminSaveFieldSettings,
   adminUpdateCustomField,
   setRecordCustomValues,
@@ -53,6 +58,11 @@ function refresh(tenantId: string) {
   revalidatePath("/", "layout");
 }
 
+/** نص النجاح: في المسودة لا يصل التعديل إلى العميل حتى النشر. */
+async function saved(admin: Database, tenantId: string, live: string): Promise<string> {
+  return (await adminHasDraft(admin, tenantId)) ? "حُفظ في المسودة — لن يراه العميل حتى تنشرها" : live;
+}
+
 const intOrNull = (v: string): number | null => (v === "" ? null : Number.isInteger(Number(v)) ? Number(v) : NaN);
 
 /** حفظ إعدادات خانات نموذج واحد لمتجر واحد. الحقول: fields[] = مفاتيح، ولكل مفتاح k: hidden.k / required.k / label.k / order.k */
@@ -72,9 +82,9 @@ export async function saveFieldSettingsAction(_prev: ActionState, fd: FormData):
         sortOrder: intOrNull(text(fd, `order.${key}`)),
       };
     });
-    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor);
+    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto");
     refresh(tenantId);
-    return ok(stored === 0 ? "أُعيد النموذج إلى الافتراضي لهذا المتجر" : `حُفظ ${stored} تخصيصاً لهذا المتجر فقط`);
+    return ok(await saved(ctx.admin, tenantId, stored === 0 ? "أُعيد النموذج إلى الافتراضي لهذا المتجر" : `حُفظ ${stored} تخصيصاً لهذا المتجر فقط`));
   } catch (e) {
     return toErrorState(e);
   }
@@ -85,9 +95,9 @@ export async function resetFormSettingsAction(_prev: ActionState, fd: FormData):
     const ctx = await platformAdmin();
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
-    await adminSaveFieldSettings(ctx.admin, tenantId, text(fd, "form"), [], ctx.actor);
+    await adminSaveFieldSettings(ctx.admin, tenantId, text(fd, "form"), [], ctx.actor, "auto");
     refresh(tenantId);
-    return ok("أُعيد النموذج إلى الافتراضي لهذا المتجر");
+    return ok(await saved(ctx.admin, tenantId, "أُعيد النموذج إلى الافتراضي لهذا المتجر"));
   } catch (e) {
     return toErrorState(e);
   }
@@ -107,9 +117,9 @@ export async function createCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       options: typeof fd.get("options") === "string" ? (fd.get("options") as string) : "",
       sortOrder: order ?? undefined,
-    }, ctx.actor);
+    }, ctx.actor, "auto");
     refresh(tenantId);
-    return ok(`أُضيفت الخانة «${field.label}» لهذا المتجر فقط`);
+    return ok(await saved(ctx.admin, tenantId, `أُضيفت الخانة «${field.label}» لهذا المتجر فقط`));
   } catch (e) {
     return toErrorState(e);
   }
@@ -127,9 +137,9 @@ export async function updateCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       sortOrder: order ?? undefined,
       options: typeof options === "string" ? options : undefined,
-    }, ctx.actor);
+    }, ctx.actor, "auto");
     refresh(tenantId);
-    return ok("حُفظت الخانة");
+    return ok(await saved(ctx.admin, tenantId, "حُفظت الخانة"));
   } catch (e) {
     return toErrorState(e);
   }
@@ -141,9 +151,9 @@ export async function toggleCustomFieldAction(_prev: ActionState, fd: FormData):
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const active = text(fd, "active") === "true";
-    await adminUpdateCustomField(ctx.admin, tenantId, text(fd, "fieldId"), { active }, ctx.actor);
+    await adminUpdateCustomField(ctx.admin, tenantId, text(fd, "fieldId"), { active }, ctx.actor, "auto");
     refresh(tenantId);
-    return ok(active ? "أُعيد تفعيل الخانة" : "أُرشفت الخانة (القيم محفوظة)");
+    return ok(await saved(ctx.admin, tenantId, active ? "أُعيد تفعيل الخانة" : "أُرشفت الخانة (القيم محفوظة)"));
   } catch (e) {
     return toErrorState(e);
   }
@@ -154,9 +164,9 @@ export async function deleteCustomFieldAction(_prev: ActionState, fd: FormData):
     const ctx = await platformAdmin();
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
-    await adminDeleteCustomField(ctx.admin, tenantId, text(fd, "fieldId"), ctx.actor);
+    await adminDeleteCustomField(ctx.admin, tenantId, text(fd, "fieldId"), ctx.actor, "auto");
     refresh(tenantId);
-    return ok("حُذفت الخانة وقيمها من هذا المتجر");
+    return ok(await saved(ctx.admin, tenantId, "حُذفت الخانة وقيمها من هذا المتجر"));
   } catch (e) {
     return toErrorState(e);
   }
@@ -174,6 +184,64 @@ export async function restoreRevisionAction(_prev: ActionState, fd: FormData): P
     if (!revision) return ok("الإعدادات مطابقة لتلك الحالة أصلاً؛ لا شيء تغيّر");
     const note = dropped.length > 0 ? ` (أُسقط ${dropped.length} إعداداً لا يناسب قطاعات المتجر الحالية)` : "";
     return ok(`استُعيدت الإعدادات — المراجعة #${revision.seq}${note}`);
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+// ── المسودة ──
+
+export async function startDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    await adminStartDraft(ctx.admin, tenantId, ctx.actor);
+    refresh(tenantId);
+    return ok("بدأت مسودة: تعديلاتك لن تظهر للعميل حتى تنشرها");
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+export async function publishDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    const { revision, dropped } = await adminPublishDraft(ctx.admin, tenantId, ctx.actor);
+    refresh(tenantId);
+    const note = dropped.length > 0 ? ` (أُسقط ${dropped.length} إعداداً لا يناسب المتجر)` : "";
+    return ok(revision ? `نُشرت المسودة للعميل — المراجعة #${revision.seq}${note}` : "نُشرت المسودة (بلا فرق عن الحالي)");
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+export async function discardDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    await adminDiscardDraft(ctx.admin, tenantId);
+    refresh(tenantId);
+    return ok("تُجوهلت المسودة؛ إعدادات العميل كما هي");
+  } catch (e) {
+    return toErrorState(e);
+  }
+}
+
+/** مفتاح ميزة في صفحة تخصيص المتجر: على المسودة إن وُجدت. */
+export async function setTenantFeatureDraftAwareAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await platformAdmin();
+    if (!ctx.ok) return ctx.error;
+    const tenantId = text(fd, "tenantId");
+    const enabled = text(fd, "enabled") === "true";
+    await adminSetFeature(ctx.admin, tenantId, text(fd, "feature"), enabled, ctx.actor, "auto");
+    refresh(tenantId);
+    revalidatePath("/admin");
+    return ok(await saved(ctx.admin, tenantId, enabled ? "فُعّلت الميزة" : "قُفلت الميزة"));
   } catch (e) {
     return toErrorState(e);
   }

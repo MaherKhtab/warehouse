@@ -9,7 +9,11 @@ import { createProductTemplate } from "../src/core/services/catalog";
 import {
   adminCreateCustomField,
   adminDeleteCustomField,
+  adminDiscardDraft,
+  adminGetDraft,
   adminListRevisions,
+  adminPublishDraft,
+  adminStartDraft,
   adminRestoreRevision,
   adminSaveFieldSettings,
   adminUpdateCustomField,
@@ -129,6 +133,85 @@ describe("customization revisions", () => {
       /permission denied/,
     );
     await expect(db.pg.query("UPDATE tenant_customization_revisions SET summary = 'x'")).rejects.toThrow(/append-only/);
+  });
+});
+
+describe("draft then publish", () => {
+  let c: Awaited<ReturnType<typeof seedStore>>;
+  beforeAll(async () => {
+    c = await seedStore(db.app);
+  });
+
+  it("collects edits in a draft that the store never sees until published", async () => {
+    await adminStartDraft(db.owner, c.tenant.id, actor);
+    await adminSaveFieldSettings(db.owner, c.tenant.id, "variant", [{ fieldKey: "core:barcode", hidden: true }], actor, "auto");
+    const field = await adminCreateCustomField(db.owner, c.tenant.id, { form: "variant", key: "shelf_life", label: "مدة الصلاحية", type: "integer" }, actor, "auto");
+    await adminSetFeature(db.owner, c.tenant.id, "labels", false, actor, "auto");
+    // تعديل خانة جديدة في المسودة بمرجع النموذج/المفتاح (لا معرّف ثابت لها بعد)
+    await adminUpdateCustomField(db.owner, c.tenant.id, "variant/shelf_life", { label: "الصلاحية (أيام)" }, actor, "auto");
+    expect(field.label).toBe("مدة الصلاحية");
+
+    // العميل لم يرَ شيئاً، ولا مراجعة بعد
+    expect(await getTenantCustomization(db.app, c.tenant.id)).toEqual({ settings: [], customFields: [] });
+    expect((await getEnabledFeatures(db.app, c.tenant.id)).has("labels")).toBe(true);
+    expect(await adminListRevisions(db.owner, c.tenant.id)).toEqual([]);
+
+    const draft = await adminGetDraft(db.owner, c.tenant.id);
+    expect(draft?.changes.map((x) => x.text)).toEqual([
+      "إخفاء «الباركود» في نموذج النسخة",
+      "خانة مخصصة جديدة «الصلاحية (أيام)» (عدد صحيح) في نموذج النسخة",
+      "قفل ميزة «الباركود والملصقات»",
+    ]);
+    expect(draft?.liveMoved).toBe(false);
+  });
+
+  it("validates draft edits with the same rules as live edits", async () => {
+    const e = await rejects(adminSaveFieldSettings(db.owner, c.tenant.id, "variant", [{ fieldKey: "core:sku", hidden: true }], actor, "auto"));
+    expect(e.code).toBe("VALIDATION");
+    expect((await adminGetDraft(db.owner, c.tenant.id))?.changes).toHaveLength(3);
+  });
+
+  it("publishes everything at once as one revision that can be undone", async () => {
+    const { revision } = await adminPublishDraft(db.owner, c.tenant.id, actor);
+    expect(revision).toMatchObject({ seq: 1, kind: "publish" });
+    expect(revision?.changes).toHaveLength(3);
+    expect(await adminGetDraft(db.owner, c.tenant.id)).toBeNull();
+    const live = await getTenantCustomization(db.app, c.tenant.id);
+    expect(live.settings.map((s) => s.fieldKey)).toEqual(["core:barcode"]);
+    expect(live.customFields.map((f) => [f.key, f.label])).toEqual([["shelf_life", "الصلاحية (أيام)"]]);
+    expect((await getEnabledFeatures(db.app, c.tenant.id)).has("labels")).toBe(false);
+    // المتجران الآخران لم يتأثرا
+    expect((await getTenantCustomization(db.app, b.tenant.id)).customFields).toEqual([]);
+
+    await adminRestoreRevision(db.owner, c.tenant.id, revision!.id, "before", actor);
+    expect((await getEnabledFeatures(db.app, c.tenant.id)).has("labels")).toBe(true);
+    expect((await getTenantCustomization(db.app, c.tenant.id)).customFields.map((f) => f.active)).toEqual([false]);
+  });
+
+  it("removing a live field in the draft archives it on publish (values kept)", async () => {
+    const live = (await getTenantCustomization(db.app, c.tenant.id)).customFields[0]!;
+    await adminUpdateCustomField(db.owner, c.tenant.id, live.id, { active: true }, actor);
+    await adminStartDraft(db.owner, c.tenant.id, actor);
+    await adminDeleteCustomField(db.owner, c.tenant.id, "variant/shelf_life", actor, "auto");
+    expect((await getTenantCustomization(db.app, c.tenant.id)).customFields.map((f) => f.active)).toEqual([true]);
+    await adminPublishDraft(db.owner, c.tenant.id, actor);
+    expect((await getTenantCustomization(db.app, c.tenant.id)).customFields).toEqual([expect.objectContaining({ id: live.id, active: false })]);
+  });
+
+  it("flags a draft whose live settings moved, and discards without touching live", async () => {
+    await adminStartDraft(db.owner, c.tenant.id, actor);
+    await adminSaveFieldSettings(db.owner, c.tenant.id, "template", [{ fieldKey: "core:brand", label: "الماركة" }], actor, "auto");
+    await adminSetFeature(db.owner, c.tenant.id, "voice", false, actor); // تعديل حي من لوحة /admin العامة
+    expect((await adminGetDraft(db.owner, c.tenant.id))?.liveMoved).toBe(true);
+    await adminDiscardDraft(db.owner, c.tenant.id);
+    expect(await adminGetDraft(db.owner, c.tenant.id)).toBeNull();
+    expect((await getTenantCustomization(db.app, c.tenant.id)).settings.some((s) => s.fieldKey === "core:brand")).toBe(false);
+    expect((await getEnabledFeatures(db.app, c.tenant.id)).has("voice")).toBe(false);
+  });
+
+  it("without a draft, auto mode saves live immediately", async () => {
+    await adminSaveFieldSettings(db.owner, c.tenant.id, "location", [{ fieldKey: "core:parent_id", label: "داخل" }], actor, "auto");
+    expect((await getTenantCustomization(db.app, c.tenant.id)).settings.some((s) => s.fieldKey === "core:parent_id")).toBe(true);
   });
 });
 

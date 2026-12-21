@@ -5,7 +5,7 @@ import type { Database } from "../db/types";
 import { isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import { FEATURE_IDS, OPT_IN_FEATURES, featureLabel, isFeatureId, type FeatureId } from "../features";
 import { TERMS, inEdition } from "../edition";
-import { withRevision, type AdminActor } from "./customization";
+import { adminEdit, type AdminActor, type EditMode } from "./customization";
 
 /** هل الميزة مفعّلة حسب أسطر tenant_features؟ العادية: ما لم تُقفل صراحةً. المقفلة افتراضياً: ما فُتحت صراحةً. */
 export function isFeatureOn(feature: FeatureId, explicit: ReadonlyMap<string, boolean>): boolean {
@@ -152,16 +152,17 @@ export async function adminSetFeature(
   feature: string,
   enabled: boolean,
   actor?: AdminActor,
+  mode: EditMode = "live",
 ): Promise<void> {
   if (!isFeatureId(feature)) throw new DomainError("VALIDATION", "ميزة غير معروفة");
-  // يُسجَّل في سجل تغييرات تخصيص المتجر (قبل/بعد) ليمكن التراجع عنه
-  await withRevision(adminDb, tenantId, actor, "feature", async (tx) => {
+  // يُسجَّل في سجل تغييرات تخصيص المتجر (قبل/بعد) ليمكن التراجع عنه؛ أو يُحفظ في المسودة (mode=auto)
+  await adminEdit(adminDb, tenantId, actor, "feature", async (tx) => {
     await tx.query(
       `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, $2, $3)
        ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
       [tenantId, feature, enabled],
     );
-  });
+  }, { mode });
 }
 
 /** الميزات المقفلة لمتجر واحد (لوحة تخصيص المتجر). */

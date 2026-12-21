@@ -4,7 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { FeatureId } from "@/core/features";
-import { IDLE } from "@/lib/action-state";
+import { IDLE, type ActionState } from "@/lib/action-state";
 import { playCue } from "@/lib/sound";
 import { setTenantFeatureAction } from "@/server/actions/wms";
 import { btn } from "@/components/ui/styles";
@@ -20,10 +20,13 @@ export function TenantFeatureToggles({
   tenantId,
   features,
   disabled,
+  action = setTenantFeatureAction,
 }: {
   tenantId: string;
   features: readonly ToggleFeature[];
   disabled: readonly FeatureId[];
+  /** إجراء الحفظ (افتراضياً حي؛ صفحة تخصيص المتجر تمرر إجراءً يحترم المسودة). */
+  action?: (prev: ActionState, fd: FormData) => Promise<ActionState>;
 }) {
   const router = useRouter();
   const [locked, setLocked] = useState<ReadonlySet<FeatureId>>(new Set(disabled));
@@ -41,7 +44,7 @@ export function TenantFeatureToggles({
       fd.set("tenantId", tenantId);
       fd.set("feature", id);
       fd.set("enabled", enable ? "true" : "false");
-      const result = await setTenantFeatureAction(IDLE, fd);
+      const result = await action(IDLE, fd);
       setBusy(null);
       if (result.status === "ok") {
         playCue("success");

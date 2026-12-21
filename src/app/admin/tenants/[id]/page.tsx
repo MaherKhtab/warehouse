@@ -19,12 +19,15 @@ import {
 } from "@/core/customization";
 import { editionFeatures } from "@/core/features";
 import { adminTenantDisabledFeatures } from "@/core/services/features";
+import { customizationOf } from "@/core/customization-snapshot";
 import {
   REVISION_KIND_LABELS,
+  adminGetDraft,
   adminGetTenantCustomization,
   adminListRevisions,
   adminListTenantBriefs,
   tenantPresets,
+  type AdminDraftView,
   type CustomizationRevision,
 } from "@/core/services/customization";
 import { isPlatformAdmin, requireUser } from "@/server/auth/session";
@@ -32,9 +35,13 @@ import { getRuntime } from "@/server/db";
 import {
   createCustomFieldAction,
   deleteCustomFieldAction,
+  discardDraftAction,
+  publishDraftAction,
   resetFormSettingsAction,
   restoreRevisionAction,
   saveFieldSettingsAction,
+  setTenantFeatureDraftAwareAction,
+  startDraftAction,
   toggleCustomFieldAction,
   updateCustomFieldAction,
 } from "@/server/actions/customization";
@@ -142,7 +149,7 @@ function FormPreview({ fields }: { fields: readonly ResolvedField[] }) {
   );
 }
 
-function CustomFieldCard({ tenantId, f, values }: { tenantId: string; f: CustomFieldDef; values: number }) {
+function CustomFieldCard({ tenantId, f, values, inDraft }: { tenantId: string; f: CustomFieldDef; values: number; inDraft: boolean }) {
   return (
     <li className={`space-y-3 rounded-2xl p-4 ring-1 ${f.active ? "bg-white ring-ink-900/5" : "bg-canvas ring-ink-900/5 opacity-75"}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -184,10 +191,14 @@ function CustomFieldCard({ tenantId, f, values }: { tenantId: string; f: CustomF
         <ActionButton
           action={deleteCustomFieldAction}
           fields={{ tenantId, fieldId: f.id }}
-          label="حذف نهائي"
+          label={inDraft ? "إزالة من المسودة" : "حذف نهائي"}
           variant="danger"
           size="xs"
-          confirm={`حذف الخانة «${f.label}» نهائياً مع ${values} قيمة مخزنة لهذا المتجر؟ لا يمكن التراجع.`}
+          confirm={
+            inDraft
+              ? `إزالة «${f.label}» من المسودة؟ عند النشر تُؤرشف الخانة إن كانت موجودة لدى العميل، وتبقى قيمها (${values}).`
+              : `حذف الخانة «${f.label}» نهائياً مع ${values} قيمة مخزنة لهذا المتجر؟ لا يمكن التراجع.`
+          }
         />
       </div>
     </li>
@@ -257,6 +268,58 @@ function RevisionItem({ tenantId, r, latest, seqOf }: { tenantId: string; r: Cus
   );
 }
 
+/** شريط المسودة: ما سيتغيّر عند النشر، مع النشر والتجاهل — أو زر لبدء مسودة. */
+function DraftBar({ tenantId, tenantName, draft }: { tenantId: string; tenantName: string; draft: AdminDraftView | null }) {
+  if (!draft) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-sm shadow-card ring-1 ring-ink-900/[0.04]">
+        <span className="text-ink-600">
+          <span className="font-semibold text-ink-900">الحفظ فوري.</span> كل حفظ يصل إلى «{tenantName}» مباشرة. لتجهيز تعديلات كثيرة ومراجعتها قبل أن يراها العميل، ابدأ مسودة.
+        </span>
+        <ActionButton action={startDraftAction} fields={{ tenantId }} label="بدء مسودة" size="sm" />
+      </div>
+    );
+  }
+  const n = draft.changes.length;
+  return (
+    <section aria-label="مسودة غير منشورة" className="sticky top-16 z-10 space-y-3 rounded-2xl bg-amber-50 p-4 shadow-card ring-1 ring-amber-300/70">
+      <div className="flex flex-wrap items-center gap-3">
+        <Badge tone="amber" dot>مسودة</Badge>
+        <span className="text-sm font-semibold text-ink-900">
+          {n === 0 ? "لا فرق عن إعدادات العميل الحالية بعد" : `${n} ${n === 1 ? "تغيير" : "تغييرات"} لم تصل إلى «${tenantName}» بعد`}
+        </span>
+        <span className="ms-auto flex flex-wrap gap-2">
+          <ActionButton
+            action={publishDraftAction}
+            fields={{ tenantId }}
+            label="نشر للعميل"
+            size="sm"
+            variant="primary"
+            confirm={`نشر ${n} ${n === 1 ? "تغيير" : "تغييرات"} إلى «${tenantName}» الآن؟ يمكنك التراجع لاحقاً من تبويب «السجل».`}
+          />
+          <ActionButton action={discardDraftAction} fields={{ tenantId }} label="تجاهل المسودة" size="sm" variant="danger" confirm="تجاهل كل ما في المسودة؟ إعدادات العميل لن تتغير." />
+        </span>
+      </div>
+      {draft.liveMoved ? (
+        <p className="text-xs text-amber-800">تنبيه: تغيّرت إعدادات العميل الحية منذ بدء المسودة (من مكان آخر). النشر يجعلها مطابقة للمسودة كما تراها أدناه.</p>
+      ) : null}
+      {n > 0 ? (
+        <details className="text-sm text-ink-700">
+          <summary className="cursor-pointer text-amber-900">ما سيتغيّر عند النشر</summary>
+          <ul className="mt-2 space-y-1">
+            {draft.changes.map((c) => (
+              <li key={c.id} className="flex gap-2">
+                <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-amber-500" />
+                {c.text}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 async function TenantContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   await requireUser();
   if (!(await isPlatformAdmin())) return <Notice tone="danger" title="غير مصرح">هذه اللوحة لمالك المنصة فقط (PLATFORM_ADMIN_EMAILS).</Notice>;
@@ -270,12 +333,20 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
 
   const tenants = await adminListTenantBriefs(admin);
   if (!tenants.some((t) => t.id === id)) notFound();
-  const [view, disabled, revisions] = await Promise.all([
+  const [view, liveDisabled, revisions, draft] = await Promise.all([
     adminGetTenantCustomization(admin, id),
     adminTenantDisabledFeatures(admin, id),
     tab === "history" ? adminListRevisions(admin, id, 100) : Promise.resolve([] as CustomizationRevision[]),
+    adminGetDraft(admin, id),
   ]);
-  const { tenant, customization, valueCounts } = view;
+  const { tenant, valueCounts } = view;
+  // في المسودة: كل ما يُعرض ويُعدَّل هو المسودة (الخانة المخصصة تُعرَّف بنموذجها/مفتاحها)
+  const customization = draft ? customizationOf(draft.snapshot) : view.customization;
+  const disabled = draft
+    ? (Object.entries(draft.snapshot.features).filter(([, on]) => on === false).map(([f]) => f) as typeof liveDisabled)
+    : liveDisabled;
+  // عدد القيم المخزنة لكل خانة بالنموذج/المفتاح (يعمل للحي والمسودة)
+  const valuesByKey = new Map(view.customization.customFields.map((f) => [`${f.form}/${f.key}`, valueCounts[f.id] ?? 0]));
   const presets = tenantPresets(tenant.sectors);
   const fields = resolveForm(form, presets, customization);
   const editable = fields.filter((f) => f.source !== "custom");
@@ -296,6 +367,8 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
         بقية العملاء يبقون على الافتراضي. الخانات الهيكلية والمحاسبية ومحاور مصفوفة النسخ محمية من الإخفاء، والتحقق يجري على الخادم بالقواعد نفسها.
       </Notice>
 
+      <DraftBar tenantId={id} tenantName={tenant.name} draft={draft} />
+
       <nav aria-label="أقسام التخصيص" className="flex flex-wrap gap-1 rounded-2xl bg-white p-1.5 shadow-card ring-1 ring-ink-900/[0.04]">
         {TABS.map((t) => (
           <SegLink key={t.id} href={tabHref(id, t.id, form)} active={tab === t.id}>
@@ -306,7 +379,7 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
 
       {tab === "features" ? (
         <Card title="الميزات والوحدات" icon="shield" description="القفل يُخفي الميزة من واجهة هذا المتجر، والميزات ذات المستندات تُرفض أيضاً في قاعدة البيانات">
-          <TenantFeatureToggles tenantId={id} features={TOGGLES} disabled={disabled} />
+          <TenantFeatureToggles key={draft ? "draft" : "live"} tenantId={id} features={TOGGLES} disabled={disabled} action={setTenantFeatureDraftAwareAction} />
         </Card>
       ) : null}
 
@@ -376,7 +449,7 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
               </div>
             </ActionForm>
           </Card>
-          <Card title="معاينة كما يراه العميل" icon="search" description="الخانات الظاهرة بترتيبها" className="xl:sticky xl:top-20 xl:self-start">
+          <Card title={draft ? "معاينة المسودة" : "معاينة كما يراه العميل"} icon="search" description={draft ? "كما سيراه العميل بعد النشر" : "الخانات الظاهرة بترتيبها"} className="xl:sticky xl:top-20 xl:self-start">
             <FormPreview fields={fields} />
             <Link href={tabHref(id, "custom", form)} className={btn("secondary", "sm")}>
               إضافة خانة مخصصة لهذا النموذج
@@ -395,7 +468,7 @@ async function TenantContent({ params, searchParams }: { params: Promise<{ id: s
                 {customization.customFields
                   .filter((f) => f.form === form)
                   .map((f) => (
-                    <CustomFieldCard key={f.id} tenantId={id} f={f} values={valueCounts[f.id] ?? 0} />
+                    <CustomFieldCard key={f.id} tenantId={id} f={f} values={valuesByKey.get(`${f.form}/${f.key}`) ?? 0} inDraft={Boolean(draft)} />
                   ))}
               </ul>
             )}

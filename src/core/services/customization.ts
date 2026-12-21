@@ -407,10 +407,57 @@ export interface CustomizationRevision {
   createdAt: Date;
 }
 
+/** live = على الإعدادات الحية دائماً؛ auto = على المسودة إن وُجدت، وإلا على الحي. */
+export type EditMode = "live" | "auto";
+
+export interface EditOutcome<T> {
+  result: T;
+  revision: CustomizationRevision | null;
+  /** true = حُفظ التعديل في المسودة ولم يصل إلى العميل بعد. */
+  drafted: boolean;
+}
+
 /**
- * ينفّذ تعديلاً إدارياً على متجر واحد ويسجّله مراجعةً (قبل/بعد) في المعاملة نفسها.
- * قفل صف المتجر يسلسل المراجعات المتزامنة. تعديل بلا أثر فعلي لا يُسجَّل.
+ * ينفّذ تعديلاً إدارياً على متجر واحد:
+ *   - حياً: في معاملة واحدة مع مراجعة (قبل/بعد). تعديل بلا أثر فعلي لا يُسجَّل.
+ *   - على المسودة (mode=auto ووُجدت مسودة): تُطبَّق المسودة على الجداول داخل savepoint، ثم التعديل
+ *     بقواعده نفسها، ثم تُقرأ النتيجة وتُلغى من الجداول الحية وتُحفظ في المسودة وحدها.
+ * قفل صف المتجر يسلسل التعديلات المتزامنة على المتجر نفسه.
  */
+export async function adminEdit<T>(
+  admin: Database,
+  tenantId: string,
+  actor: AdminActor | undefined,
+  kind: RevisionKind,
+  fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
+  opts: { restoredFrom?: string; mode?: EditMode } = {},
+): Promise<EditOutcome<T>> {
+  return admin.transaction(async (tx) => {
+    const tenant = await adminTenant(tx, tenantId);
+    await tx.query("SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE", [tenantId]);
+    const draft = opts.mode === "auto" ? await readDraftRow(tx, tenantId) : null;
+    if (draft) {
+      await tx.query("SAVEPOINT customization_draft_edit");
+      await applySnapshot(tx, tenantId, draft.snapshot, tenantPresets(tenant.sectors));
+      const result = await fn(tx, tenant);
+      const snapshot = await readSnapshot(tx, tenantId);
+      await tx.query("ROLLBACK TO SAVEPOINT customization_draft_edit");
+      await tx.query("UPDATE tenant_customization_drafts SET snapshot = $2::jsonb, actor = $3 WHERE tenant_id = $1", [
+        tenantId,
+        JSON.stringify(snapshot),
+        actor?.email?.slice(0, 320) ?? null,
+      ]);
+      return { result, revision: null, drafted: true };
+    }
+    const before = await readSnapshot(tx, tenantId);
+    const result = await fn(tx, tenant);
+    const after = await readSnapshot(tx, tenantId);
+    const revision = await insertRevision(tx, tenant, before, after, kind, actor, opts.restoredFrom);
+    return { result, revision, drafted: false };
+  });
+}
+
+/** تعديل حي مع مراجعة (للاستعادة والميزات من لوحة /admin العامة). */
 export async function withRevision<T>(
   admin: Database,
   tenantId: string,
@@ -419,32 +466,147 @@ export async function withRevision<T>(
   fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
   opts: { restoredFrom?: string } = {},
 ): Promise<{ result: T; revision: CustomizationRevision | null }> {
+  const { result, revision } = await adminEdit(admin, tenantId, actor, kind, fn, { ...opts, mode: "live" });
+  return { result, revision };
+}
+
+async function insertRevision(
+  tx: SqlClient,
+  tenant: AdminTenantBrief,
+  before: CustomizationSnapshot,
+  after: CustomizationSnapshot,
+  kind: RevisionKind,
+  actor: AdminActor | undefined,
+  restoredFrom?: string,
+): Promise<CustomizationRevision | null> {
+  const tenantId = tenant.id;
+  const changes = diffSnapshots(before, after, tenantPresets(tenant.sectors));
+  if (sameSnapshot(before, after)) return null;
+  const { rows } = await tx.query<RevisionRow>(
+    `INSERT INTO tenant_customization_revisions (tenant_id, seq, kind, summary, changes, before, after, actor, restored_from)
+     VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM tenant_customization_revisions WHERE tenant_id = $1),
+             $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8)
+     RETURNING ${REVISION_COLUMNS}`,
+    [
+      tenantId,
+      kind,
+      summarizeChanges(changes.length > 0 ? changes : [{ scope: "field", id: "other", text: "تعديل داخلي في الإعدادات" }]),
+      JSON.stringify(changes),
+      JSON.stringify(before),
+      JSON.stringify(after),
+      actor?.email?.slice(0, 320) ?? null,
+      restoredFrom ?? null,
+    ],
+  );
+  return rows[0] ? toRevision(rows[0]) : null;
+}
+
+// ── المسودة ──
+
+export interface CustomizationDraft {
+  snapshot: CustomizationSnapshot;
+  base: CustomizationSnapshot;
+  actor: string | null;
+  updatedAt: Date;
+}
+
+async function readDraftRow(tx: SqlClient, tenantId: string): Promise<CustomizationDraft | null> {
+  const { rows } = await tx.query<{ snapshot: unknown; base: unknown; actor: string | null; updated_at: Date | string }>(
+    "SELECT snapshot, base, actor, updated_at FROM tenant_customization_drafts WHERE tenant_id = $1",
+    [tenantId],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    snapshot: parseSnapshot(r.snapshot),
+    base: parseSnapshot(r.base),
+    actor: r.actor,
+    updatedAt: r.updated_at instanceof Date ? r.updated_at : new Date(r.updated_at),
+  };
+}
+
+export interface AdminDraftView extends CustomizationDraft {
+  /** الإعدادات الحية الآن. */
+  live: CustomizationSnapshot;
+  /** ما سيتغيّر عند النشر (الحي ← المسودة). */
+  changes: SnapshotChange[];
+  /** تغيّر الحي منذ بدء المسودة (من مكان آخر): النشر سيستبدل تلك التغييرات. */
+  liveMoved: boolean;
+}
+
+export async function adminGetDraft(admin: Database, tenantId: string): Promise<AdminDraftView | null> {
+  return admin.transaction(async (tx) => {
+    const tenant = await adminTenant(tx, tenantId);
+    const draft = await readDraftRow(tx, tenantId);
+    if (!draft) return null;
+    const live = await readSnapshot(tx, tenantId);
+    return {
+      ...draft,
+      live,
+      changes: diffSnapshots(live, draft.snapshot, tenantPresets(tenant.sectors)),
+      liveMoved: !sameSnapshot(live, draft.base),
+    };
+  });
+}
+
+/** يبدأ مسودة من الإعدادات الحية (أو من لقطة جاهزة: قالب، نسخ من متجر، استيراد). */
+export async function adminStartDraft(
+  admin: Database,
+  tenantId: string,
+  actor?: AdminActor,
+  from?: CustomizationSnapshot,
+): Promise<{ dropped: string[] }> {
   return admin.transaction(async (tx) => {
     const tenant = await adminTenant(tx, tenantId);
     await tx.query("SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE", [tenantId]);
-    const before = await readSnapshot(tx, tenantId);
-    const result = await fn(tx, tenant);
-    const after = await readSnapshot(tx, tenantId);
-    const changes = diffSnapshots(before, after, tenantPresets(tenant.sectors));
-    if (sameSnapshot(before, after)) return { result, revision: null };
-    const { rows } = await tx.query<RevisionRow>(
-      `INSERT INTO tenant_customization_revisions (tenant_id, seq, kind, summary, changes, before, after, actor, restored_from)
-       VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM tenant_customization_revisions WHERE tenant_id = $1),
-               $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8)
-       RETURNING ${REVISION_COLUMNS}`,
-      [
-        tenantId,
-        kind,
-        summarizeChanges(changes.length > 0 ? changes : [{ scope: "field", id: "other", text: "تعديل داخلي في الإعدادات" }]),
-        JSON.stringify(changes),
-        JSON.stringify(before),
-        JSON.stringify(after),
-        actor?.email?.slice(0, 320) ?? null,
-        opts.restoredFrom ?? null,
-      ],
+    const live = await readSnapshot(tx, tenantId);
+    let snapshot = live;
+    let dropped: string[] = [];
+    if (from) {
+      // تحقق كامل كما عند النشر (ثم يُلغى من الحي): يرفض تعارض الأنواع مبكراً بدل أن يفاجئ عند النشر
+      await tx.query("SAVEPOINT customization_draft_start");
+      dropped = await applySnapshot(tx, tenantId, from, tenantPresets(tenant.sectors));
+      snapshot = await readSnapshot(tx, tenantId);
+      await tx.query("ROLLBACK TO SAVEPOINT customization_draft_start");
+    }
+    await tx.query(
+      `INSERT INTO tenant_customization_drafts (tenant_id, snapshot, base, actor) VALUES ($1, $2::jsonb, $3::jsonb, $4)
+       ON CONFLICT (tenant_id) DO UPDATE SET snapshot = EXCLUDED.snapshot, base = EXCLUDED.base, actor = EXCLUDED.actor`,
+      [tenantId, JSON.stringify(snapshot), JSON.stringify(live), actor?.email?.slice(0, 320) ?? null],
     );
-    return { result, revision: rows[0] ? toRevision(rows[0]) : null };
+    return { dropped };
   });
+}
+
+export async function adminHasDraft(admin: Database, tenantId: string): Promise<boolean> {
+  return admin.transaction(async (tx) => {
+    await adminTenant(tx, tenantId);
+    return (await readDraftRow(tx, tenantId)) !== null;
+  });
+}
+
+export async function adminDiscardDraft(admin: Database, tenantId: string): Promise<void> {
+  await admin.transaction(async (tx) => {
+    await adminTenant(tx, tenantId);
+    await tx.query("DELETE FROM tenant_customization_drafts WHERE tenant_id = $1", [tenantId]);
+  });
+}
+
+/** ينشر المسودة للعميل دفعة واحدة (مراجعة «نشر مسودة» قابلة للتراجع) ويحذفها. */
+export async function adminPublishDraft(
+  admin: Database,
+  tenantId: string,
+  actor?: AdminActor,
+  kind: RevisionKind = "publish",
+): Promise<{ revision: CustomizationRevision | null; dropped: string[] }> {
+  const { result, revision } = await withRevision(admin, tenantId, actor, kind, async (tx, tenant) => {
+    const draft = await readDraftRow(tx, tenantId);
+    if (!draft) throw new DomainError("NOT_FOUND", "لا توجد مسودة لهذا المتجر");
+    const dropped = await applySnapshot(tx, tenantId, draft.snapshot, tenantPresets(tenant.sectors));
+    await tx.query("DELETE FROM tenant_customization_drafts WHERE tenant_id = $1", [tenantId]);
+    return dropped;
+  });
+  return { revision, dropped: result };
 }
 
 interface RevisionRow {
@@ -532,9 +694,10 @@ export async function adminSaveFieldSettings(
   form: string,
   inputs: readonly FieldSettingInput[],
   actor?: AdminActor,
+  mode: EditMode = "live",
 ): Promise<number> {
   if (!isFormId(form)) throw new DomainError("VALIDATION", "النموذج غير معروف");
-  const { result } = await withRevision(admin, tenantId, actor, "fields", async (tx, tenant) => {
+  const { result } = await adminEdit(admin, tenantId, actor, "fields", async (tx, tenant) => {
     const result = normalizeFieldSettings(form, tenantPresets(tenant.sectors), inputs);
     if (!result.ok) throw new DomainError("VALIDATION", result.errors.join("؛ "), result.errors.map((m, i) => ({ key: String(i), message: m })));
     await tx.query("DELETE FROM tenant_field_settings WHERE tenant_id = $1 AND form = $2", [tenantId, form]);
@@ -546,12 +709,18 @@ export async function adminSaveFieldSettings(
       );
     }
     return result.rows.length;
-  });
+  }, { mode });
   return result;
 }
 
-export async function adminCreateCustomField(admin: Database, tenantId: string, input: CustomFieldInput, actor?: AdminActor): Promise<CustomFieldDef> {
-  const { result } = await withRevision(admin, tenantId, actor, "custom_field", async (tx, tenant) => {
+export async function adminCreateCustomField(
+  admin: Database,
+  tenantId: string,
+  input: CustomFieldInput,
+  actor?: AdminActor,
+  mode: EditMode = "live",
+): Promise<CustomFieldDef> {
+  const { result } = await adminEdit(admin, tenantId, actor, "custom_field", async (tx, tenant) => {
     const existing = await readCustomization(tx, tenantId);
     const result = validateCustomFieldInput(
       input,
@@ -568,8 +737,26 @@ export async function adminCreateCustomField(admin: Database, tenantId: string, 
     const created = rows[0] ? toCustomField(rows[0]) : null;
     if (!created) throw new DomainError("NOT_FOUND", "تعذر إنشاء الخانة");
     return created;
-  });
+  }, { mode });
   return result;
+}
+
+/**
+ * مرجع خانة مخصصة: معرّفها (الحي) أو «النموذج/المفتاح» (في المسودة، حيث لا معرّف ثابت للخانة الجديدة).
+ * البحث مقيّد دائماً بـ tenant_id هذا المتجر.
+ */
+async function findCustomField(tx: SqlClient, tenantId: string, ref: string): Promise<CustomFieldDef> {
+  const m = /^(template|variant|location)\/([a-z][a-z0-9_]{1,40})$/.exec(ref);
+  let rows: CustomFieldRow[];
+  if (m) {
+    rows = (await tx.query<CustomFieldRow>(`SELECT ${CUSTOM_COLUMNS} FROM tenant_custom_fields WHERE tenant_id = $1 AND form = $2 AND key = $3`, [tenantId, m[1], m[2]])).rows;
+  } else {
+    assertUuid(ref, "fieldId");
+    rows = (await tx.query<CustomFieldRow>(`SELECT ${CUSTOM_COLUMNS} FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2`, [tenantId, ref])).rows;
+  }
+  const current = rows[0] ? toCustomField(rows[0]) : null;
+  if (!current) throw new DomainError("NOT_FOUND", "الخانة غير موجودة لهذا المتجر");
+  return current;
 }
 
 export interface CustomFieldPatch {
@@ -588,12 +775,10 @@ export async function adminUpdateCustomField(
   fieldId: string,
   patch: CustomFieldPatch,
   actor?: AdminActor,
+  mode: EditMode = "live",
 ): Promise<void> {
-  assertUuid(fieldId, "fieldId");
-  await withRevision(admin, tenantId, actor, "custom_field", async (tx) => {
-    const { rows } = await tx.query<CustomFieldRow>(`SELECT ${CUSTOM_COLUMNS} FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2`, [tenantId, fieldId]);
-    const current = rows[0] ? toCustomField(rows[0]) : null;
-    if (!current) throw new DomainError("NOT_FOUND", "الخانة غير موجودة لهذا المتجر");
+  await adminEdit(admin, tenantId, actor, "custom_field", async (tx) => {
+    const current = await findCustomField(tx, tenantId, fieldId);
     const label = patch.label?.trim() ?? current.label;
     if (!label || label.length > LABEL_MAX) throw new DomainError("VALIDATION", `التسمية مطلوبة وحتى ${LABEL_MAX} حرفاً`);
     const required = current.type === "boolean" ? false : (patch.required ?? current.required);
@@ -608,18 +793,24 @@ export async function adminUpdateCustomField(
     await tx.query(
       `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7
         WHERE tenant_id = $1 AND id = $2`,
-      [tenantId, fieldId, label, required, JSON.stringify(options), sortOrder, patch.active ?? current.active],
+      [tenantId, current.id, label, required, JSON.stringify(options), sortOrder, patch.active ?? current.active],
     );
-  });
+  }, { mode });
 }
 
 /** حذف نهائي لخانة مخصصة وكل قيمها (لهذا المتجر فقط). */
-export async function adminDeleteCustomField(admin: Database, tenantId: string, fieldId: string, actor?: AdminActor): Promise<void> {
-  assertUuid(fieldId, "fieldId");
-  await withRevision(admin, tenantId, actor, "custom_field", async (tx) => {
-    const { rows } = await tx.query("DELETE FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2 RETURNING id", [tenantId, fieldId]);
-    if (rows.length === 0) throw new DomainError("NOT_FOUND", "الخانة غير موجودة لهذا المتجر");
-  });
+/** في المسودة: تُزال من المسودة فقط (وتُؤرشف عند النشر — قيمها محفوظة). */
+export async function adminDeleteCustomField(
+  admin: Database,
+  tenantId: string,
+  fieldId: string,
+  actor?: AdminActor,
+  mode: EditMode = "live",
+): Promise<void> {
+  await adminEdit(admin, tenantId, actor, "custom_field", async (tx) => {
+    const current = await findCustomField(tx, tenantId, fieldId);
+    await tx.query("DELETE FROM tenant_custom_fields WHERE tenant_id = $1 AND id = $2", [tenantId, current.id]);
+  }, { mode });
 }
 
 /**
