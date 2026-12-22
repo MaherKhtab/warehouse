@@ -44,8 +44,8 @@ async function QuotesContent() {
                     </Link>
                   </td>
                   <td className={table.td}>{q.customer}</td>
-                  <td className={`${table.td} ltr-value`}>{q.date}</td>
-                  <td className={`${table.td} ltr-value`}>{q.validUntil ?? "—"}</td>
+                  <td className={`${table.td} ltr-value whitespace-nowrap`}>{q.date}</td>
+                  <td className={`${table.td} ltr-value whitespace-nowrap`}>{q.validUntil ?? "—"}</td>
                   <td className={table.td}>
                     <Amount value={q.total} decimals={d} />
                   </td>

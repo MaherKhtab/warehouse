@@ -99,8 +99,8 @@ export function InstallmentsPanel({
       <DataTable head={["القسط", "الاستحقاق", "المبلغ", "المسدَّد", "المتبقي", "الحالة", ""]} label="الأقساط">
         {plan.installments.map((i) => (
           <tr key={i.seq} className={table.row}>
-            <td className={`${table.td} ltr-value`}>{i.seq}</td>
-            <td className={`${table.td} ltr-value`}>{i.dueDate}</td>
+            <td className={`${table.td} ltr-value whitespace-nowrap`}>{i.seq}</td>
+            <td className={`${table.td} ltr-value whitespace-nowrap`}>{i.dueDate}</td>
             <td className={table.td}>
               <Amount value={i.amount} decimals={decimals} />
             </td>

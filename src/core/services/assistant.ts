@@ -3,6 +3,7 @@
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
 import { normalizeArabic } from "../../lib/voice/interpret";
+import { unitName } from "./accounting/pos";
 
 export interface AssistantItem {
   id: string;
@@ -64,10 +65,10 @@ function likePatterns(q: string): string[] {
 }
 
 async function searchItems(tx: SqlClient, patterns: readonly string[], raw: string): Promise<AssistantItem[]> {
-  const { rows } = await tx.query<{ id: string; sku: string; name: string; price: string; on_hand: string; unit: string }>(
+  const { rows } = await tx.query<{ id: string; sku: string; name: string; price: string; on_hand: string; unit: string; sector: string }>(
     `SELECT v.id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS name, coalesce(v.price, t.base_price)::text AS price,
             coalesce((SELECT sum(s.quantity) FROM stock_items s JOIN stock_locations l ON l.tenant_id = s.tenant_id AND l.id = s.location_id
-                       WHERE s.variant_id = v.id AND NOT l.is_virtual), 0)::text AS on_hand, t.unit
+                       WHERE s.variant_id = v.id AND NOT l.is_virtual), 0)::text AS on_hand, t.unit, t.sector
        FROM product_variants v JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
       WHERE v.status = 'active'
         AND (lower(v.sku) = lower($2) OR v.barcode = $2
@@ -76,7 +77,7 @@ async function searchItems(tx: SqlClient, patterns: readonly string[], raw: stri
       LIMIT 8`,
     [patterns, raw.trim()],
   );
-  return rows.map((r) => ({ id: r.id, sku: r.sku, name: r.name, price: r.price, onHand: r.on_hand, unit: r.unit }));
+  return rows.map((r) => ({ id: r.id, sku: r.sku, name: r.name, price: r.price, onHand: r.on_hand, unit: unitName(r.sector, r.unit) }));
 }
 
 async function searchParties(tx: SqlClient, patterns: readonly string[]): Promise<AssistantParty[]> {

@@ -49,8 +49,8 @@ async function InstallmentsContent() {
                     {x.invoiceNumber}
                   </Link>
                 </td>
-                <td className={`${table.td} ltr-value`}>{x.seq}</td>
-                <td className={`${table.td} ltr-value ${x.state === "overdue" ? "font-semibold text-rose-700" : ""}`}>{x.dueDate}</td>
+                <td className={`${table.td} ltr-value whitespace-nowrap`}>{x.seq}</td>
+                <td className={`${table.td} ltr-value whitespace-nowrap ${x.state === "overdue" ? "font-semibold text-rose-700" : ""}`}>{x.dueDate}</td>
                 <td className={table.td}>
                   <Amount value={x.remaining} decimals={d} />
                 </td>

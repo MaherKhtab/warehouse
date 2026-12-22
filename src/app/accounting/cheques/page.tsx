@@ -111,7 +111,7 @@ async function ChequesContent({ searchParams }: { searchParams: Search }) {
                       {c.partyName}
                       {c.endorsedToName ? <span className="block text-xs text-ink-500">مُظهَّر إلى {c.endorsedToName}</span> : null}
                     </td>
-                    <td className={`${table.td} ltr-value ${late ? "font-semibold text-rose-700" : ""}`}>{c.dueDate}</td>
+                    <td className={`${table.td} ltr-value whitespace-nowrap ${late ? "font-semibold text-rose-700" : ""}`}>{c.dueDate}</td>
                     <td className={table.td}>
                       <Amount value={c.amount} decimals={d} />
                     </td>

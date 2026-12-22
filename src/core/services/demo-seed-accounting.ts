@@ -7,7 +7,7 @@ import { listAccounts } from "./accounting/accounts";
 import { registerCheque } from "./accounting/cheques";
 import { postInvoice, postVoucher } from "./accounting/documents";
 import { createInstallmentPlan } from "./accounting/installments";
-import { createParty } from "./accounting/parties";
+import { createParty, getParty } from "./accounting/parties";
 import { createCashAccount, postCashTransfer } from "./accounting/treasury";
 import { seedDemoWarehouse, type DemoSeedResult } from "./demo-seed";
 
@@ -22,12 +22,15 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
   const stocked = await withTenant(db, tenantId, async (tx) =>
     (
       await tx.query<{ variant_id: string; location_id: string; qty: string; price: string }>(
-        `SELECT DISTINCT ON (s.variant_id) s.variant_id, s.location_id, s.quantity::text AS qty, coalesce(v.price, t.base_price)::text AS price
+        // سعر البيع التجريبي فوق متوسط التكلفة بهامش واقعي (35%) حتى تظهر الأرباح
+        `SELECT DISTINCT ON (s.variant_id) s.variant_id, s.location_id, s.quantity::text AS qty,
+                greatest(coalesce(v.price, t.base_price), round(coalesce(c.value / nullif(c.quantity, 0), 0) * 1.35))::text AS price
            FROM stock_items s
            JOIN stock_locations l ON l.tenant_id = s.tenant_id AND l.id = s.location_id AND NOT l.is_virtual AND NOT l.on_hold
            JOIN product_variants v ON v.tenant_id = s.tenant_id AND v.id = s.variant_id
            JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
-          WHERE s.quantity >= 8 AND s.serial_number IS NULL AND s.lot_code IS NULL AND NOT t.track_lot AND NOT t.track_serial
+           LEFT JOIN acc_item_costs c ON c.tenant_id = s.tenant_id AND c.variant_id = s.variant_id
+          WHERE s.quantity >= 12 AND s.serial_number IS NULL AND s.lot_code IS NULL AND NOT t.track_lot AND NOT t.track_serial
             AND coalesce(v.price, t.base_price) > 0
           ORDER BY s.variant_id, s.quantity DESC`,
       )
@@ -64,8 +67,8 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
   // مبيعات خمسة أشهر (نقدي وآجل)
   for (let m = 4; m >= 0; m--) {
     const d = m * 30;
-    await sale(day(-d - 3), [line(m, 1), line(m + 1, 1)]);
-    await sale(day(-d - 1), [line(m + 2, 1)]);
+    await sale(day(-d - 3), [line(m, 2), line(m + 1, 1)]);
+    await sale(day(-d - 1), [line(m + 2, 2)]);
     if (customers[m % customers.length]) await sale(day(-d - 2), [line(m + 3, 1), line(m, 1)], customers[m % customers.length]!.id);
   }
 
@@ -88,14 +91,22 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
   }
 
   // سند قبض من عميل، وشيك مؤجل في الحافظة يستحق قريباً
+  // المبالغ نسبة من دين العميل الفعلي، فلا ينقلب رصيده دائناً
   if (customers[1]) {
-    await safe(() => postVoucher(db, tenantId, { kind: "receipt", partyId: customers[1]!.id, cashAccountId: cash, amount: "5000", date: day(-10) }));
-    await safe(() => registerCheque(db, tenantId, { direction: "in", chequeNumber: "784512", bankName: "التجاري السوري", partyId: customers[1]!.id, amount: "8000", issueDate: day(-5), dueDate: day(4) }));
+    const owed = Number((await getParty(db, tenantId, customers[1].id))?.balance ?? 0);
+    if (owed > 10) {
+      await safe(() => postVoucher(db, tenantId, { kind: "receipt", partyId: customers[1]!.id, cashAccountId: cash, amount: String(Math.round(owed * 0.3)), date: day(-10) }));
+      await safe(() => registerCheque(db, tenantId, { direction: "in", chequeNumber: "784512", bankName: "التجاري السوري", partyId: customers[1]!.id, amount: String(Math.round(owed * 0.5)), issueDate: day(-5), dueDate: day(4) }));
+    }
   }
 
   // صندوق دولار (للمالك): شراء دولارات من الصندوق
   const usd = await safe(() => createCashAccount(db, tenantId, { name: "صندوق الدولار", kind: "cash", currency: "USD" }));
-  if (usd) await safe(() => postCashTransfer(db, tenantId, { fromAccountId: cash, toAccountId: usd.id, fromAmount: "14000", toAmount: "100", date: day(-7), memo: "شراء دولار" }));
+  const cashNow = Number((await listAccounts(db, tenantId)).find((a) => a.id === cash)?.balance ?? 0);
+  const dollars = Math.floor((cashNow * 0.3) / 140);
+  if (usd && dollars >= 1) {
+    await safe(() => postCashTransfer(db, tenantId, { fromAccountId: cash, toAccountId: usd.id, fromAmount: String(dollars * 140), toAmount: String(dollars), date: day(-7), memo: "شراء دولار" }));
+  }
 
   return base;
 }

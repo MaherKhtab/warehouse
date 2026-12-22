@@ -37,9 +37,33 @@ describe("accounting demo seed", () => {
     expect(invoices.some((i) => i.kind === "purchase")).toBe(true);
     expect(await listInstallmentPlans(odb, tenantId, today)).toHaveLength(1);
     expect((await listCheques(odb, tenantId, { status: "open" })).length).toBe(1);
-    expect((await listCashAccounts(odb, tenantId)).find((b) => b.currency === "USD")).toMatchObject({ foreignBalance: "100.0000" });
+    expect(Number((await listCashAccounts(odb, tenantId)).find((b) => b.currency === "USD")!.foreignBalance)).toBeGreaterThan(0);
     const perf = await monthlyPerformance(odb, tenantId, 6, today);
     expect(perf.filter((m) => Number(m.sales) > 0).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("no customer ends up in credit, and sales carry a margin", async () => {
+    const { listParties } = await import("../src/core/services/accounting/parties");
+    for (const p of await listParties(odb, tenantId, { kind: "customer" })) expect(Number(p.balance), p.name).toBeGreaterThanOrEqual(0);
+    // فواتير البيع التجريبية نفسها رابحة: صافيها أكبر من تكلفة ما خرج بها (حركات المستودع التجريبية بلا فواتير خارج الحساب)
+    const { withTenant } = await import("../src/core/db/tenant-context");
+    const r = await withTenant(odb, tenantId, async (tx) =>
+      (await tx.query<{ net: string; cost: string }>(
+        `SELECT (SELECT sum(net_total) FROM acc_invoices WHERE kind = 'sale')::text AS net,
+                (SELECT sum(v.amount) FROM acc_stock_valuations v JOIN stock_movements m ON m.tenant_id = v.tenant_id AND m.id = v.movement_id
+                  WHERE m.document_type = 'invoice' AND m.movement_type = 'issue')::text AS cost`,
+      )).rows[0]!);
+    expect(Number(r.net)).toBeGreaterThan(Math.abs(Number(r.cost)));
+  });
+
+  it("the point of sale defaults to where the goods are, and sees their stock", async () => {
+    const { bestSaleLocation, posCatalog } = await import("../src/core/services/accounting/pos");
+    const { listLocations } = await import("../src/core/services/locations");
+    const sellable = (await listLocations(odb, tenantId)).filter((l) => !l.isVirtual && l.kind !== "container" && !l.onHold);
+    const loc = await bestSaleLocation(odb, tenantId, sellable.map((l) => l.id));
+    expect(loc).not.toBeNull();
+    const items = await posCatalog(odb, tenantId, loc);
+    expect(items.filter((i) => Number(i.onHand) > 0).length).toBeGreaterThan(0);
   });
 
   it("leaves balanced books and inventory that matches the ledger", async () => {

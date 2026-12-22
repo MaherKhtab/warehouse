@@ -1,6 +1,7 @@
 "use client";
 // نقطة البيع: بحث فوري بالاسم أو الباركود (القارئ يكتب ثم Enter)، إضافة بالصوت («تنين طقم كاسات»)،
 // سلة بكميات وأسعار قابلة للتعديل، الباقي للزبون، والدفع نقداً أو آجلاً. الترحيل فاتورة بيع عادية.
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { interpretVoice, normalizeArabic } from "@/lib/voice/interpret";
 import { speak } from "@/lib/voice/speak";
@@ -47,6 +48,7 @@ export function PosTerminal({
   const [paid, setPaid] = useState("");
   const [idem, setIdem] = useState(() => `pos:${crypto.randomUUID()}`);
   const searchRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const { state, pending, onSubmit } = useFormAction(posSaleAction);
 
@@ -287,7 +289,12 @@ export function PosTerminal({
             </label>
             <label className="block text-xs text-white/60">
               يخرج من
-              <select name="locationId" defaultValue={defaultLocationId} className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white">
+              <select
+                name="locationId"
+                defaultValue={defaultLocationId}
+                onChange={(e) => router.replace(`/accounting/pos?loc=${e.target.value}`)}
+                className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white"
+              >
                 {locations.map((l) => (
                   <option key={l.id} value={l.id} className="text-ink-900">
                     {l.label}

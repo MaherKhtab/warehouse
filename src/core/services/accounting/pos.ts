@@ -1,7 +1,13 @@
 // نقطة البيع: كتالوج البيع السريع (السعر والمتوفر في موقع البيع) وملخص يوم الكاشير.
 import { assertUuid, withTenant } from "../../db/tenant-context";
 import type { Database } from "../../db/types";
+import { getPreset, isSectorId } from "../../presets";
 import { assertIsoDate } from "./shared";
+
+/** اسم الوحدة بالعربية من إعدادات القطاع («piece» ← «قطعة»). */
+export function unitName(sector: string, unit: string): string {
+  return isSectorId(sector) ? (getPreset(sector).units.find((u) => u.id === unit)?.label ?? unit) : unit;
+}
 
 export interface PosItem {
   id: string;
@@ -24,7 +30,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string; sku: string; barcode: string | null; label: string; full_name: string; price: string; on_hand: string;
-      unit: string; allow_fractional: boolean; track_serial: boolean;
+      unit: string; sector: string; allow_fractional: boolean; track_serial: boolean;
     }>(
       `WITH scope AS (
          SELECT l.id FROM stock_locations l
@@ -34,7 +40,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
        SELECT v.id, v.sku, v.barcode, coalesce(v.name, t.name) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
               coalesce(v.price, t.base_price)::text AS price,
               coalesce((SELECT sum(s.quantity) FROM stock_items s WHERE s.variant_id = v.id AND s.location_id IN (SELECT id FROM scope)), 0)::text AS on_hand,
-              t.unit, t.allow_fractional, t.track_serial
+              t.unit, t.sector, t.allow_fractional, t.track_serial
          FROM product_variants v
          JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
         WHERE v.status = 'active' AND t.status = 'active'
@@ -43,7 +49,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
     );
     return rows.map((r) => ({
       id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
-      unit: r.unit, allowFractional: r.allow_fractional, trackSerial: r.track_serial,
+      unit: unitName(r.sector, r.unit), allowFractional: r.allow_fractional, trackSerial: r.track_serial,
     }));
   });
 }
@@ -68,5 +74,19 @@ export async function salesOfDay(db: Database, tenantId: string, day: string, us
     );
     const r = rows[0]!;
     return { invoices: Number(r.n), total: r.total, cash: r.cash, credit: r.credit };
+  });
+}
+
+/** موقع البيع الافتراضي: من المواقع المرشحة (القابلة للبيع)، الذي يحمل أكبر كمية من البضاعة — المحل عادةً. */
+export async function bestSaleLocation(db: Database, tenantId: string, candidates: readonly string[]): Promise<string | null> {
+  if (candidates.length === 0) return null;
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{ id: string }>(
+      `SELECT s.location_id AS id FROM stock_items s
+        WHERE s.quantity > 0 AND s.location_id = ANY ($1::uuid[])
+        GROUP BY s.location_id ORDER BY sum(s.quantity) DESC LIMIT 1`,
+      [candidates],
+    );
+    return rows[0]?.id ?? null;
   });
 }

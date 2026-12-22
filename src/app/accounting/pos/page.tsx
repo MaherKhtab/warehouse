@@ -5,7 +5,7 @@ import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { getInvoice } from "@/core/services/accounting/documents";
 import { listParties } from "@/core/services/accounting/parties";
-import { posCatalog, salesOfDay } from "@/core/services/accounting/pos";
+import { bestSaleLocation, posCatalog, salesOfDay } from "@/core/services/accounting/pos";
 import { today } from "@/core/services/accounting/shared";
 import { latestRates } from "@/core/services/accounting/treasury";
 import { listLocations } from "@/core/services/locations";
@@ -35,7 +35,9 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const lastId = typeof sp.last === "string" ? sp.last : null;
   const locations = (await listLocations(ctx.db, ctx.tenant.id)).filter((l) => !l.isVirtual && l.kind !== "container" && !l.onHold);
-  const defaultLocation = locations.find((l) => l.parentId === null && l.kind === "warehouse") ?? locations[0];
+  // موقع البيع: المختار في الرابط، وإلا الموقع الذي يحمل أكثر البضاعة
+  const wanted = typeof sp.loc === "string" ? sp.loc : await bestSaleLocation(ctx.db, ctx.tenant.id, locations.map((l) => l.id));
+  const defaultLocation = locations.find((l) => l.id === wanted) ?? locations.find((l) => l.parentId === null && l.kind === "warehouse") ?? locations[0];
   const now = today(settings.timezone);
   const [items, parties, accounts, day, rates, last] = await Promise.all([
     posCatalog(ctx.db, ctx.tenant.id, defaultLocation?.id ?? null),
@@ -88,7 +90,7 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
       ) : (
         <PosTerminal
           key={lastId ?? "new"}
-          items={items}
+          items={[...items].sort((a, b) => Number(Number(b.onHand) > 0) - Number(Number(a.onHand) > 0))}
           customers={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }))}
           cashAccounts={cash.map((a) => ({ id: a.id, name: a.name }))}
           locations={locations.map((l) => ({ id: l.id, label: `${l.path} — ${l.name}` }))}
