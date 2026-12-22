@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     ];
   },
   turbopack: {
+    // نسخة عمل git (worktree) تستعير node_modules بوصلة من المجلد الأصلي: TURBOPACK_ROOT = مجلد يضم الاثنين.
+    ...(process.env.TURBOPACK_ROOT ? { root: process.env.TURBOPACK_ROOT } : {}),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

@@ -10,6 +10,7 @@ import {
   DirectionalLight,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
@@ -32,6 +33,7 @@ const SALES = new Color("#14b8a6");
 const EXPENSES = new Color("#f59e0b");
 const PROFIT = new Color("#10b981");
 const LOSS = new Color("#f43f5e");
+const IDLE = new Color("#cbd5e1");
 
 export function createFinanceEngine(opts: {
   canvas: HTMLCanvasElement;
@@ -56,7 +58,7 @@ export function createFinanceEngine(opts: {
   scene.add(world);
 
   // أرضية دائرية ناعمة
-  const floor = new Mesh(new CircleGeometry(11, 64), new MeshStandardMaterial({ color: "#e8eef2", roughness: 1, metalness: 0 }));
+  const floor = new Mesh(new CircleGeometry(11, 64), new MeshBasicMaterial({ color: "#e9f1f4" }));
   floor.rotation.x = -Math.PI / 2;
   world.add(floor);
 
@@ -70,18 +72,21 @@ export function createFinanceEngine(opts: {
   months.forEach((m, i) => {
     const angle = n === 1 ? 0 : -arc / 2 + (arc * i) / (n - 1);
     const g = new Group();
-    g.position.set(Math.sin(angle) * radius, 0, -Math.cos(angle) * radius + radius * 0.55);
-    g.rotation.y = -angle;
-    const hS = Math.max(0.04, (m.sales / max) * 6);
-    const hE = Math.max(0.04, (m.expenses / max) * 6);
+    // من اليمين (الأقدم) إلى اليسار (الأحدث) كقراءة العربية
+    g.position.set(-Math.sin(angle) * radius, 0, -Math.cos(angle) * radius + radius * 0.55);
+    g.rotation.y = angle;
+    // مقياس جذري: شهر استثنائي لا يسحق بقية الأشهر
+    const h = (v: number) => Math.max(0.04, Math.sqrt(Math.max(v, 0) / max) * 4.2);
+    const hS = h(m.sales);
+    const hE = h(m.expenses);
     const sales = new Mesh(box, new MeshStandardMaterial({ color: SALES, roughness: 0.35, metalness: 0.15 }));
     const expenses = new Mesh(box, new MeshStandardMaterial({ color: EXPENSES, roughness: 0.4, metalness: 0.1 }));
     sales.position.x = -0.33;
     expenses.position.x = 0.33;
-    const profit = new Mesh(
-      disc,
-      new MeshStandardMaterial({ color: m.profit >= 0 ? PROFIT : LOSS, emissive: m.profit >= 0 ? PROFIT : LOSS, emissiveIntensity: 0.35, roughness: 0.3 }),
-    );
+    const idle = m.sales === 0 && m.expenses === 0 && m.profit === 0;
+    const tone = idle ? IDLE : m.profit >= 0 ? PROFIT : LOSS;
+    const profit = new Mesh(disc, new MeshStandardMaterial({ color: tone, emissive: tone, emissiveIntensity: idle ? 0 : 0.35, roughness: 0.3 }));
+    if (idle) profit.scale.set(0.6, 1, 0.6);
     g.add(sales, expenses, profit);
     world.add(g);
     columns.push({ sales, expenses, profit, hS, hE, base: Math.max(hS, hE) });
@@ -136,8 +141,8 @@ export function createFinanceEngine(opts: {
       c.profit.position.y = c.base * g + 0.35 + (reducedMotion ? 0 : Math.sin(t * 1.6 + i) * 0.06);
     });
     const orbit = reducedMotion ? 0 : Math.sin(t * 0.12) * 0.35;
-    camera.position.set(Math.sin(orbit) * 15, 8.5, Math.cos(orbit) * 15 + 2);
-    camera.lookAt(0, 1.6, 2.5);
+    camera.position.set(Math.sin(orbit) * 16.5, 9.5, Math.cos(orbit) * 16.5 + 3);
+    camera.lookAt(0, 1.2, 1.5);
     renderer.render(scene, camera);
     const growing = t < 1.1 + n * 0.06;
     if (visible && (!reducedMotion || growing)) frame = requestAnimationFrame(loop);

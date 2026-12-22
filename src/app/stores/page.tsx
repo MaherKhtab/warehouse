@@ -60,7 +60,9 @@ async function StoreList() {
 const STEPS: readonly { icon: IconName; title: string; text: string }[] = [
   { icon: "plus", title: `أنشئ ${TERMS.yourPlace}`, text: "اسم ومعرّف فقط — وتصبح مالكه." },
   { icon: "box", title: "ابدأ ببيانات جاهزة", text: EDITION.id === "homeware" ? "صالة عرض وأطقم وأجهزة وحركات وحجوزات حية، لتجرّب كل ميزة فوراً." : "رفوف وأصناف وحركات وطلبات حية، لتجرّب كل ميزة فوراً." },
-  { icon: "tower", title: "شاهده يعمل", text: "من برج المراقبة: كل محطة وكل طرد رقم حقيقي من الدفتر." },
+  EDITION.id === "accounting"
+    ? { icon: "receipt", title: "بِع وراقب أرباحك", text: "من نقطة البيع إلى الصندوق والتقارير: كل رقم من الدفاتر نفسها." }
+    : { icon: "tower", title: "شاهده يعمل", text: "من برج المراقبة: كل محطة وكل طرد رقم حقيقي من الدفتر." },
 ];
 
 /** ترحيب أول مرة: يظهر فقط لمن لا ينتمي لأي مستودع بعد. */

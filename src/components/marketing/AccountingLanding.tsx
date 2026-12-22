@@ -35,7 +35,7 @@ function Receipt() {
 export function AccountingLanding() {
   return (
     <div className="space-y-24 pb-10">
-      <section className="relative -mx-4 overflow-hidden rounded-b-[2.5rem] bg-[#0e2a47] px-6 pb-16 pt-14 text-white sm:-mx-6 sm:px-10">
+      <section className="relative -mx-4 -mt-8 overflow-hidden rounded-b-[2.5rem] bg-[#0e2a47] px-6 pb-16 pt-14 text-white sm:-mx-6 sm:px-10">
         <div aria-hidden="true" className="pointer-events-none absolute -start-24 -top-24 size-96 rounded-full bg-teal-400/20 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 end-0 size-[28rem] rounded-full bg-amber-300/15 blur-3xl" />
         <div className="relative grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]">
@@ -61,7 +61,7 @@ export function AccountingLanding() {
           </div>
 
           <Tilt3D className="mx-auto w-full max-w-md" max={10}>
-            <div className="relative h-[26rem] [perspective:1100px]">
+            <div className="relative h-[30rem] [perspective:1100px]">
               <div className="absolute end-0 top-4" data-depth="1">
                 <div className="w-56 rounded-3xl bg-gradient-to-br from-teal-500 to-teal-700 p-4 shadow-2xl">
                   <p className="text-xs text-white/70">صندوق الليرة</p>
@@ -71,16 +71,16 @@ export function AccountingLanding() {
                   <p className="mt-1 text-[11px] text-teal-100">بسعر اليوم 148 · ربح صرف +12,400</p>
                 </div>
               </div>
-              <div className="absolute start-0 top-24">
+              <div className="absolute start-0 top-40">
                 <Receipt />
               </div>
-              <div className="absolute bottom-10 end-6" data-depth="3">
+              <div className="absolute -bottom-2 end-2" data-depth="3">
                 <div className="w-60 rounded-2xl rounded-ee-sm bg-[#dcf8c6] p-3 text-sm text-[#0b3d1f] shadow-xl">
                   مرحباً أبو أحمد، نذكّركم بموعد القسط رقم 3 بتاريخ 2027-01-05. المبلغ: 150,000 ل.س
                   <span className="mt-1 block text-end text-[10px] text-[#3b7a52]">واتساب · ✓✓</span>
                 </div>
               </div>
-              <div className="absolute bottom-0 start-8" data-depth="2">
+              <div className="absolute -bottom-10 start-4" data-depth="2">
                 <div className="w-48 rotate-[-4deg] rounded-xl bg-amber-50 p-3 text-xs text-amber-950 shadow-xl ring-1 ring-amber-900/10">
                   <p className="font-semibold">شيك رقم 445566</p>
                   <p className="text-amber-800">يستحق بعد 3 أيام · في الحافظة</p>

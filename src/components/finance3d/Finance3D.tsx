@@ -74,7 +74,7 @@ export function Finance3D({ months, currency }: { months: readonly FinanceMonth[
   const totals = months.reduce((s, m) => ({ sales: s.sales + m.sales, expenses: s.expenses + m.expenses, profit: s.profit + m.profit }), { sales: 0, expenses: 0, profit: 0 });
 
   return (
-    <section aria-label="أداء الأشهر الماضية" className="overflow-hidden rounded-[1.75rem] bg-gradient-to-b from-white to-[#f1f6f8] shadow-card ring-1 ring-ink-900/[0.05]">
+    <section aria-label="أداء الأشهر الماضية" className="overflow-hidden rounded-[1.75rem] bg-gradient-to-b from-white to-[#e9f1f4] shadow-card ring-1 ring-ink-900/[0.05]">
       <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
         <div>
           <h2 className="text-base font-semibold text-ink-900">السنة في مجسّم</h2>
@@ -103,8 +103,8 @@ export function Finance3D({ months, currency }: { months: readonly FinanceMonth[
           <div className="absolute inset-x-5 bottom-6 top-8 flex items-end gap-1.5 sm:gap-2">
             {months.map((m, i) => (
               <div key={m.month} className={`flex flex-1 items-end justify-center gap-0.5 transition-opacity ${selected !== null && selected !== i ? "opacity-30" : ""}`}>
-                <span className="w-1/2 max-w-3 rounded-t bg-[#14b8a6]" style={{ height: `${Math.max(2, (m.sales / max) * 100)}%` }} />
-                <span className="w-1/2 max-w-3 rounded-t bg-[#f59e0b]" style={{ height: `${Math.max(2, (m.expenses / max) * 100)}%` }} />
+                <span className="w-1/2 max-w-3 rounded-t bg-[#14b8a6]" style={{ height: `${Math.max(2, Math.sqrt(m.sales / max) * 100)}%` }} />
+                <span className="w-1/2 max-w-3 rounded-t bg-[#f59e0b]" style={{ height: `${Math.max(2, Math.sqrt(m.expenses / max) * 100)}%` }} />
               </div>
             ))}
           </div>

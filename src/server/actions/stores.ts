@@ -7,6 +7,7 @@ import { EDITION, TERMS } from "@/core/edition";
 import { isSectorId } from "@/core/presets";
 import { seedDemoWarehouse } from "@/core/services/demo-seed";
 import { seedDemoHomeware } from "@/core/services/demo-seed-homeware";
+import { seedDemoAccounting } from "@/core/services/demo-seed-accounting";
 import { createTenant, updateTenantSectors } from "@/core/services/tenants";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, text, toErrorState } from "../action-utils";
@@ -16,7 +17,7 @@ import { getDatabase } from "../db";
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 /** البيانات التجريبية بحسب الإصدار: مستودع متكامل، أو متجر أدوات منزلية وكهربائيات صغيرة. */
-const seedDemo = EDITION.id === "homeware" ? seedDemoHomeware : seedDemoWarehouse;
+const seedDemo = EDITION.id === "homeware" ? seedDemoHomeware : EDITION.id === "accounting" ? seedDemoAccounting : seedDemoWarehouse;
 
 /**
  * ينشئ مستودعاً (متجراً) يصبح المستخدم الحالي مالكه بقطاع الإصدار الحالي، ثم يفعّله في جلسته.

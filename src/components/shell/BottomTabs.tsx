@@ -3,17 +3,29 @@
 // على غرار تطبيقات الهاتف: أهم ما يحتاجه العامل على بعد لمسة واحدة، بنص وأيقونة معاً.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { EDITION } from "@/core/edition";
 import { Icon, type IconName } from "./icons";
 
-const TABS: readonly { href: string; label: string; icon: IconName }[] = [
+// «كايروس للمحاسبة»: أهم أربع شاشات لصاحب المحل في متناول الإبهام
+const ACC_TABS: readonly { href: string; label: string; icon: IconName }[] = [
+  { href: "/accounting", label: "الحسابات", icon: "dashboard" },
+  { href: "/accounting/pos", label: "بيع", icon: "cart" },
+  { href: "/accounting/vouchers", label: "قبض ودفع", icon: "receipt" },
+  { href: "/accounting/parties", label: "الزبائن", icon: "members" },
+];
+
+const WMS_TABS: readonly { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "الرئيسية", icon: "dashboard" },
   { href: "/stock", label: "سجّل حركة", icon: "scan" },
   { href: "/catalog", label: "الأصناف", icon: "catalog" },
   { href: "/reports", label: "التقارير", icon: "report" },
 ];
 
+const TABS = EDITION.id === "accounting" ? ACC_TABS : WMS_TABS;
+
 function active(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  if (href === "/" || href === "/accounting") return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function BottomTabs() {

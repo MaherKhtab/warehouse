@@ -90,7 +90,7 @@ async function Overview() {
       <StatStrip label="ملخص الحسابات">
         <Stat label="النقد في الصناديق والبنوك" value={<Amount value={cash} decimals={d} />} icon="receipt" tone="emerald" hint={settings.baseCurrency} />
         <Stat label="لنا على العملاء" value={<Amount value={byKey("receivable")} decimals={d} />} icon="members" hint="ذمم مدينة" />
-        <Stat label="علينا للموردين" value={<Amount value={-Number(byKey("payable"))} decimals={d} />} icon="truck" hint="ذمم دائنة" />
+        <Stat label="علينا للموردين" value={<Amount value={Number(byKey("payable")) || 0} decimals={d} />} icon="truck" hint="ذمم دائنة" />
         <Stat
           label="ربح هذا الشهر"
           value={<Amount value={month.netProfit} decimals={d} />}
