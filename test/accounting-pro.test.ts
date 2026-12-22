@@ -20,7 +20,7 @@ import { closeFiscalYear, fiscalYearEnd, listFiscalYearCloses, reopenFiscalYear 
 import { convertQuote, getQuote, listQuotes, saveQuote, setQuoteStatus } from "../src/core/services/accounting/quotes";
 import { trialBalance, verifyAccounting } from "../src/core/services/accounting/reports";
 import { getAccountingSettings, setCashierMode } from "../src/core/services/accounting/settings";
-import { balanceSheet, incomeStatement } from "../src/core/services/accounting/statements";
+import { balanceSheet, incomeStatement, monthlyPerformance } from "../src/core/services/accounting/statements";
 import { createCashAccount, latestRates, listCashAccounts, postCashTransfer, revalueCurrency } from "../src/core/services/accounting/treasury";
 import { reconcileInventory } from "../src/core/services/accounting/valuation";
 import { createProductTemplate, createProductVariant } from "../src/core/services/catalog";
@@ -435,5 +435,16 @@ describe("fiscal year close", () => {
     expect((await incomeStatement(mdb, tenantId, { from: yearStart, to: yearEnd })).netProfit).toBe(before.netProfit);
     await closeFiscalYear(odb, tenantId, yearEnd, false);
     await expectHealthy();
+  });
+});
+
+describe("monthly performance (3D overview)", () => {
+  it("returns every month of the window, with this month's sales and a profit = income − expenses", async () => {
+    const perf = await monthlyPerformance(mdb, tenantId, 12, today);
+    expect(perf).toHaveLength(12);
+    expect(perf[11]!.month).toBe(today.slice(0, 7));
+    const m = perf[11]!;
+    expect(Number(m.sales)).toBeGreaterThan(0);
+    expect(Number(m.profit)).toBeCloseTo(Number(m.income) - Number(m.expenses), 4);
   });
 });

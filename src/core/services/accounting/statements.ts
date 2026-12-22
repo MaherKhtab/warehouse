@@ -275,3 +275,57 @@ export async function uncostedItems(db: Database, tenantId: string): Promise<Unc
     return rows.map((r) => ({ variantId: r.variant_id, sku: r.sku, quantity: r.quantity }));
   });
 }
+
+export interface MonthPerformance {
+  /** YYYY-MM */
+  month: string;
+  /** صافي المبيعات (المبيعات − المردودات − الخصم المسموح به). */
+  sales: string;
+  /** كل الإيرادات. */
+  income: string;
+  /** كل المصروفات (ومنها تكلفة البضاعة). */
+  expenses: string;
+  profit: string;
+}
+
+/** أداء آخر N شهراً (للوحة والمجسّم ثلاثي الأبعاد): الأشهر الفارغة تظهر أصفاراً. يستبعد قيود الإقفال السنوي. */
+export async function monthlyPerformance(db: Database, tenantId: string, months = 12, until?: string): Promise<MonthPerformance[]> {
+  const n = Math.min(Math.max(Math.trunc(months), 1), 36);
+  const end = until ? assertIsoDate(until) : new Date().toISOString().slice(0, 10);
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{ month: string; sales: string; income: string; expenses: string }>(
+      `WITH m AS (
+         SELECT generate_series(date_trunc('month', $1::date) - make_interval(months => $2 - 1), date_trunc('month', $1::date), interval '1 month')::date AS start
+       ),
+       v AS (
+         SELECT e.period_start AS start,
+                coalesce(sum(l.credit - l.debit) FILTER (WHERE a.system_key IN ('sales', 'sales_returns', 'sales_discount')), 0) AS sales,
+                coalesce(sum(l.credit - l.debit) FILTER (WHERE a.account_type = 'income'), 0) AS income,
+                coalesce(sum(l.debit - l.credit) FILTER (WHERE a.account_type = 'expense'), 0) AS expenses
+           FROM acc_journal_lines l
+           JOIN acc_journal_entries e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id
+           JOIN acc_accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+          WHERE a.account_type IN ('income', 'expense')
+            AND e.period_start >= (SELECT min(start) FROM m) AND e.entry_date <= $1::date
+            AND e.source_type <> 'closing'
+            AND NOT (e.source_type = 'reversal' AND EXISTS (SELECT 1 FROM acc_journal_entries c WHERE c.tenant_id = e.tenant_id AND c.id = e.reverses_entry_id AND c.source_type = 'closing'))
+          GROUP BY e.period_start
+       )
+       SELECT to_char(m.start, 'YYYY-MM') AS month, coalesce(v.sales, 0)::text AS sales, coalesce(v.income, 0)::text AS income,
+              coalesce(v.expenses, 0)::text AS expenses
+         FROM m LEFT JOIN v ON v.start = m.start ORDER BY m.start`,
+      [end, n],
+    );
+    return rows.map((r) => {
+      const income = parseMoney(r.income);
+      const expenses = parseMoney(r.expenses);
+      return {
+        month: r.month,
+        sales: formatMoney(parseMoney(r.sales)),
+        income: formatMoney(income),
+        expenses: formatMoney(expenses),
+        profit: formatMoney(income - expenses),
+      };
+    });
+  });
+}

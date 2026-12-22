@@ -5,7 +5,12 @@ import { COMMON_CURRENCIES } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, UI_LEVELS } from "@/core/accounting/types";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { INVOICE_KIND_LABELS, listInvoices } from "@/core/services/accounting/documents";
-import { incomeStatement } from "@/core/services/accounting/statements";
+import { incomeStatement, monthlyPerformance } from "@/core/services/accounting/statements";
+import { chequeSummary } from "@/core/services/accounting/cheques";
+import { dueInstallments } from "@/core/services/accounting/installments";
+import { today } from "@/core/services/accounting/shared";
+import { listCashAccounts } from "@/core/services/accounting/treasury";
+import { Finance3D } from "@/components/finance3d/Finance3D";
 import { saveAccountingSettingsAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
@@ -21,14 +26,27 @@ async function Overview() {
   const gate = await accountingGate();
   if (!gate.ok) return <GateNotice gate={gate} />;
   const { ctx, settings, isOwner } = gate;
-  const monthStart = new Date().toISOString().slice(0, 8) + "01";
-  const [accounts, month, recent] = await Promise.all([
+  const now = today(settings.timezone);
+  const monthStart = now.slice(0, 8) + "01";
+  const [accounts, month, recent, perf, cheques, due, boxes] = await Promise.all([
     listAccounts(ctx.db, ctx.tenant.id),
     incomeStatement(ctx.db, ctx.tenant.id, { from: monthStart }),
     listInvoices(ctx.db, ctx.tenant.id, { limit: 8 }),
+    monthlyPerformance(ctx.db, ctx.tenant.id, 12, now),
+    chequeSummary(ctx.db, ctx.tenant.id, now),
+    dueInstallments(ctx.db, ctx.tenant.id, now, 7),
+    listCashAccounts(ctx.db, ctx.tenant.id),
   ]);
+  const overdueInst = due.filter((x) => x.state === "overdue");
+  const foreignBoxes = boxes.filter((b) => b.currency && b.isActive && Number(b.foreignBalance) !== 0);
+  const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
+    ...(overdueInst.length ? [{ tone: "rose" as const, text: `${overdueInst.length} قسط متأخر بمبلغ ${overdueInst.reduce((x, i) => x + Number(i.remaining), 0).toLocaleString("en-US")}`, href: "/accounting/installments" }] : []),
+    ...(cheques.overdue ? [{ tone: "rose" as const, text: `${cheques.overdue} شيك تجاوز استحقاقه ولم يُحسم`, href: "/accounting/cheques" }] : []),
+    ...(cheques.dueThisWeek ? [{ tone: "amber" as const, text: `${cheques.dueThisWeek} شيك يستحق خلال أسبوع`, href: "/accounting/cheques" }] : []),
+    ...(due.length - overdueInst.length > 0 ? [{ tone: "sky" as const, text: `${due.length - overdueInst.length} قسط يستحق خلال أسبوع`, href: "/accounting/installments" }] : []),
+  ];
   const byKey = (k: string) => accounts.find((a) => a.systemKey === k)?.balance ?? "0";
-  const cash = accounts.filter((a) => a.cashKind).reduce((s, a) => s + Number(a.balance), 0);
+  const cash = accounts.filter((a) => a.cashKind).reduce((x, a) => x + Number(a.balance), 0);
   const d = settings.decimals;
 
   return (
@@ -81,6 +99,59 @@ async function Overview() {
           hint={`مبيعات صافية ${Number(month.netSales).toLocaleString("en-US")}`}
         />
       </StatStrip>
+
+      <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "from-brand-600 to-brand-500 text-white" },
+          { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-white text-ink-900" },
+          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: "سند للصندوق", tone: "bg-white text-ink-900" },
+          { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-white text-ink-900" },
+        ].map((a, i) => (
+          <Link
+            key={a.href}
+            href={a.href}
+            className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${i === 0 ? `bg-gradient-to-l ${a.tone}` : a.tone}`}
+          >
+            <span className="block font-semibold">{a.title}</span>
+            <span className={`block text-xs ${i === 0 ? "text-white/75" : "text-ink-500"}`}>{a.hint}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {alerts.length ? (
+        <ul className="space-y-2" aria-label="تنبيهات">
+          {alerts.map((a) => (
+            <li key={a.text}>
+              <Link
+                href={a.href}
+                className={`flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm ring-1 transition hover:brightness-95 ${
+                  a.tone === "rose" ? "bg-rose-50 text-rose-900 ring-rose-600/15" : a.tone === "amber" ? "bg-amber-50 text-amber-900 ring-amber-600/15" : "bg-sky-50 text-sky-900 ring-sky-600/15"
+                }`}
+              >
+                <span aria-hidden="true" className={`size-2 rounded-full ${a.tone === "rose" ? "bg-rose-500" : a.tone === "amber" ? "bg-amber-500" : "bg-sky-500"}`} />
+                {a.text}
+                <span className="ms-auto text-xs opacity-60">عرض ←</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <Finance3D
+        currency={settings.baseCurrency}
+        months={perf.map((m) => ({ month: m.month, sales: Number(m.sales), expenses: Number(m.expenses), profit: Number(m.profit) }))}
+      />
+
+      {foreignBoxes.length ? (
+        <p className="text-sm text-ink-600">
+          بالعملات:{" "}
+          {foreignBoxes.map((b) => (
+            <Link key={b.accountId} href="/accounting/treasury" className="me-3 inline-flex items-center gap-1 hover:underline">
+              {b.name} <Amount value={b.foreignBalance ?? "0"} decimals={2} currency={b.currency ?? ""} />
+            </Link>
+          ))}
+        </p>
+      ) : null}
 
       <Card
         title="آخر الفواتير"
