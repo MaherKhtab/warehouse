@@ -281,10 +281,14 @@ export interface VoucherInput {
   partyId?: string;
   counterAccountId?: string;
   cashAccountId: string;
+  /** بعملة الصندوق: للصندوق الأجنبي المبلغ بالدولار مثلاً، ومعه سعر الصرف. */
   amount: Amount;
+  /** سعر صرف عملة الصندوق الأجنبي إلى العملة الأساسية (مطلوب له فقط). */
+  exchangeRate?: Amount;
   reference?: string;
   memo?: string;
   idempotencyKey?: string;
+  /** بالعملة الأساسية. */
   allocations?: readonly { invoiceId: string; amount: Amount }[];
 }
 
@@ -296,7 +300,12 @@ export interface Voucher {
   partyId: string | null;
   counterAccountId: string | null;
   cashAccountId: string;
+  /** بالعملة الأساسية. */
   amount: string;
+  /** للصندوق الأجنبي: عملته ومبلغه وسعر الصرف. */
+  currency: string | null;
+  amountCurrency: string | null;
+  exchangeRate: string | null;
   allocated: string;
   memo: string | null;
   journalEntryId: string | null;
@@ -309,6 +318,8 @@ export async function postVoucher(db: Database, tenantId: string, input: Voucher
   if ((partyId === null) === (counterId === null)) throw new DomainError("VALIDATION", "اختر عميلاً/مورداً أو حساباً مقابلاً (أحدهما)");
   const amount = money(input.amount, "مبلغ السند");
   if (!amount || parseMoney(amount) <= parseMoney(0)) throw new DomainError("VALIDATION", "مبلغ السند يجب أن يكون موجباً");
+  const rate = input.exchangeRate === undefined || input.exchangeRate === "" ? null : String(input.exchangeRate).trim();
+  if (rate !== null && !/^\d+(\.\d{1,10})?$/.test(rate)) throw new DomainError("VALIDATION", "سعر الصرف رقم موجب (حتى 10 خانات عشرية)");
   const doc = {
     kind: input.kind,
     date: input.date ? assertIsoDate(input.date) : null,
@@ -316,6 +327,7 @@ export async function postVoucher(db: Database, tenantId: string, input: Voucher
     counter_account_id: counterId,
     cash_account_id: optUuid(input.cashAccountId, "الصندوق"),
     amount,
+    exchange_rate: rate,
     reference: input.reference?.trim() || null,
     memo: input.memo?.trim() || null,
     idempotency_key: input.idempotencyKey ?? null,
@@ -334,9 +346,11 @@ async function readVoucher(tx: SqlClient, id: string): Promise<Voucher | null> {
   const { rows } = await tx.query<{
     id: string; kind: VoucherKind; display_number: string; voucher_date: string; party_id: string | null;
     counter_account_id: string | null; cash_account_id: string; amount: string; allocated: string; memo: string | null; entry_id: string | null;
+    currency: string | null; amount_currency: string | null; exchange_rate: string | null;
   }>(
     `SELECT v.id, v.kind, v.display_number, v.voucher_date::text AS voucher_date, v.party_id, v.counter_account_id,
-            v.cash_account_id, v.amount::text AS amount,
+            v.cash_account_id, v.amount::text AS amount, v.currency, v.amount_currency::text AS amount_currency,
+            trim_scale(v.exchange_rate)::text AS exchange_rate,
             coalesce((SELECT sum(a.amount) FROM acc_voucher_allocations a WHERE a.tenant_id = v.tenant_id AND a.voucher_id = v.id), 0)::text AS allocated,
             v.memo, (SELECT e.id FROM acc_journal_entries e WHERE e.source_type = 'voucher' AND e.source_id = v.id) AS entry_id
        FROM acc_vouchers v WHERE v.id = $1`,
@@ -347,6 +361,7 @@ async function readVoucher(tx: SqlClient, id: string): Promise<Voucher | null> {
     ? {
         id: r.id, kind: r.kind, displayNumber: r.display_number, date: r.voucher_date, partyId: r.party_id,
         counterAccountId: r.counter_account_id, cashAccountId: r.cash_account_id, amount: r.amount,
+        currency: r.currency, amountCurrency: r.amount_currency, exchangeRate: r.exchange_rate,
         allocated: r.allocated, memo: r.memo, journalEntryId: r.entry_id,
       }
     : null;
@@ -478,6 +493,8 @@ export interface VoucherSummary {
   counterparty: string;
   cashAccountName: string;
   amount: string;
+  currency: string | null;
+  amountCurrency: string | null;
   memo: string | null;
 }
 
@@ -486,9 +503,11 @@ export async function listVouchers(db: Database, tenantId: string, filter: { par
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string; kind: VoucherKind; display_number: string; voucher_date: string; counterparty: string; cash_name: string; amount: string; memo: string | null;
+      currency: string | null; amount_currency: string | null;
     }>(
       `SELECT v.id, v.kind, v.display_number, v.voucher_date::text AS voucher_date,
-              coalesce(p.name, ca.name) AS counterparty, cash.name AS cash_name, v.amount::text AS amount, v.memo
+              coalesce(p.name, ca.name) AS counterparty, cash.name AS cash_name, v.amount::text AS amount, v.memo,
+              v.currency, v.amount_currency::text AS amount_currency
          FROM acc_vouchers v
          LEFT JOIN acc_parties p ON p.tenant_id = v.tenant_id AND p.id = v.party_id
          LEFT JOIN acc_accounts ca ON ca.tenant_id = v.tenant_id AND ca.id = v.counter_account_id
@@ -500,7 +519,7 @@ export async function listVouchers(db: Database, tenantId: string, filter: { par
     );
     return rows.map((r) => ({
       id: r.id, kind: r.kind, displayNumber: r.display_number, date: r.voucher_date, counterparty: r.counterparty,
-      cashAccountName: r.cash_name, amount: r.amount, memo: r.memo,
+      cashAccountName: r.cash_name, amount: r.amount, currency: r.currency, amountCurrency: r.amount_currency, memo: r.memo,
     }));
   });
 }

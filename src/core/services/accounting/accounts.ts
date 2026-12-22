@@ -18,6 +18,8 @@ export interface Account {
   /** false = حساب رقابي (المخزون، الذمم…) تُرحّله المستندات فقط. */
   allowManual: boolean;
   cashKind: CashKind | null;
+  /** عملة الصندوق/البنك الأجنبي (null = العملة الأساسية). */
+  currency: string | null;
   isActive: boolean;
   path: string;
   depth: number;
@@ -42,13 +44,14 @@ interface AccountRow {
   system_key: string | null;
   allow_manual: boolean;
   cash_kind: CashKind | null;
+  currency: string | null;
   is_active: boolean;
   path: string;
   depth: number;
 }
 
 const ACCOUNT_COLUMNS = `a.id, a.parent_id, a.code, a.name, a.account_type, a.normal_side, a.is_group, a.system_key,
-  a.allow_manual, a.cash_kind, a.is_active, a.path, a.depth`;
+  a.allow_manual, a.cash_kind, a.currency, a.is_active, a.path, a.depth`;
 
 function toAccount(r: AccountRow): Account {
   return {
@@ -62,6 +65,7 @@ function toAccount(r: AccountRow): Account {
     systemKey: r.system_key,
     allowManual: r.allow_manual,
     cashKind: r.cash_kind,
+    currency: r.currency,
     isActive: r.is_active,
     path: r.path,
     depth: Number(r.depth),

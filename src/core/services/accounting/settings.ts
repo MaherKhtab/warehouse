@@ -19,6 +19,8 @@ export interface AccountingSettings {
   lockDate: string | null;
   /** المنطقة الزمنية للمتجر: تاريخ قيد الحركة = يومها المحلي (افتراضياً Asia/Damascus). */
   timezone: string;
+  /** وضع الكاشير: الموظف يبيع ويقبض من العملاء (يقرّره المالك). */
+  cashierStaff: boolean;
 }
 
 interface SettingsRow {
@@ -29,12 +31,13 @@ interface SettingsRow {
   activated_at: Date | string | null;
   lock_date: string | null;
   timezone: string;
+  cashier_staff: boolean;
 }
 
 /** داخل معاملة قائمة (السياق مضبوط). */
 export async function readSettings(tx: SqlClient): Promise<AccountingSettings> {
   const { rows } = await tx.query<SettingsRow>(
-    `SELECT base_currency, costing_method, fiscal_year_start_month, ui_level, activated_at, timezone,
+    `SELECT base_currency, costing_method, fiscal_year_start_month, ui_level, activated_at, timezone, cashier_staff,
             app.acc_lock_date()::text AS lock_date
        FROM acc_settings`,
   );
@@ -49,6 +52,7 @@ export async function readSettings(tx: SqlClient): Promise<AccountingSettings> {
     activatedAt: r.activated_at ? toDate(r.activated_at) : null,
     lockDate: r.lock_date,
     timezone: r.timezone,
+    cashierStaff: r.cashier_staff === true,
   };
 }
 
@@ -95,6 +99,14 @@ export async function updateAccountingSettings(
       input.activate === true,
       timezone ?? null,
     ]);
+    return readSettings(tx);
+  });
+}
+
+/** وضع الكاشير (المالك فقط): يسمح للموظف ببيع البضاعة وقبض المبالغ من العملاء دون باقي المحاسبة. */
+export async function setCashierMode(db: Database, tenantId: string, on: boolean): Promise<AccountingSettings> {
+  return withTenant(db, tenantId, async (tx) => {
+    await tx.query("SELECT app.acc_set_cashier_mode($1)", [on === true]);
     return readSettings(tx);
   });
 }

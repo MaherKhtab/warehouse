@@ -1,6 +1,7 @@
 // أدوات مشتركة لخدمات المحاسبة: التواريخ (نصوص YYYY-MM-DD بلا تحويل منطقة زمنية) وإشارة الأرصدة.
 import { DomainError } from "../../db/errors";
-import { formatMoney, parseMoney } from "../../accounting/money";
+import { assertUuid } from "../../db/tenant-context";
+import { formatMoney, MONEY_SCALE, parseDecimal, parseMoney, RATE_SCALE } from "../../accounting/money";
 import type { NormalSide } from "../../accounting/types";
 import { zonedDay } from "../../time";
 
@@ -38,4 +39,49 @@ export function signedBalance(side: NormalSide, debit: string, credit: string, d
 /** يقبل Date أو نصاً من قاعدة البيانات. */
 export function toDate(v: Date | string): Date {
   return v instanceof Date ? v : new Date(v);
+}
+
+export type Amount = string | number;
+
+/** معرّف اختياري: فارغ = null، وإلا يجب أن يكون UUID. */
+export function optionalUuid(v: string | null | undefined, label: string): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  assertUuid(v, label);
+  return v;
+}
+
+/** مبلغ اختياري بنص عشري (حتى 4 خانات) — الحدود الدقيقة لعملة المتجر تُفرض في قاعدة البيانات. */
+export function moneyText(v: Amount | null | undefined, label: string): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  parseDecimal(v, MONEY_SCALE, label);
+  return typeof v === "number" ? String(v) : v.trim();
+}
+
+/** مبلغ موجب إلزامي. */
+export function positiveMoney(v: Amount | null | undefined, label: string): string {
+  const text = moneyText(v, label);
+  if (text === null || parseDecimal(text, MONEY_SCALE, label) <= BigInt(0)) {
+    throw new DomainError("VALIDATION", `${label} يجب أن يكون موجباً`);
+  }
+  return text;
+}
+
+/** سعر صرف موجب (حتى 10 خانات عشرية). */
+export function rateText(v: Amount | null | undefined, label = "سعر الصرف"): string {
+  const raw = v === undefined || v === null ? "" : String(v).trim();
+  if (!/^\d{1,10}(\.\d{1,10})?$/.test(raw) || parseDecimal(raw, RATE_SCALE, label) <= BigInt(0)) {
+    throw new DomainError("VALIDATION", `${label} رقم موجب (حتى 10 خانات عشرية)`);
+  }
+  return raw;
+}
+
+export function optionalDate(v: string | null | undefined, label?: string): string | null {
+  return v ? assertIsoDate(v, label) : null;
+}
+
+export function optionalText(v: string | null | undefined, max: number, label: string): string | null {
+  const t = v?.trim();
+  if (!t) return null;
+  if (t.length > max) throw new DomainError("VALIDATION", `${label} يتجاوز ${max} حرفاً`);
+  return t;
 }

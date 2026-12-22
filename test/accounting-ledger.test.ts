@@ -95,7 +95,7 @@ describe("bootstrap: every store gets its books", () => {
     expect(settings).toMatchObject({ baseCurrency: "SYP", decimals: 2, costingMethod: "avco", uiLevel: "basic", activatedAt: null, lockDate: null });
 
     const accounts = await listAccounts(st.owner, st.tenantId);
-    expect(accounts).toHaveLength(33);
+    expect(accounts).toHaveLength(35); // 33 + حسابا الشيكات (0050)
     expect(accounts.map((a) => a.systemKey).sort()).toEqual([...SYSTEM_ACCOUNT_KEYS].sort());
     const byKey = (k: string) => accounts.find((a) => a.systemKey === k)!;
     expect(byKey("cash")).toMatchObject({ code: "1111", path: "1/11/111/1111", depth: 3, type: "asset", normalSide: "debit", cashKind: "cash" });
@@ -112,7 +112,7 @@ describe("bootstrap: every store gets its books", () => {
     await withTenant(db.owner, s.tenant.id, (tx) => tx.query("SELECT app.acc_bootstrap_tenant($1)", [s.tenant.id]));
     const n = await withTenant(db.app, s.tenant.id, async (tx) =>
       (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM acc_accounts")).rows[0]!.n);
-    expect(n).toBe(33);
+    expect(n).toBe(35);
   });
 
   it("automatic setup leaves no trace in the store's audit log (the module stays invisible)", async () => {
@@ -535,7 +535,7 @@ describe("the accounting UI is opt-in per store", () => {
     expect((await getEnabledFeatures(st.owner, st.tenantId)).has("accounting")).toBe(false);
     expect((await getEnabledFeatures(st.owner, st.tenantId)).has("returns")).toBe(true); // بقية الميزات كما هي
     expect((await adminListTenants(db.owner)).find((t) => t.id === st.tenantId)?.disabled).toContain("accounting");
-    expect(await listAccounts(st.owner, st.tenantId)).toHaveLength(33); // الدفاتر موجودة والوحدة مخفية
+    expect(await listAccounts(st.owner, st.tenantId)).toHaveLength(35); // الدفاتر موجودة والوحدة مخفية
 
     await adminSetFeature(db.owner, st.tenantId, "accounting", true);
     expect((await getEnabledFeatures(st.owner, st.tenantId)).has("accounting")).toBe(true);

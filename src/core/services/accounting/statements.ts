@@ -40,6 +40,8 @@ async function balancesByType(
   types: readonly AccountType[],
   from: string | null,
   to: string | null,
+  /** قائمة الدخل تستبعد قيود الإقفال السنوي (وعكسها) فتبقى أرباح السنة ظاهرة بعد إقفالها. */
+  excludeClosing = false,
 ): Promise<(StatementRow & { type: AccountType })[]> {
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{ id: string; code: string; name: string; system_key: string | null; account_type: AccountType; amount: string }>(
@@ -50,10 +52,12 @@ async function balancesByType(
          JOIN acc_accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
         WHERE a.account_type = ANY ($1::text[])
           AND ($2::date IS NULL OR e.entry_date >= $2::date) AND ($3::date IS NULL OR e.entry_date <= $3::date)
+          AND NOT ($4 AND (e.source_type = 'closing' OR (e.source_type = 'reversal' AND EXISTS (
+                SELECT 1 FROM acc_journal_entries c WHERE c.tenant_id = e.tenant_id AND c.id = e.reverses_entry_id AND c.source_type = 'closing'))))
         GROUP BY a.tenant_id, a.id
        HAVING sum(l.debit - l.credit) <> 0
         ORDER BY a.path`,
-      [types, from, to],
+      [types, from, to, excludeClosing],
     );
     return rows.map((r) => ({
       accountId: r.id, code: r.code, name: r.name, systemKey: r.system_key, type: r.account_type,
@@ -80,7 +84,7 @@ const SALES_KEYS = new Set(["sales", "sales_returns", "sales_discount"]);
 
 export async function incomeStatement(db: Database, tenantId: string, opts: { from?: string; to?: string } = {}): Promise<IncomeStatement> {
   const { from, to } = range(opts.from, opts.to);
-  const rows = await balancesByType(db, tenantId, ["income", "expense"], from, to);
+  const rows = await balancesByType(db, tenantId, ["income", "expense"], from, to, true);
   const income = rows.filter((r) => r.type === "income").map(strip);
   const expenses = rows.filter((r) => r.type === "expense").map(strip);
   const netSales = sum(income.filter((r) => r.systemKey && SALES_KEYS.has(r.systemKey)));

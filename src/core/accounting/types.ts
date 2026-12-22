@@ -31,7 +31,17 @@ export function isUiLevel(v: unknown): v is UiLevel {
 }
 
 /** مصدر القيد (مطابق لقيد CHECK في acc_journal_entries). */
-export type EntrySource = "manual" | "reversal" | "opening" | "stock_movement" | "invoice" | "voucher" | "closing";
+export type EntrySource =
+  | "manual"
+  | "reversal"
+  | "opening"
+  | "stock_movement"
+  | "invoice"
+  | "voucher"
+  | "closing"
+  | "cheque"
+  | "exchange"
+  | "revaluation";
 
 export const ENTRY_SOURCE_LABELS: Readonly<Record<EntrySource, string>> = {
   manual: "قيد يدوي",
@@ -41,6 +51,9 @@ export const ENTRY_SOURCE_LABELS: Readonly<Record<EntrySource, string>> = {
   invoice: "فاتورة",
   voucher: "سند",
   closing: "قيد إقفال",
+  cheque: "شيك",
+  exchange: "تحويل وصرافة",
+  revaluation: "إعادة تقييم عملة",
 };
 
 /** مفاتيح حسابات النظام في الشجرة الافتراضية (app.acc_bootstrap_tenant). */
@@ -78,5 +91,7 @@ export const SYSTEM_ACCOUNT_KEYS = [
   "purchase_price_variance",
   "fx_difference",
   "general_expense",
+  "cheques_receivable",
+  "cheques_payable",
 ] as const;
 export type SystemAccountKey = (typeof SYSTEM_ACCOUNT_KEYS)[number];

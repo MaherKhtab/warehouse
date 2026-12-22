@@ -57,7 +57,7 @@ beforeAll(async () => {
     CREATE SCHEMA auth AUTHORIZATION warehouse_owner; -- (PGlite لا يقبل GRANT CREATE ON DATABASE)
   `);
   const all = loadMigrations();
-  const before = all.filter((m) => !/^00(18|19|20)_/.test(m.name)); // كل شيء عدا المحاسبة
+  const before = all.filter((m) => !/^00(18|19|20|5\d)_/.test(m.name)); // كل شيء عدا المحاسبة (0018–0020 و005x)
   await runMigrations(ownerExecutor(), before);
 
   const hub = createPgliteHub(pg);
@@ -101,7 +101,7 @@ describe("accounting migrations as a non-superuser owner (production path)", () 
   });
 
   it("existing stores got their chart, scrap location and opening inventory at catalog cost", async () => {
-    expect(await listAccounts(liveDb, liveStore)).toHaveLength(33);
+    expect(await listAccounts(liveDb, liveStore)).toHaveLength(35);
     expect((await listLocations(liveDb, liveStore)).some((l) => l.code === "SCRAP" && l.kind === "adjustment")).toBe(true);
     const opening = (await listEntries(liveDb, liveStore, { source: "opening" }))[0]!;
     expect(opening.total).toBe("2000.0000"); // 8 × 250
@@ -134,7 +134,7 @@ describe("accounting migrations as a non-superuser owner (production path)", () 
     await addUser("newowner");
     const id = (await createTenant(app, { slug: "fresh", name: "جديد", sectors: ["warehouse"], ownerUserId: "newowner" })).id;
     const db = memberDatabase(app, "newowner", id);
-    expect(await listAccounts(db, id)).toHaveLength(33);
+    expect(await listAccounts(db, id)).toHaveLength(35);
     expect((await listLocations(db, id)).filter((l) => l.kind === "adjustment").map((l) => l.code).sort()).toEqual(["ADJUST", "SCRAP"]);
   });
 });
