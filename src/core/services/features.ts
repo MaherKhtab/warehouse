@@ -4,12 +4,12 @@ import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
 import { isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import { FEATURE_IDS, OPT_IN_FEATURES, featureLabel, isFeatureId, type FeatureId } from "../features";
-import { TERMS, inEdition } from "../edition";
+import { TERMS, defaultOnInEdition, inEdition } from "../edition";
 import { adminEdit, type AdminActor, type EditMode } from "./customization";
 
 /** هل الميزة مفعّلة حسب أسطر tenant_features؟ العادية: ما لم تُقفل صراحةً. المقفلة افتراضياً: ما فُتحت صراحةً. */
 export function isFeatureOn(feature: FeatureId, explicit: ReadonlyMap<string, boolean>): boolean {
-  return explicit.get(feature) ?? !OPT_IN_FEATURES.has(feature);
+  return explicit.get(feature) ?? (!OPT_IN_FEATURES.has(feature) || defaultOnInEdition(feature));
 }
 
 /** الميزات المفعّلة للمتجر: ميزات الإصدار الجاري المفتوحة (انظر isFeatureOn). */
@@ -87,7 +87,7 @@ export async function adminListTenants(adminDb: Database): Promise<TenantFeature
       // المقفلة افتراضياً تظهر مقفلة ما لم تُفتح صراحةً
       disabled: [
         ...(r.disabled ?? []).filter(isFeatureId),
-        ...[...OPT_IN_FEATURES].filter((f) => !(r.enabled ?? []).includes(f) && !(r.disabled ?? []).includes(f)),
+        ...[...OPT_IN_FEATURES].filter((f) => !defaultOnInEdition(f) && !(r.enabled ?? []).includes(f) && !(r.disabled ?? []).includes(f)),
       ],
       ownerEmails: r.owner_emails ?? [],
       ownerName: r.owner_name,

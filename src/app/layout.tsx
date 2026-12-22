@@ -138,6 +138,25 @@ const HOME_SIMPLE_NAV: readonly NavDef[] = [
 ];
 
 const HOME = EDITION.id === "homeware";
+const ACC = EDITION.id === "accounting";
+
+// «كايروس للمحاسبة»: قائمة واحدة قصيرة بلغة صاحب المحل — البيع والمال أولاً، والمخزون بقدر ما تحتاجه الفاتورة.
+const ACC_NAV: readonly NavDef[] = [
+  { section: "اليوم", href: "/accounting", label: "لوحة الحسابات", icon: "dashboard", min: "manager", feature: "accounting" },
+  { section: "اليوم", href: "/accounting/pos", label: "نقطة البيع", icon: "cart", min: "staff", feature: "accounting" },
+  { section: "اليوم", href: "/accounting/invoices", label: "الفواتير", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "اليوم", href: "/accounting/vouchers", label: "القبض والدفع", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/treasury", label: "الصناديق والدولار", icon: "percent", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/cheques", label: "الشيكات", icon: "clipboard", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/installments", label: "الأقساط", icon: "history", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/quotes", label: "عروض الأسعار", icon: "tag", min: "manager", feature: "accounting" },
+  { section: "الناس والبضاعة", href: "/accounting/parties", label: "العملاء والموردون", icon: "members", min: "manager", feature: "accounting" },
+  { section: "الناس والبضاعة", href: "/catalog", label: "الأصناف والأسعار", icon: "catalog", min: "staff" },
+  { section: "الناس والبضاعة", href: "/stock", label: "المخزون", icon: "stock", min: "staff" },
+  { section: "النتائج", href: "/accounting/reports", label: "الأرباح والتقارير", icon: "report", min: "manager", feature: "accounting" },
+  { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
+  { section: "الإدارة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },
+];
 
 // صفحات المحاسبة الداخلية في بحث المساعد (حين تظهر «المحاسبة» في التنقل)
 const ACCOUNTING_PAGES: readonly { href: string; label: string }[] = [
@@ -168,7 +187,7 @@ async function navItems(): Promise<NavItem[] | null> {
   if (!ctx) return admin ? adminItem : [{ href: "/stores", label: TERMS.myPlaces, icon: "stores" }];
   const features = await getFeatures();
   const simple = (await getUiMode()) === "simple";
-  const source: readonly NavDef[] = HOME ? (simple ? HOME_SIMPLE_NAV : HOME_NAV) : simple ? SIMPLE_NAV : NAV;
+  const source: readonly NavDef[] = ACC ? ACC_NAV : HOME ? (simple ? HOME_SIMPLE_NAV : HOME_NAV) : simple ? SIMPLE_NAV : NAV;
   const itemCount = HOME ? await countActiveVariants(ctx.db, ctx.tenant.id) : 0;
   return [
     ...source.filter((n) => hasRole(ctx.role, n.min) && (!n.feature || features.has(n.feature))).map(({ href, label, icon, section, count }) => ({

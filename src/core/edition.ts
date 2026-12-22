@@ -1,6 +1,6 @@
 // الإصدار التجاري الجاري تشغيله. النواة تخدم كل القطاعات، لكن كل إصدار يُباع منفصلاً كموقع مستقل:
 // يُختار بالمتغير NEXT_PUBLIC_APP_EDITION عند البناء (انظر editions.ts وDEPLOY.md) — بلا تغيير في النواة.
-import { editionHasFeature, resolveEdition } from "./editions";
+import { editionDefaultOn, editionHasFeature, resolveEdition } from "./editions";
 import type { FeatureId } from "./features";
 import type { SectorId } from "./presets/types";
 
@@ -21,4 +21,9 @@ export function visibleSectors(tenantSectors: readonly SectorId[]): SectorId[] {
 /** هل الميزة ضمن الإصدار الجاري؟ (ما خارجه لا يظهر في الواجهة ولا تقبله الإجراءات ولا الـ API). */
 export function inEdition(feature: FeatureId): boolean {
   return editionHasFeature(EDITION, feature);
+}
+
+/** ميزة «مقفلة افتراضياً» لكنها أساس الإصدار الجاري (المحاسبة في «كايروس للمحاسبة»). */
+export function defaultOnInEdition(feature: FeatureId): boolean {
+  return editionDefaultOn(EDITION, feature);
 }

@@ -4,7 +4,7 @@
 import type { FeatureId } from "./features";
 import type { SectorId } from "./presets/types";
 
-export type EditionId = "warehouse" | "homeware";
+export type EditionId = "warehouse" | "homeware" | "accounting";
 
 /** كلمات المكان في الواجهة (مستودع / متجر) — كل نص يراه الزبون يأخذ كلمته من هنا. */
 export interface EditionTerms {
@@ -48,6 +48,10 @@ export interface EditionDef {
   readonly localDbDir: string;
   /** الميزات المعروضة والمسموحة في هذا الإصدار ("all" = كل الكتالوج). ما خارجها لا يُرى ولا يُنفَّذ. */
   readonly features: "all" | readonly FeatureId[];
+  /** ميزات «مقفلة افتراضياً» في الكتالوج لكنها أساس هذا الإصدار، فتُفتح لكل متجر فيه ما لم تُقفل صراحةً. */
+  readonly defaultOn?: readonly FeatureId[];
+  /** صفحة البداية للمستخدم المسجل (الافتراضي: لوحة التحكم /). */
+  readonly homePath?: string;
   /** إظهار شاشة اختيار/تبديل القطاعات (معطّل في الإصدارات المنفصلة). */
   readonly showSectorSetup: boolean;
   readonly terms: EditionTerms;
@@ -135,6 +139,45 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
       namePlaceholder: "أدوات النور المنزلية",
     },
   },
+  // «كايروس للمحاسبة»: المحاسبة موقعاً مستقلاً للعميل الذي يطلبها وحدها — فواتير ونقطة بيع وصناديق بالليرة والدولار
+  // وشيكات وأقساط، مع مخزون بسيط للأصناف. نفس النواة والدفتر، وقاعدة بيانات منفصلة.
+  accounting: {
+    id: "accounting",
+    sector: "warehouse",
+    name: "كايروس للمحاسبة",
+    fullName: "كايروس للمحاسبة — محاسبة المتاجر بالليرة والدولار",
+    tagline: "محاسبة متجرك بالليرة والدولار",
+    shareTitle: "كايروس للمحاسبة — فواتير وصندوق وشيكات وأقساط بالعربية",
+    shareDescription: "بِع بالباركود أو بالصوت، تابع الليرة والدولار في صناديقك، ذكّر زبائنك بالأقساط والشيكات بواتساب — وأرباحك الحقيقية لحظة بلحظة.",
+    ogImage: "/brand/accounting/og.jpg",
+    ogAlt: "كايروس للمحاسبة — حساباتك كلها في مكان واحد",
+    themeColor: "#0e2a47",
+    icons: {
+      svg: "/brand/accounting/icon.svg",
+      apple: "/brand/accounting/apple-icon.png",
+      png192: "/brand/accounting/icon-192.png",
+      png512: "/brand/accounting/icon-512.png",
+      maskable: "/brand/accounting/icon-maskable-512.png",
+    },
+    cookiePrefix: "kairos-acc",
+    localDbDir: "pglite-accounting",
+    features: ["accounting", "returns", "transfers", "cycle_counts", "uom", "labels", "voice", "offline", "analytics", "audit_log", "export"],
+    defaultOn: ["accounting"],
+    homePath: "/accounting",
+    showSectorSetup: false,
+    terms: {
+      place: "متجر",
+      placeAcc: "متجراً",
+      thePlace: "المتجر",
+      yourPlace: "متجرك",
+      places: "المتاجر",
+      myPlaces: "متاجري",
+      siteKind: "فرع أو مخزن",
+      sites: "فروع",
+      theSites: "الفروع",
+      namePlaceholder: "مؤسسة النور التجارية",
+    },
+  },
 };
 
 export function isEditionId(v: unknown): v is EditionId {
@@ -152,4 +195,9 @@ export function resolveEdition(raw: string | undefined): EditionDef {
 /** هل الميزة جزء من هذا الإصدار؟ */
 export function editionHasFeature(edition: EditionDef, feature: FeatureId): boolean {
   return edition.features === "all" || edition.features.includes(feature);
+}
+
+/** هل الميزة مفتوحة افتراضياً في هذا الإصدار رغم أنها «مقفلة افتراضياً» في الكتالوج؟ */
+export function editionDefaultOn(edition: EditionDef, feature: FeatureId): boolean {
+  return edition.defaultOn?.includes(feature) ?? false;
 }

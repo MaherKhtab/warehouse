@@ -5,6 +5,7 @@ import { DEMO_DOCK } from "@/core/dashboard/demo-dock";
 import { EDITION, TERMS } from "@/core/edition";
 import { getShowroomItems } from "@/core/services/showroom";
 import { HomewareLanding } from "@/components/marketing/HomewareLanding";
+import { AccountingLanding } from "@/components/marketing/AccountingLanding";
 import { Tilt3D } from "@/components/motion3d/Tilt3D";
 import { Showroom3D } from "@/components/showroom3d/Showroom3D";
 import { hasRole, type MemberRole } from "@/core/roles";
@@ -308,7 +309,16 @@ function Landing() {
 
 async function HomeContent() {
   const session = await getSession();
-  if (session) return <Dashboard />;
+  if (session) {
+    // إصدار بصفحة بداية خاصة (المحاسبة): المسجل يذهب إليها مباشرة متى كان داخل متجر
+    if (EDITION.homePath) {
+      const ctx = await getStoreContext();
+      // الموظف يبدأ من نقطة البيع، والإدارة من لوحة الحسابات
+      if (ctx) redirect(ctx.role === "staff" && EDITION.id === "accounting" ? "/accounting/pos" : EDITION.homePath);
+    }
+    return <Dashboard />;
+  }
+  if (EDITION.id === "accounting") return <AccountingLanding />;
   return EDITION.id === "homeware" ? <HomewareLanding /> : <Landing />;
 }
 

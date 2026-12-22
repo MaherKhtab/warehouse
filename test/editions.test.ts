@@ -137,3 +137,35 @@ describe("showroom from the store's own catalog", () => {
     expect(await getShowroomItems(memberDatabase(db.app, other.id, t2.id), t2.id)).toEqual([]);
   });
 });
+
+describe("the standalone accounting edition («كايروس للمحاسبة»)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("has its own identity and keeps the store tools an accounting client needs, without the WMS", () => {
+    const a = EDITIONS.accounting;
+    expect(a.name).toBe("كايروس للمحاسبة");
+    expect(a.cookiePrefix).not.toBe(EDITIONS.warehouse.cookiePrefix);
+    expect(a.localDbDir).not.toBe(EDITIONS.homeware.localDbDir);
+    expect(a.homePath).toBe("/accounting");
+    for (const f of WMS_ONLY) expect(editionHasFeature(a, f), f).toBe(false);
+    for (const f of ["accounting", "voice", "offline", "export", "returns"] as const) expect(editionHasFeature(a, f), f).toBe(true);
+    expect(Object.values(a.icons).every((p) => p.startsWith("/brand/accounting/"))).toBe(true);
+    expect(JSON.stringify({ ...a.terms, n: a.name, f: a.fullName, t: a.tagline, d: a.shareDescription })).not.toMatch(/مستودع/);
+  });
+
+  it("accounting is on by default there (opt-in elsewhere), and the owner can still switch it off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_EDITION", "accounting");
+    vi.resetModules();
+    const { isFeatureOn } = await import("../src/core/services/features");
+    expect(isFeatureOn("accounting", new Map())).toBe(true);
+    expect(isFeatureOn("accounting", new Map([["accounting", false]]))).toBe(false);
+    vi.unstubAllEnvs();
+    vi.stubEnv("NEXT_PUBLIC_APP_EDITION", "warehouse");
+    vi.resetModules();
+    const w = await import("../src/core/services/features");
+    expect(w.isFeatureOn("accounting", new Map())).toBe(false);
+  });
+});

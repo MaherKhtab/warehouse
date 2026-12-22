@@ -330,6 +330,18 @@ export function Icon({ name, className = "size-5", ...rest }: { name: IconName }
 
 /** علامة الإصدار: «المستودع» باب رصيف بطرد، و«منزلي» سقف بيت ذهبي فوق قِدر على ليل كحلي. */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
+  if (EDITION.id === "accounting") {
+    // «كايروس للمحاسبة»: ورقة حساب بخط ربح فيروزي ونقطة ذهبية على كحلي
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
+        <rect width="32" height="32" rx="9" fill="#0E2A47" />
+        <rect x="8" y="7" width="16" height="19" rx="3" fill="#F4F7F9" />
+        <path d="M11.5 12h9M11.5 15.5h6" stroke="#0E2A47" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M11 21.5l3-2.6 2.4 1.8 4.6-4" fill="none" stroke="#14B8A6" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="23.5" cy="8.5" r="3" fill="#F6C567" />
+      </svg>
+    );
+  }
   if (EDITION.id === "homeware") {
     return (
       <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>

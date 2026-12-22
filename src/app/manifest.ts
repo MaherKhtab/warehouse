@@ -12,6 +12,10 @@ const SHORTCUTS: Record<EditionId, MetadataRoute.Manifest["shortcuts"]> = {
     { name: "تسجيل بيع أو استلام", short_name: "الحركات", description: "بيع، استلام من المورد، نقل بين الفروع، وجرد", url: "/stock" },
     { name: "الأصناف والأطقم", short_name: "الأصناف", description: "الألوان والأطقم والأجهزة بكفالتها", url: "/catalog" },
   ],
+  accounting: [
+    { name: "نقطة البيع", short_name: "بيع", description: "بيع سريع بالباركود أو بالصوت", url: "/accounting/pos" },
+    { name: "قبض أو صرف", short_name: "سند", description: "سند قبض من عميل أو صرف لمورد", url: "/accounting/vouchers" },
+  ],
 };
 
 export default function manifest(): MetadataRoute.Manifest {

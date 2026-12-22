@@ -5,10 +5,10 @@
 // المستودع يبقى على أوامره المعتادة (npm run dev → 3100)، فيعمل الموقعان معاً بجلسات منفصلة.
 import { spawn } from "node:child_process";
 
-const PORTS = { warehouse: "3100", homeware: "3300" };
+const PORTS = { warehouse: "3100", homeware: "3300", accounting: "3500" };
 const [edition, command] = process.argv.slice(2);
 if (!Object.hasOwn(PORTS, edition) || !["dev", "build", "start"].includes(command)) {
-  console.error("usage: node scripts/edition.mjs <warehouse|homeware> <dev|build|start>");
+  console.error("usage: node scripts/edition.mjs <warehouse|homeware|accounting> <dev|build|start>");
   process.exit(1);
 }
 const args = command === "build" ? ["next", "build"] : ["next", command, "-p", PORTS[edition]];

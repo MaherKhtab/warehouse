@@ -52,3 +52,28 @@ services:
         sync: false
       - key: PLATFORM_ADMIN_EMAILS
         sync: false
+
+  # «كايروس للمحاسبة» — المحاسبة موقعاً مستقلاً للعميل الذي يطلبها وحدها. نفس الكود بإصدار accounting، وقاعدة Neon مستقلة.
+  - type: web
+    name: kairos-accounting
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:migrate && npx next start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: accounting
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
