@@ -7,6 +7,7 @@ import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/membershi
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
 import { ServiceWorkerRegistrar } from "@/components/offline/ServiceWorkerRegistrar";
 import { SoundToggle } from "@/components/ui/SoundToggle";
+import { VoiceAssistant } from "@/components/voice/VoiceAssistant";
 import { MobileNav, SideNav, type NavItem } from "@/components/shell/Navigation";
 import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
 import { signOutAction } from "@/server/actions/auth";
@@ -137,6 +138,18 @@ const HOME_SIMPLE_NAV: readonly NavDef[] = [
 ];
 
 const HOME = EDITION.id === "homeware";
+
+// صفحات المحاسبة الداخلية في بحث المساعد (حين تظهر «المحاسبة» في التنقل)
+const ACCOUNTING_PAGES: readonly { href: string; label: string }[] = [
+  { href: "/accounting/invoices", label: "الفواتير — بيع وشراء ومرتجعات" },
+  { href: "/accounting/quotes", label: "عروض الأسعار" },
+  { href: "/accounting/vouchers", label: "سند قبض أو صرف" },
+  { href: "/accounting/treasury", label: "الصناديق والعملات والصرافة" },
+  { href: "/accounting/cheques", label: "الشيكات" },
+  { href: "/accounting/installments", label: "الأقساط والمتأخرات" },
+  { href: "/accounting/parties", label: "العملاء والموردون وكشوف الحساب" },
+  { href: "/accounting/reports", label: "التقارير المالية — الأرباح والميزانية" },
+];
 const countFmt = new Intl.NumberFormat("en-US");
 
 /** عناصر التنقل حسب الجلسة الموثّقة والدور في المتجر النشط وميزاته. */
@@ -352,6 +365,14 @@ async function TopBar() {
         </Link>
         <span className="ms-auto flex items-center gap-2 sm:gap-3">
           {ctx ? <SyncIndicator userId={session.user.id} tenantId={ctx.tenant.id} /> : null}
+          {ctx && items ? (
+            <VoiceAssistant
+              pages={[
+                ...items.map((i) => ({ href: i.href, label: i.label })),
+                ...(items.some((i) => i.href === "/accounting") ? ACCOUNTING_PAGES : []),
+              ]}
+            />
+          ) : null}
           <SoundToggle />
           {admin && !ctx ? (
             <Link

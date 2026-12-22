@@ -11,13 +11,15 @@ import { setCashierMode, updateAccountingSettings } from "@/core/services/accoun
 import { applyChequeAction, registerCheque, type ChequeAction } from "@/core/services/accounting/cheques";
 import { cancelInstallmentPlan, createInstallmentPlan } from "@/core/services/accounting/installments";
 import { convertQuote, saveQuote, setQuoteStatus } from "@/core/services/accounting/quotes";
-import { createCashAccount, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
+import { createCashAccount, latestRates, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
+import { getAccountingSettings } from "@/core/services/accounting/settings";
+import { assistantQuery } from "@/core/services/assistant";
 import { today as storeToday } from "@/core/services/accounting/shared";
 import { isUiLevel } from "@/core/accounting/types";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
-import { requireFeature } from "../auth/session";
-import { redirect } from "next/navigation";
+import { getFeatures, requireFeature, requireStore as requireStoreForAssistant } from "../auth/session";
+import { redirect, unstable_rethrow } from "next/navigation";
 
 function done(message: string): ActionState {
   revalidatePath("/accounting", "layout");
@@ -502,5 +504,37 @@ export async function reopenFiscalYearAction(_prev: ActionState, fd: FormData): 
     return done(`أُلغي إقفال السنة المنتهية في ${yearEnd}`);
   } catch (error) {
     return toErrorState(error);
+  }
+}
+
+// ═══════════════ المساعد الصوتي والبحث الشامل ═══════════════
+
+export interface AssistantResponse {
+  ok: boolean;
+  result?: import("@/core/services/assistant").AssistantResult;
+  /** سعر الدولار الأخير (للحاسبة الصوتية). */
+  usdRate?: number | null;
+  currency?: string;
+}
+
+/** بحث المساعد: الأصناف لكل عضو؛ الأرصدة والمبيعات والفواتير للمدير فأعلى حين تكون المحاسبة مفتوحة. */
+export async function assistantSearchAction(query: string): Promise<AssistantResponse> {
+  try {
+    const ctx = await requireStoreForAssistant();
+    const features = await getFeatures();
+    const accounting = features.has("accounting") && (ctx.role === "owner" || ctx.role === "manager");
+    const settings = await getAccountingSettings(ctx.db, ctx.tenant.id).catch(() => null);
+    const [result, rates] = await Promise.all([
+      assistantQuery(ctx.db, ctx.tenant.id, String(query ?? ""), {
+        accounting,
+        day: storeToday(settings?.timezone),
+        currency: settings?.baseCurrency ?? "",
+      }),
+      features.has("accounting") ? latestRates(ctx.db, ctx.tenant.id).catch(() => ({}) as Record<string, string>) : Promise.resolve({} as Record<string, string>),
+    ]);
+    return { ok: true, result, usdRate: rates.USD ? Number(rates.USD) : null, currency: settings?.baseCurrency };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { ok: false };
   }
 }

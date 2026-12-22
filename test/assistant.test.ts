@@ -1,0 +1,62 @@
+// المساعد الصوتي والبحث الشامل: مطابقة عربية مرنة، أجوبة قصيرة، وعدم كشف الأرصدة لمن لا يملكها.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { memberDatabase } from "../src/core/db/tenant-context";
+import type { Database } from "../src/core/db/types";
+import { listAccounts } from "../src/core/services/accounting/accounts";
+import { postInvoice } from "../src/core/services/accounting/documents";
+import { createParty } from "../src/core/services/accounting/parties";
+import { assistantQuery } from "../src/core/services/assistant";
+import { createProductTemplate, createProductVariant } from "../src/core/services/catalog";
+import { receiveStock } from "../src/core/services/inventory";
+import { createLocation } from "../src/core/services/locations";
+import { createTenant } from "../src/core/services/tenants";
+import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
+
+let db: TestDb;
+let odb: Database;
+let tenantId: string;
+const day = new Date().toISOString().slice(0, 10);
+const opts = { accounting: true, day, currency: "SYP" };
+
+beforeAll(async () => {
+  db = await createTestDb();
+  const o = await createTestUser(db, "owner");
+  tenantId = (await createTenant(db.app, { slug: "asst", name: "مساعد", sectors: ["warehouse"], ownerUserId: o.id })).id;
+  odb = memberDatabase(db.app, o.id, tenantId);
+  const wh = await createLocation(odb, tenantId, { code: "WH1", name: "المحل", kind: "warehouse" });
+  const t = await createProductTemplate(odb, tenantId, { sector: "warehouse", name: "طقم كاسات", basePrice: 2500, baseCost: 1000 });
+  const v = await createProductVariant(odb, tenantId, { templateId: t.id, sku: "GL-6" });
+  await receiveStock(odb, tenantId, { variantId: v.id, locationId: wh.id, quantity: 12, unitCost: "1000" });
+  const customer = (await createParty(odb, tenantId, { kind: "customer", code: "C1", name: "أبو أحمد" })).id;
+  const acc = Object.fromEntries((await listAccounts(odb, tenantId)).filter((a) => a.systemKey).map((a) => [a.systemKey as string, a.id]));
+  await postInvoice(odb, tenantId, { kind: "sale", paymentMode: "credit", partyId: customer, locationId: wh.id, lines: [{ variantId: v.id, quantity: 2, unitPrice: "2500" }] });
+  await postInvoice(odb, tenantId, { kind: "sale", paymentMode: "cash", cashAccountId: acc.cash, locationId: wh.id, lines: [{ variantId: v.id, quantity: 1, unitPrice: "2500" }] });
+}, 60_000);
+
+afterAll(async () => {
+  await db.close();
+});
+
+describe("assistant", () => {
+  it("finds items by Arabic name regardless of hamza, ta marbuta or the article, and by SKU", async () => {
+    const r = await assistantQuery(odb, tenantId, "كاسات", opts);
+    expect(r.items[0]).toMatchObject({ sku: "GL-6", name: "طقم كاسات", onHand: "9.0000" });
+    expect((await assistantQuery(odb, tenantId, "gl-6", opts)).items).toHaveLength(1);
+    expect((await assistantQuery(odb, tenantId, "الكاسات", opts)).items).toHaveLength(1);
+  });
+
+  it("answers balance, sales, cash and stock questions", async () => {
+    expect((await assistantQuery(odb, tenantId, "رصيد ابو احمد", opts)).answer?.text).toBe("على أبو أحمد 5,000 SYP");
+    expect((await assistantQuery(odb, tenantId, "مبيعات اليوم", opts)).answer?.text).toBe("مبيعات اليوم 7,500 SYP في 2 فاتورة");
+    expect((await assistantQuery(odb, tenantId, "كم في الصندوق", opts)).answer?.text).toBe("في الصناديق والبنوك 2,500 SYP");
+    expect((await assistantQuery(odb, tenantId, "كم بقي من طقم الكاسات", opts)).answer?.text).toBe("المتوفر من طقم كاسات: 9 قطعة".replace("قطعة", (await assistantQuery(odb, tenantId, "كاسات", opts)).items[0]!.unit));
+    expect((await assistantQuery(odb, tenantId, "S-1", opts)).invoices[0]).toMatchObject({ number: "S-1", party: "أبو أحمد" });
+  });
+
+  it("without accounting access it searches items only and reveals no balances", async () => {
+    const r = await assistantQuery(odb, tenantId, "رصيد ابو احمد", { ...opts, accounting: false });
+    expect(r.parties).toEqual([]);
+    expect(r.answer).toBeNull();
+    expect((await assistantQuery(odb, tenantId, "مبيعات اليوم", { ...opts, accounting: false })).answer).toBeNull();
+  });
+});
