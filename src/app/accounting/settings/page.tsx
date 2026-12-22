@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { COMMON_CURRENCIES } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, UI_LEVELS } from "@/core/accounting/types";
 import { listTaxRules } from "@/core/services/accounting/parties";
-import { createTaxRuleAction, saveAccountingSettingsAction, toggleTaxRuleAction } from "@/server/actions/accounting";
+import { createTaxRuleAction, saveAccountingSettingsAction, setCashierModeAction, toggleTaxRuleAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
@@ -28,6 +28,23 @@ async function SettingsContent() {
   return (
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/settings" />
+      <Card
+        title="وضع الكاشير"
+        icon="cart"
+        description="يسمح للموظف ببيع البضاعة من «نقطة البيع» وقبض المبالغ من العملاء فقط — بلا مشتريات ولا مرتجعات ولا مصروفات ولا تقارير مالية."
+        action={
+          <ActionButton
+            action={setCashierModeAction}
+            fields={{ on: settings.cashierStaff ? "0" : "1" }}
+            label={settings.cashierStaff ? "إيقاف وضع الكاشير" : "تفعيل وضع الكاشير"}
+            variant={settings.cashierStaff ? "ghost" : "primary"}
+          />
+        }
+      >
+        <p className="text-sm text-ink-600">
+          الحالة: <Badge tone={settings.cashierStaff ? "emerald" : "neutral"}>{settings.cashierStaff ? "مفعّل — الموظفون يبيعون ويقبضون" : "متوقف — البيع للمدير والمالك"}</Badge>
+        </p>
+      </Card>
       <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
         <Card title="الإعدادات العامة" icon="setup">
           <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>

@@ -6,12 +6,18 @@ import { createAccount, updateAccount } from "@/core/services/accounting/account
 import { postInvoice, postVoucher, type InvoiceKind, type PaymentMode } from "@/core/services/accounting/documents";
 import { postManualEntry, reverseEntry } from "@/core/services/accounting/journal";
 import { createParty, createTaxRule, setTaxRuleActive, type PartyKind } from "@/core/services/accounting/parties";
-import { closePeriod, reopenPeriod } from "@/core/services/accounting/periods";
-import { updateAccountingSettings } from "@/core/services/accounting/settings";
+import { closeFiscalYear, closePeriod, reopenFiscalYear, reopenPeriod } from "@/core/services/accounting/periods";
+import { setCashierMode, updateAccountingSettings } from "@/core/services/accounting/settings";
+import { applyChequeAction, registerCheque, type ChequeAction } from "@/core/services/accounting/cheques";
+import { cancelInstallmentPlan, createInstallmentPlan } from "@/core/services/accounting/installments";
+import { convertQuote, saveQuote, setQuoteStatus } from "@/core/services/accounting/quotes";
+import { createCashAccount, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
+import { today as storeToday } from "@/core/services/accounting/shared";
 import { isUiLevel } from "@/core/accounting/types";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireFeature } from "../auth/session";
+import { redirect } from "next/navigation";
 
 function done(message: string): ActionState {
   revalidatePath("/accounting", "layout");
@@ -159,7 +165,8 @@ export async function postReturnAction(_prev: ActionState, fd: FormData): Promis
 
 export async function postVoucherAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await requireFeature("accounting", "manager");
+    // الموظف يقبض من العملاء في وضع الكاشير (تفرضه قاعدة البيانات)؛ الباقي للمدير
+    const ctx = await requireFeature("accounting", "staff");
     const target = text(fd, "target"); // party:<id> أو account:<id>
     const [type, id] = target.split(":");
     const invoiceId = optionalText(fd, "invoiceId");
@@ -171,12 +178,13 @@ export async function postVoucherAction(_prev: ActionState, fd: FormData): Promi
       counterAccountId: type === "account" ? id : undefined,
       cashAccountId: text(fd, "cashAccountId"),
       amount,
+      exchangeRate: optionalText(fd, "exchangeRate"),
       memo: optionalText(fd, "memo"),
       reference: optionalText(fd, "reference"),
       idempotencyKey: optionalText(fd, "idempotencyKey"),
-      allocations: invoiceId ? [{ invoiceId, amount: optionalText(fd, "allocationAmount") ?? amount }] : [],
+      allocations: invoiceId ? [{ invoiceId, amount: optionalText(fd, "allocationAmount") }] : [],
     });
-    return done(`رُحّل ${v.displayNumber}`);
+    return done(v.currency ? `رُحّل ${v.displayNumber}: ${v.amountCurrency} ${v.currency} = ${v.amount}` : `رُحّل ${v.displayNumber}`);
   } catch (error) {
     return toErrorState(error);
   }
@@ -255,6 +263,243 @@ export async function reopenPeriodAction(_prev: ActionState, fd: FormData): Prom
     const ctx = await requireFeature("accounting", "owner");
     const lock = await reopenPeriod(ctx.db, ctx.tenant.id, text(fd, "month"));
     return done(lock ? `الدفاتر مقفلة الآن حتى ${lock}` : "لا توجد فترة مقفلة الآن");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+// ═══════════════ وضع الكاشير ونقطة البيع ═══════════════
+
+export async function setCashierModeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "owner");
+    const on = text(fd, "on") === "1";
+    await setCashierMode(ctx.db, ctx.tenant.id, on);
+    return done(on ? "وضع الكاشير مفعّل: الموظف يبيع ويقبض" : "أُوقف وضع الكاشير");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+/** بيع سريع من نقطة البيع: سلة أصناف، نقداً أو آجلاً لعميل. متاح للموظف في وضع الكاشير. */
+export async function posSaleAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let invoiceId: string;
+  try {
+    const ctx = await requireFeature("accounting", "staff");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount");
+    if (lines.length === 0) return fail("السلة فارغة");
+    const inv = await postInvoice(ctx.db, ctx.tenant.id, {
+      kind: "sale",
+      paymentMode: text(fd, "paymentMode") === "credit" ? "credit" : "cash",
+      partyId: optionalText(fd, "partyId"),
+      cashAccountId: optionalText(fd, "cashAccountId"),
+      locationId: text(fd, "locationId"),
+      discount: optionalText(fd, "discount"),
+      notes: optionalText(fd, "notes"),
+      idempotencyKey: optionalText(fd, "idempotencyKey"),
+      lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity ?? "", unitPrice: l.unitPrice, discount: blank(l.discount) })),
+    });
+    invoiceId = inv.id;
+    revalidatePath("/stock");
+    revalidatePath("/accounting", "layout");
+  } catch (error) {
+    return toErrorState(error);
+  }
+  redirect(`/accounting/pos?last=${invoiceId}`);
+}
+
+// ═══════════════ الخزينة والعملات ═══════════════
+
+export async function createCashAccountAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "owner");
+    const a = await createCashAccount(ctx.db, ctx.tenant.id, {
+      name: text(fd, "name"),
+      kind: text(fd, "kind") === "bank" ? "bank" : "cash",
+      currency: optionalText(fd, "currency"),
+    });
+    return done(`أُنشئ «${a.name}» برمز ${a.code}${a.currency ? ` بعملة ${a.currency}` : ""}`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function cashTransferAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const e = await postCashTransfer(ctx.db, ctx.tenant.id, {
+      date: optionalText(fd, "date"),
+      fromAccountId: text(fd, "fromAccountId"),
+      toAccountId: text(fd, "toAccountId"),
+      fromAmount: text(fd, "fromAmount"),
+      toAmount: optionalText(fd, "toAmount"),
+      memo: optionalText(fd, "memo"),
+    });
+    return done(`رُحّل التحويل (قيد ${e.number})`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function revalueCurrencyAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const r = await revalueCurrency(ctx.db, ctx.tenant.id, { currency: text(fd, "currency"), rate: text(fd, "rate"), date: optionalText(fd, "date") });
+    return done(r.entry ? `أُعيد تقييم ${r.currency} بسعر ${r.rate} (قيد ${r.entry.number} بمبلغ ${r.entry.total})` : `قيم صناديق ${r.currency} مطابقة لسعر ${r.rate}؛ سُجّل السعر`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+// ═══════════════ الشيكات ═══════════════
+
+export async function registerChequeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const c = await registerCheque(ctx.db, ctx.tenant.id, {
+      direction: text(fd, "direction") === "out" ? "out" : "in",
+      chequeNumber: text(fd, "chequeNumber"),
+      bankName: optionalText(fd, "bankName"),
+      partyId: text(fd, "partyId"),
+      amount: text(fd, "amount"),
+      issueDate: optionalText(fd, "issueDate"),
+      dueDate: text(fd, "dueDate"),
+      memo: optionalText(fd, "memo"),
+      idempotencyKey: optionalText(fd, "idempotencyKey"),
+    });
+    return done(`سُجّل الشيك ${c.displayNumber}`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function chequeActionAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const c = await applyChequeAction(ctx.db, ctx.tenant.id, text(fd, "chequeId"), text(fd, "action") as ChequeAction, {
+      date: optionalText(fd, "date"),
+      bankAccountId: optionalText(fd, "bankAccountId"),
+      partyId: optionalText(fd, "partyId"),
+    });
+    return done(`الشيك ${c.displayNumber}: تم`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+// ═══════════════ التقسيط ═══════════════
+
+export async function createInstallmentPlanAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const custom = optionalText(fd, "amounts");
+    const plan = await createInstallmentPlan(
+      ctx.db,
+      ctx.tenant.id,
+      {
+        invoiceId: text(fd, "invoiceId"),
+        count: custom ? undefined : Number(text(fd, "count")),
+        firstDue: text(fd, "firstDue"),
+        frequency: text(fd, "frequency") === "week" ? "week" : "month",
+        notes: optionalText(fd, "notes"),
+        amounts: custom ? custom.split(/[\s,،]+/).filter(Boolean) : undefined,
+      },
+      storeToday(),
+    );
+    return done(`قُسّمت الفاتورة ${plan.invoiceNumber} إلى ${plan.installments.length} أقساط`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function cancelInstallmentPlanAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    await cancelInstallmentPlan(ctx.db, ctx.tenant.id, text(fd, "planId"));
+    return done("أُلغيت خطة التقسيط؛ يمكنك إعادة الجدولة");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+// ═══════════════ عروض الأسعار ═══════════════
+
+export async function saveQuoteAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let id: string;
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "taxRuleId");
+    if (lines.length === 0) return fail("أضف صنفاً واحداً على الأقل");
+    const q = await saveQuote(ctx.db, ctx.tenant.id, {
+      id: optionalText(fd, "id"),
+      date: optionalText(fd, "date"),
+      validUntil: optionalText(fd, "validUntil"),
+      partyId: optionalText(fd, "partyId"),
+      customerName: optionalText(fd, "customerName"),
+      customerPhone: optionalText(fd, "customerPhone"),
+      locationId: optionalText(fd, "locationId"),
+      discount: optionalText(fd, "discount"),
+      notes: optionalText(fd, "notes"),
+      lines: lines.map((l) => ({ variantId: l.variantId ?? "", quantity: l.quantity ?? "", unitPrice: l.unitPrice ?? "0", discount: blank(l.discount), taxRuleId: blank(l.taxRuleId) })),
+    });
+    id = q.id;
+    revalidatePath("/accounting", "layout");
+  } catch (error) {
+    return toErrorState(error);
+  }
+  redirect(`/accounting/quotes/${id}`);
+}
+
+export async function setQuoteStatusAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const status = text(fd, "status");
+    if (status !== "draft" && status !== "sent" && status !== "cancelled") return fail("حالة غير معروفة");
+    await setQuoteStatus(ctx.db, ctx.tenant.id, text(fd, "id"), status);
+    return done("تم");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function convertQuoteAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let invoiceId: string;
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    invoiceId = await convertQuote(ctx.db, ctx.tenant.id, text(fd, "id"), {
+      date: optionalText(fd, "date"),
+      paymentMode: text(fd, "paymentMode") === "credit" ? "credit" : "cash",
+      cashAccountId: optionalText(fd, "cashAccountId"),
+      locationId: optionalText(fd, "locationId"),
+      partyId: optionalText(fd, "partyId"),
+    });
+    revalidatePath("/accounting", "layout");
+    revalidatePath("/stock");
+  } catch (error) {
+    return toErrorState(error);
+  }
+  redirect(`/accounting/invoices/${invoiceId}`);
+}
+
+// ═══════════════ الإقفال السنوي (المالك) ═══════════════
+
+export async function closeFiscalYearAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "owner");
+    const yearEnd = text(fd, "yearEnd");
+    await closeFiscalYear(ctx.db, ctx.tenant.id, yearEnd, text(fd, "lock") !== "0");
+    return done(`أُقفلت السنة المالية المنتهية في ${yearEnd} ورُحّل صافيها إلى الأرباح المحتجزة`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function reopenFiscalYearAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "owner");
+    const yearEnd = text(fd, "yearEnd");
+    await reopenFiscalYear(ctx.db, ctx.tenant.id, yearEnd);
+    return done(`أُلغي إقفال السنة المنتهية في ${yearEnd}`);
   } catch (error) {
     return toErrorState(error);
   }

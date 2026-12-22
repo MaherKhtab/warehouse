@@ -7,9 +7,21 @@ export type LineColumn =
   | { name: string; label: string; kind: "select"; options: readonly { value: string; label: string }[]; placeholder?: string; width?: string }
   | { name: string; label: string; kind: "number"; placeholder?: string; width?: string };
 
-export function LineEditor({ columns, initialRows = 2, addLabel = "سطر آخر" }: { columns: readonly LineColumn[]; initialRows?: number; addLabel?: string }) {
-  const [ids, setIds] = useState(() => Array.from({ length: initialRows }, (_, i) => i));
-  const [next, setNext] = useState(initialRows);
+export function LineEditor({
+  columns,
+  initialRows = 2,
+  addLabel = "سطر آخر",
+  initialValues,
+}: {
+  columns: readonly LineColumn[];
+  initialRows?: number;
+  addLabel?: string;
+  /** قيم ابتدائية لكل سطر (للتعديل): مفتاحها اسم العمود. */
+  initialValues?: readonly Readonly<Record<string, string>>[];
+}) {
+  const start = initialValues?.length ? initialValues.length : initialRows;
+  const [ids, setIds] = useState(() => Array.from({ length: start }, (_, i) => i));
+  const [next, setNext] = useState(start);
   const template = columns.map((c) => c.width ?? "minmax(0,1fr)").join(" ");
 
   return (
@@ -24,7 +36,7 @@ export function LineEditor({ columns, initialRows = 2, addLabel = "سطر آخر
         <div key={id} className="grid gap-2 sm:items-center" style={{ gridTemplateColumns: `${template} 2rem` }}>
           {columns.map((c) =>
             c.kind === "select" ? (
-              <select key={c.name} name={c.name} aria-label={c.label} defaultValue="" className={inputClass}>
+              <select key={c.name} name={c.name} aria-label={c.label} defaultValue={initialValues?.[id]?.[c.name] ?? ""} className={inputClass}>
                 <option value="">{c.placeholder ?? "—"}</option>
                 {c.options.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -33,7 +45,15 @@ export function LineEditor({ columns, initialRows = 2, addLabel = "سطر آخر
                 ))}
               </select>
             ) : (
-              <input key={c.name} name={c.name} aria-label={c.label} inputMode="decimal" placeholder={c.placeholder} className={`${inputClass} ltr-value`} />
+              <input
+                key={c.name}
+                name={c.name}
+                aria-label={c.label}
+                inputMode="decimal"
+                placeholder={c.placeholder}
+                defaultValue={initialValues?.[id]?.[c.name]}
+                className={`${inputClass} ltr-value`}
+              />
             ),
           )}
           <button

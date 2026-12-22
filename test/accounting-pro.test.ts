@@ -158,6 +158,21 @@ describe("foreign-currency cash boxes", () => {
     expect((await latestRates(mdb, tenantId)).USD).toBe("130");
   });
 
+  it("a dollar receipt allocated to an invoice without an amount allocates its base value, capped by what is open", async () => {
+    const inv = await postInvoice(mdb, tenantId, {
+      kind: "sale", paymentMode: "credit", partyId: customer, locationId: shelf, lines: [{ variantId: item, quantity: 1, unitPrice: "20000" }],
+    });
+    const v = await postVoucher(mdb, tenantId, {
+      kind: "receipt", partyId: customer, cashAccountId: usdBox, amount: "50", exchangeRate: "130", allocations: [{ invoiceId: inv.id }],
+    });
+    expect(v).toMatchObject({ amount: "6500.0000", allocated: "6500.0000" });
+    expect((await getInvoice(mdb, tenantId, inv.id))!.openAmount).toBe("13500.0000");
+    const v2 = await postVoucher(mdb, tenantId, { kind: "receipt", partyId: customer, cashAccountId: acc.cash!, amount: "20000", allocations: [{ invoiceId: inv.id }] });
+    expect(v2.allocated).toBe("13500.0000"); // الباقي من السند يبقى رصيداً للعميل
+    // نعيد الصندوق كما كان لبقية الاختبارات
+    await postCashTransfer(mdb, tenantId, { fromAccountId: usdBox, toAccountId: acc.cash!, fromAmount: "50", toAmount: "6500" });
+  });
+
   it("documents in the base currency cannot touch a dollar box", async () => {
     await rejectsWith(
       postInvoice(mdb, tenantId, { kind: "sale", paymentMode: "cash", cashAccountId: usdBox, locationId: shelf, lines: [{ variantId: item, quantity: 1, unitPrice: "1" }] }),

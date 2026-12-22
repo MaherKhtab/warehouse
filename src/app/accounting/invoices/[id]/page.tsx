@@ -5,6 +5,10 @@ import { Suspense } from "react";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { getInvoice, INVOICE_KIND_LABELS } from "@/core/services/accounting/documents";
 import { getEntry } from "@/core/services/accounting/journal";
+import { getInvoicePlan } from "@/core/services/accounting/installments";
+import { getParty } from "@/core/services/accounting/parties";
+import { today } from "@/core/services/accounting/shared";
+import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { postReturnAction } from "@/server/actions/accounting";
 import { accountingGate, levelAllows } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
@@ -13,7 +17,8 @@ import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
-import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
+import { AccountingTabs, Amount, GateNotice, WhatsAppLink } from "@/components/accounting/shared";
+import { InstallmentsPanel } from "@/components/accounting/InstallmentsPanel";
 
 export const metadata: Metadata = { title: "فاتورة" };
 
@@ -26,12 +31,30 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
   if (!inv) notFound();
   const d = settings.decimals;
   const showEntry = levelAllows(settings.uiLevel, "standard");
-  const [entry, accounts] = await Promise.all([
+  const now = today(settings.timezone);
+  const installable = inv.kind === "sale" && inv.paymentMode === "credit" && inv.partyId;
+  const [entry, accounts, party, plan] = await Promise.all([
     showEntry && inv.journalEntryId ? getEntry(ctx.db, ctx.tenant.id, inv.journalEntryId) : null,
     listAccounts(ctx.db, ctx.tenant.id),
+    inv.partyId ? getParty(ctx.db, ctx.tenant.id, inv.partyId) : null,
+    installable ? getInvoicePlan(ctx.db, ctx.tenant.id, inv.id, now) : null,
   ]);
+  const share = whatsappLink(
+    party?.phone,
+    invoiceMessage(
+      { storeName: ctx.tenant.name, currency: settings.baseCurrency, decimals: d },
+      {
+        number: inv.displayNumber,
+        date: inv.date,
+        total: inv.total,
+        openAmount: inv.paymentMode === "credit" ? inv.openAmount : undefined,
+        partyName: inv.partyName,
+        lines: inv.lines.map((l) => ({ label: l.sku, quantity: l.quantity, total: l.lineTotal })),
+      },
+    ),
+  );
   const returnable = inv.kind === "sale" || inv.kind === "purchase";
-  const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive);
+  const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive && !a.currency);
 
   return (
     <div className="space-y-6">
@@ -43,7 +66,8 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
         icon="receipt"
         description={`${inv.partyName ?? "زبون نقدي"} · ${inv.date}${inv.dueDate ? ` · الاستحقاق ${inv.dueDate}` : ""} · ${inv.paymentMode === "cash" ? "نقدي" : "آجل"}`}
         action={
-          <span className="no-print">
+          <span className="no-print flex flex-wrap items-center gap-2">
+            {inv.kind === "sale" || inv.kind === "sale_return" ? <WhatsAppLink href={share} label="إرسال للعميل" /> : null}
             <PrintPageButton label="طباعة" />
           </span>
         }
@@ -97,6 +121,20 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
           </p>
         ) : null}
       </Card>
+
+      {installable ? (
+        <InstallmentsPanel
+          invoiceId={inv.id}
+          partyId={inv.partyId!}
+          openAmount={inv.openAmount}
+          plan={plan}
+          today={now}
+          decimals={d}
+          currency={settings.baseCurrency}
+          storeName={ctx.tenant.name}
+          cashAccounts={cashAccounts.filter((a) => !a.currency).map((a) => ({ id: a.id, name: a.name }))}
+        />
+      ) : null}
 
       {entry ? (
         <Card title={`القيد رقم ${entry.number}`} icon="history" description={entry.memo ?? undefined} className="no-print">

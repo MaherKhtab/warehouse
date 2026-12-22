@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { listInvoices, listVouchers } from "@/core/services/accounting/documents";
 import { listParties } from "@/core/services/accounting/parties";
+import { latestRates } from "@/core/services/accounting/treasury";
 import { postVoucherAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
@@ -25,6 +26,8 @@ async function VouchersContent() {
     listInvoices(ctx.db, ctx.tenant.id, { kind: "sale", openOnly: true, limit: 300 }),
     listInvoices(ctx.db, ctx.tenant.id, { kind: "purchase", openOnly: true, limit: 300 }),
   ]);
+  const rates = await latestRates(ctx.db, ctx.tenant.id);
+  const hasForeign = accounts.some((a) => a.cashKind && a.currency);
   const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive);
   // حسابات مقابلة: فرعية نشطة غير رقابية وغير نقدية (مصروفات، إيرادات أخرى، رأس مال…)
   const counters = accounts.filter((a) => !a.isGroup && a.isActive && a.allowManual && !a.cashKind);
@@ -48,6 +51,11 @@ async function VouchersContent() {
                   <td className={`${table.td} ltr-value`}>{v.date}</td>
                   <td className={table.td}>
                     <Amount value={v.amount} decimals={d} />
+                    {v.currency ? (
+                      <span className="block text-xs text-ink-500">
+                        <Amount value={v.amountCurrency ?? "0"} decimals={2} currency={v.currency} />
+                      </span>
+                    ) : null}
                   </td>
                   <td className={`${table.td} text-ink-500`}>{v.memo ?? ""}</td>
                 </tr>
@@ -71,6 +79,7 @@ async function VouchersContent() {
                   {cashAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
+                      {a.currency ? ` (${a.currency})` : ""}
                     </option>
                   ))}
                 </select>
@@ -98,9 +107,14 @@ async function VouchersContent() {
               </select>
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="المبلغ">
+              <Field label="المبلغ" hint={hasForeign ? "بعملة الصندوق المختار" : undefined}>
                 <input name="amount" required inputMode="decimal" className={`${inputClass} ltr-value`} />
               </Field>
+              {hasForeign ? (
+                <Field label={`سعر الصرف (للصندوق الأجنبي) بـ ${settings.baseCurrency}`} hint={Object.entries(rates).map(([c, r]) => `${c}: ${r}`).join(" · ") || undefined}>
+                  <input name="exchangeRate" inputMode="decimal" defaultValue={rates.USD ?? ""} className={`${inputClass} ltr-value`} />
+                </Field>
+              ) : null}
               <Field label="التاريخ">
                 <input type="date" name="date" className={`${inputClass} ltr-value`} />
               </Field>

@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { ENTRY_SOURCE_LABELS } from "@/core/accounting/types";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { listEntries } from "@/core/services/accounting/journal";
-import { listPeriods } from "@/core/services/accounting/periods";
-import { closePeriodAction, postManualEntryAction, reopenPeriodAction, reverseEntryAction } from "@/server/actions/accounting";
+import { fiscalYearEnd, listFiscalYearCloses, listPeriods } from "@/core/services/accounting/periods";
+import { today } from "@/core/services/accounting/shared";
+import { closeFiscalYearAction, closePeriodAction, postManualEntryAction, reopenFiscalYearAction, reopenPeriodAction, reverseEntryAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
@@ -25,6 +26,10 @@ async function JournalContent() {
     listEntries(ctx.db, ctx.tenant.id, { limit: 100 }),
     listPeriods(ctx.db, ctx.tenant.id),
   ]);
+  const closes = isOwner ? await listFiscalYearCloses(ctx.db, ctx.tenant.id) : [];
+  // آخر سنة مالية منتهية: نهاية السنة التي تسبق السنة الحالية
+  const currentEnd = fiscalYearEnd(today(settings.timezone), settings.fiscalYearStartMonth);
+  const lastYearEnd = `${Number(currentEnd.slice(0, 4)) - 1}${currentEnd.slice(4)}`.replace(/-02-29$/, "-02-28");
   const postable = accounts.filter((a) => !a.isGroup && a.isActive && a.allowManual);
   const d = settings.decimals;
   const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
@@ -122,6 +127,33 @@ async function JournalContent() {
               ))}
             </ul>
           </Card>
+
+          {isOwner ? (
+            <Card title="الإقفال السنوي" icon="shield" description="يرحّل صافي إيرادات ومصروفات السنة المنتهية إلى «الأرباح المحتجزة» ويقفل فتراتها. قائمة الدخل للسنة تبقى كما هي، والتراجع متاح.">
+              <ActionForm action={closeFiscalYearAction} submitLabel="إقفال السنة المالية" className="space-y-2">
+                <Field label="نهاية السنة المالية" hint={`السنة تبدأ في الشهر ${settings.fiscalYearStartMonth}`}>
+                  <input type="date" name="yearEnd" defaultValue={lastYearEnd} required className={`${inputClass} ltr-value`} />
+                </Field>
+              </ActionForm>
+              {closes.length > 0 ? (
+                <ul className="divide-y divide-ink-900/5 text-sm">
+                  {closes.map((c) => (
+                    <li key={c.entryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span className="ltr-value">{c.yearEnd}</span>
+                      <span>
+                        {Number(c.netProfit) >= 0 ? "ربح" : "خسارة"} <Amount value={Math.abs(Number(c.netProfit))} decimals={d} />
+                      </span>
+                      {c.reversed ? (
+                        <Badge>مُلغى</Badge>
+                      ) : (
+                        <ActionButton action={reopenFiscalYearAction} fields={{ yearEnd: c.yearEnd }} label="إلغاء الإقفال" variant="ghost" size="xs" confirm="إلغاء إقفال هذه السنة وإعادة فتح فترتها؟" />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Card>
+          ) : null}
         </div>
       </div>
     </div>
@@ -131,7 +163,7 @@ async function JournalContent() {
 export default function JournalPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="history" title="القيود والفترات" description="قيود يدوية متوازنة، وعكسها بقيد مطابق، وإقفال الفترات المحاسبية." />
+      <PageHeader icon="history" title="القيود والإقفال" description="قيود يدوية متوازنة، وعكسها بقيد مطابق، وإقفال الفترات الشهرية والسنة المالية." />
       <Suspense fallback={<Loading variant="split" />}>
         <JournalContent />
       </Suspense>

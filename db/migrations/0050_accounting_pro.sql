@@ -267,6 +267,7 @@ DECLARE
   v_target  uuid;
   v_key_acc text;
   v_alloc   numeric := 0;
+  v_each    numeric;
   v_open    numeric;
   r         record;
 BEGIN
@@ -353,12 +354,14 @@ BEGIN
         RAISE EXCEPTION 'الفاتورة غير مناسبة للتخصيص (طرف أو نوع أو طريقة دفع مختلفة)' USING ERRCODE = 'W0024';
       END IF;
       v_open := app.acc_invoice_open_amount(i.id);
-      IF r.amount IS NULL OR r.amount <= 0 OR r.amount > v_open THEN
-        RAISE EXCEPTION 'تخصيص % على الفاتورة % يتجاوز المتبقي (%)', trim_scale(r.amount), i.display_number, trim_scale(v_open)
+      -- بلا مبلغ: يُخصَّص الأقل من باقي السند والمتبقي على الفاتورة (للسند الأجنبي المبلغ الأساسي يُعرف هنا فقط)
+      v_each := coalesce(r.amount, least(v_amount - v_alloc, v_open));
+      IF v_each <= 0 OR v_each > v_open THEN
+        RAISE EXCEPTION 'تخصيص % على الفاتورة % يتجاوز المتبقي (%)', trim_scale(v_each), i.display_number, trim_scale(v_open)
           USING ERRCODE = 'W0024';
       END IF;
-      INSERT INTO acc_voucher_allocations (tenant_id, voucher_id, invoice_id, amount) VALUES (v_tenant, v_id, i.id, r.amount);
-      v_alloc := v_alloc + r.amount;
+      INSERT INTO acc_voucher_allocations (tenant_id, voucher_id, invoice_id, amount) VALUES (v_tenant, v_id, i.id, v_each);
+      v_alloc := v_alloc + v_each;
     END LOOP;
     IF v_alloc > v_amount THEN
       RAISE EXCEPTION 'مجموع التخصيص (%) يتجاوز مبلغ السند', trim_scale(v_alloc) USING ERRCODE = 'W0024';

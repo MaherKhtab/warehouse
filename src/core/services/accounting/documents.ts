@@ -289,7 +289,7 @@ export interface VoucherInput {
   memo?: string;
   idempotencyKey?: string;
   /** بالعملة الأساسية. */
-  allocations?: readonly { invoiceId: string; amount: Amount }[];
+  allocations?: readonly { invoiceId: string; amount?: Amount }[];
 }
 
 export interface Voucher {
@@ -333,7 +333,8 @@ export async function postVoucher(db: Database, tenantId: string, input: Voucher
     idempotency_key: input.idempotencyKey ?? null,
     allocations: (input.allocations ?? []).map((a, i) => ({
       invoice_id: optUuid(a.invoiceId, `التخصيص ${i + 1}: الفاتورة`),
-      amount: money(a.amount, `التخصيص ${i + 1}: المبلغ`),
+      // فارغ = الأقل من باقي السند والمتبقي على الفاتورة (يُحسب في قاعدة البيانات)
+      amount: a.amount === undefined || a.amount === "" ? null : money(a.amount, `التخصيص ${i + 1}: المبلغ`),
     })),
   };
   return withTenant(db, tenantId, async (tx) => {

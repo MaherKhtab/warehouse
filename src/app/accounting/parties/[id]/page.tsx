@@ -5,11 +5,13 @@ import { Suspense } from "react";
 import { ENTRY_SOURCE_LABELS, type EntrySource } from "@/core/accounting/types";
 import { listInvoices, partyStatement } from "@/core/services/accounting/documents";
 import { getParty } from "@/core/services/accounting/parties";
+import { today } from "@/core/services/accounting/shared";
+import { statementMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { accountingGate } from "@/server/accounting-page";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
-import { AccountingTabs, Amount, GateNotice, PartyBalance } from "@/components/accounting/shared";
+import { AccountingTabs, Amount, GateNotice, PartyBalance, WhatsAppLink } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "كشف حساب" };
 
@@ -25,6 +27,18 @@ async function StatementContent({ params }: { params: Promise<{ id: string }> })
     listInvoices(ctx.db, ctx.tenant.id, { partyId: id, openOnly: true }),
   ]);
   const d = settings.decimals;
+  const share = whatsappLink(
+    party.phone,
+    statementMessage(
+      { storeName: ctx.tenant.name, currency: settings.baseCurrency, decimals: d },
+      {
+        partyName: party.name,
+        balance: party.balance,
+        asOf: today(settings.timezone),
+        lastLines: st.lines.map((l) => ({ date: l.date, text: l.reference ?? ENTRY_SOURCE_LABELS[l.source as EntrySource] ?? "", amount: Number(l.debit) ? l.debit : `-${l.credit}` })),
+      },
+    ),
+  );
 
   return (
     <div className="space-y-6">
@@ -36,7 +50,8 @@ async function StatementContent({ params }: { params: Promise<{ id: string }> })
         icon="members"
         description={<>الرصيد الحالي: <PartyBalance value={party.balance} decimals={d} currency={settings.baseCurrency} /></>}
         action={
-          <span className="no-print">
+          <span className="no-print flex flex-wrap items-center gap-2">
+            <WhatsAppLink href={share} label="إرسال الكشف" />
             <PrintPageButton label="طباعة الكشف" />
           </span>
         }
