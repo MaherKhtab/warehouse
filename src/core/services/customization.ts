@@ -715,6 +715,8 @@ export async function adminSaveFieldSettings(
   actor?: AdminActor,
   mode: EditMode = "live",
   confirmToken?: string,
+  /** ترتيب الخانات المخصصة في النموذج نفسه (السحب والإفلات يرتب الكل معاً). */
+  customOrders: readonly { ref: string; sortOrder: number }[] = [],
 ): Promise<number> {
   if (!isFormId(form)) throw new DomainError("VALIDATION", "النموذج غير معروف");
   const { result } = await adminEdit(admin, tenantId, actor, "fields", async (tx, tenant) => {
@@ -727,6 +729,12 @@ export async function adminSaveFieldSettings(
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [tenantId, form, r.fieldKey, r.hidden, r.required, r.label, r.sortOrder],
       );
+    }
+    for (const o of customOrders) {
+      if (!Number.isInteger(o.sortOrder) || o.sortOrder < 0 || o.sortOrder > 100000) throw new DomainError("VALIDATION", "الترتيب عدد صحيح بين 0 و100000");
+      const field = await findCustomField(tx, tenantId, o.ref);
+      if (field.form !== form) throw new DomainError("VALIDATION", "الخانة المخصصة لا تخص هذا النموذج");
+      await tx.query("UPDATE tenant_custom_fields SET sort_order = $3 WHERE tenant_id = $1 AND id = $2 AND sort_order <> $3", [tenantId, field.id, o.sortOrder]);
     }
     return result.rows.length;
   }, { mode, confirmToken });

@@ -89,7 +89,15 @@ export async function saveFieldSettingsAction(_prev: ActionState, fd: FormData):
         sortOrder: intOrNull(text(fd, `order.${key}`)),
       };
     });
-    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto", text(fd, "confirmToken"));
+    // ترتيب الخانات المخصصة: customOrder = «المرجع=الترتيب»
+    const customOrders = fd
+      .getAll("customOrder")
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => {
+        const i = v.lastIndexOf("=");
+        return { ref: v.slice(0, i), sortOrder: Number(v.slice(i + 1)) };
+      });
+    const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto", text(fd, "confirmToken"), customOrders);
     refresh(tenantId);
     return ok(await saved(ctx.admin, tenantId, stored === 0 ? "أُعيد النموذج إلى الافتراضي لهذا المتجر" : `حُفظ ${stored} تخصيصاً لهذا المتجر فقط`));
   } catch (e) {

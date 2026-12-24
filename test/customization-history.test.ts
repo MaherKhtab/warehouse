@@ -232,4 +232,23 @@ describe("snapshot diff (pure)", () => {
     expect(after.features).toEqual({ labels: false });
     expect(sameSnapshot(after, parseSnapshot(JSON.parse(JSON.stringify(after))))).toBe(true);
   });
+
+  it("describes a reorder as one change naming only the moved fields", () => {
+    // نقل «الوحدة» (الرابعة) إلى الأعلى مع إعادة ترقيم كل الخانات كما يفعل المحرر
+    const order = ["core:unit", "core:name", "core:category", "core:brand", "core:base_price", "core:base_cost"];
+    const after = parseSnapshot({
+      settings: order.map((fieldKey, i) => ({ form: "template", fieldKey, hidden: false, required: null, label: null, sortOrder: (i + 1) * 10 })),
+      customFields: [],
+      features: {},
+    });
+    const changes = diffSnapshots(EMPTY_SNAPSHOT, after, []);
+    expect(changes.map((c) => c.text)).toEqual(["إعادة ترتيب نموذج الصنف: نقل «الوحدة»"]);
+    // إعادة ترقيم بلا تغيير في التسلسل = لا تغيير
+    const renumbered = parseSnapshot({
+      settings: ["core:name", "core:category"].map((fieldKey, i) => ({ form: "template", fieldKey, hidden: false, required: null, label: null, sortOrder: (i + 1) * 5 })),
+      customFields: [],
+      features: {},
+    });
+    expect(diffSnapshots(EMPTY_SNAPSHOT, renumbered, [])).toEqual([]);
+  });
 });

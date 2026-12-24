@@ -177,9 +177,37 @@ function fieldChanges(form: FormId, before: readonly ResolvedField[], after: rea
         text: a.label === a.defaultLabel ? `إعادة تسمية ${name} إلى الافتراضي في ${where}` : `تسمية ${name}: «${b.label}» ← «${a.label}» في ${where}`,
       });
     }
-    if (a.order !== b.order) out.push({ scope: "field", form, id: `${a.id}:order`, text: `ترتيب ${name}: ${b.order} ← ${a.order} في ${where}` });
+  }
+  // الترتيب: ما يهم هو تسلسل الخانات لا أرقامها. الخانات المنقولة = خارج أطول تسلسل لم يتغير.
+  const moved = movedFields(before, after);
+  if (moved.length > 0) {
+    const names = moved.slice(0, 3).map((f) => `«${f.label}»`).join("، ");
+    out.push({ scope: "field", form, id: `${form}:order`, text: `إعادة ترتيب ${where}: نقل ${names}${moved.length > 3 ? ` و${moved.length - 3} غيرها` : ""}` });
   }
   return out;
+}
+
+/** الخانات التي تغيّر موضعها النسبي (كل الخانات، بما فيها المخصصة): مكمّل أطول تسلسل متزايد. */
+function movedFields(before: readonly ResolvedField[], after: readonly ResolvedField[]): ResolvedField[] {
+  const prevIndex = new Map(before.map((f, i) => [f.id, i]));
+  const common = after.filter((f) => prevIndex.has(f.id));
+  const seq = common.map((f) => prevIndex.get(f.id) as number);
+  // أطول تسلسل متزايد (O(n²) — النماذج قصيرة)
+  const len = seq.map(() => 1);
+  const prev = seq.map(() => -1);
+  for (let i = 0; i < seq.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if ((seq[j] as number) < (seq[i] as number) && (len[j] as number) + 1 > (len[i] as number)) {
+        len[i] = (len[j] as number) + 1;
+        prev[i] = j;
+      }
+    }
+  }
+  let best = -1;
+  for (let i = 0; i < seq.length; i++) if (best < 0 || (len[i] as number) > (len[best] as number)) best = i;
+  const keep = new Set<number>();
+  for (let i = best; i >= 0; i = prev[i] as number) keep.add(i);
+  return common.filter((_, i) => !keep.has(i));
 }
 
 function customChanges(before: CustomizationSnapshot, after: CustomizationSnapshot): SnapshotChange[] {
@@ -198,7 +226,6 @@ function customChanges(before: CustomizationSnapshot, after: CustomizationSnapsh
     if (a.active !== b.active) out.push({ scope: "custom", form: a.form, id: `${id}:active`, text: `${a.active ? "إعادة تفعيل" : "أرشفة"} الخانة «${a.label}» في ${where}` });
     if (a.label !== b.label) out.push({ scope: "custom", form: a.form, id: `${id}:label`, text: `تسمية الخانة المخصصة «${b.label}» ← «${a.label}»` });
     if (a.required !== b.required) out.push({ scope: "custom", form: a.form, id: `${id}:required`, text: `«${a.label}» ${a.required ? "صارت إلزامية" : "صارت اختيارية"}` });
-    if (a.sortOrder !== b.sortOrder) out.push({ scope: "custom", form: a.form, id: `${id}:order`, text: `ترتيب «${a.label}»: ${b.sortOrder} ← ${a.sortOrder}` });
     if (JSON.stringify(a.options) !== JSON.stringify(b.options)) out.push({ scope: "custom", form: a.form, id: `${id}:options`, text: `خيارات «${a.label}» (${b.options.length} ← ${a.options.length})` });
   }
   for (const [k, b] of prev) {
