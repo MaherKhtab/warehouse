@@ -41,8 +41,8 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
         <svg viewBox="0 0 100 100" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
           <defs>
             <radialGradient id="ring-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgb(45 212 191 / 0.16)" />
-              <stop offset="70%" stopColor="rgb(45 212 191 / 0.02)" />
+              <stop offset="0%" style={{ stopColor: "rgb(var(--brand-glow-rgb) / 0.3)" }} />
+              <stop offset="70%" style={{ stopColor: "rgb(var(--brand-glow-rgb) / 0.02)" }} />
               <stop offset="100%" stopColor="transparent" />
             </radialGradient>
           </defs>
@@ -51,7 +51,7 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
           <circle cx="50" cy="50" r={RING.radius} fill="none" stroke="rgb(255 255 255 / 0.06)" strokeWidth="3.2" />
           {layout.arcs.map((a) =>
             a.flow > 0 ? (
-              <path key={a.from} d={a.path} fill="none" stroke="rgb(45 212 191 / 0.42)" strokeWidth={a.thickness} strokeLinecap="round" />
+              <path key={a.from} d={a.path} fill="none" style={{ stroke: "rgb(var(--brand-glow-rgb) / 0.6)" }} strokeWidth={a.thickness} strokeLinecap="round" />
             ) : (
               <path key={a.from} d={a.path} fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="0.5" strokeDasharray="1 1.6" />
             ),

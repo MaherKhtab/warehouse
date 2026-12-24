@@ -53,7 +53,7 @@ export function LandingFrame({ c }: { c: LandingContent }) {
         <dl className="divide-y divide-ink-900/10 border-y border-ink-900/15">
           {c.specs.map((s, i) => (
             <div key={s.title} className="grid gap-1 py-5 sm:grid-cols-[3rem_14rem_1fr] sm:items-baseline sm:gap-4">
-              <span aria-hidden="true" className="ltr-value text-xs text-brand-600">
+              <span aria-hidden="true" className="ltr-value text-right text-xs text-brand-600">
                 {String(i + 1).padStart(2, "0")}
               </span>
               <dt className="font-semibold text-ink-900">{s.title}</dt>
@@ -82,7 +82,7 @@ export function LandingFrame({ c }: { c: LandingContent }) {
       <section aria-label="حقائق النظام" className="grid grid-cols-2 gap-y-8 border-y border-ink-900/15 py-8 lg:grid-cols-4">
         {c.facts.map((f) => (
           <div key={f.label} className="pe-4">
-            <p className="ltr-value font-[family-name:var(--font-display)] text-4xl font-bold text-ink-900">{f.value}</p>
+            <p className="ltr-value text-right font-[family-name:var(--font-display)] text-4xl font-bold text-ink-900">{f.value}</p>
             <p className="mt-1 text-sm leading-relaxed text-ink-600">{f.label}</p>
           </div>
         ))}

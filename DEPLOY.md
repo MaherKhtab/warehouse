@@ -83,4 +83,4 @@ npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .
 ```
 
 يعملان معاً بجلسات منفصلة، ويُبنى كل منهما في مجلده (`.next` و`.next-homeware`).
-أيقونات «منزلي» وصورة المشاركة في `public/brand/homeware/`، وتُولَّد من `icon.svg` بـ `node scripts/brand-homeware.mjs public/brand/homeware`.
+أيقونات الإصدارات الثلاثة وصور المشاركة تُولَّد كلها من `src/core/brand-marks.json` بـ `node scripts/brand.mjs`.

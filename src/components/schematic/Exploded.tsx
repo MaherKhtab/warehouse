@@ -25,7 +25,7 @@ const W = 210;
 const D = 150;
 const TH = 9;
 const TALL = 62;
-const GAP = 132;
+const GAP = 170;
 
 function Coins({ x, y, z, r, count, on }: { x: number; y: number; z: number; r: number; count: number; on: boolean }) {
   return (
@@ -192,7 +192,7 @@ function LayerLabel({ layer, index, active, onHover }: { layer: SchematicLayer; 
         <span className="ltr-value text-[11px] opacity-50">{String(index + 1).padStart(2, "0")}</span>
         <span className="text-sm font-semibold">{layer.title}</span>
       </span>
-      <span className="ltr-value mt-0.5 block font-[family-name:var(--font-display)] text-[clamp(1.25rem,2.4vw,1.9rem)] font-bold leading-tight tabular-nums">{layer.figure}</span>
+      <span className="ltr-value mt-0.5 block text-right font-[family-name:var(--font-display)] text-[clamp(1.25rem,2.4vw,1.9rem)] font-bold leading-tight tabular-nums">{layer.figure}</span>
       <span className="block text-xs leading-relaxed opacity-65">{layer.note}</span>
     </>
   );

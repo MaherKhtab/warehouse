@@ -1,4 +1,5 @@
 // أيقونات خطية موحّدة (24×24، سماكة 1.75) — مرسومة للمشروع بلا مكتبة خارجية.
+import MARKS from "@/core/brand-marks.json";
 import { EDITION } from "@/core/edition";
 import type { SVGProps } from "react";
 
@@ -328,38 +329,8 @@ export function Icon({ name, className = "size-5", ...rest }: { name: IconName }
   );
 }
 
-/** علامة الإصدار: «المستودع» باب رصيف بطرد، و«منزلي» سقف بيت ذهبي فوق قِدر على ليل كحلي. */
+/** علامة الإصدار: مجسّم صغير فوق لوحين مفكَّكين — صندوق (المستودع)، بيت (منزلي)، نقود (المحاسبة). */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
-  if (EDITION.id === "accounting") {
-    // «كايروس للمحاسبة»: ورقة حساب بخط ربح فيروزي ونقطة ذهبية على كحلي
-    return (
-      <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
-        <rect width="32" height="32" rx="9" fill="#0E2A47" />
-        <rect x="8" y="7" width="16" height="19" rx="3" fill="#F4F7F9" />
-        <path d="M11.5 12h9M11.5 15.5h6" stroke="#0E2A47" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M11 21.5l3-2.6 2.4 1.8 4.6-4" fill="none" stroke="#14B8A6" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="23.5" cy="8.5" r="3" fill="#F6C567" />
-      </svg>
-    );
-  }
-  if (EDITION.id === "homeware") {
-    return (
-      <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
-        <rect width="32" height="32" rx="9" fill="#0B1B37" />
-        <path d="M6 14.5 16 7l10 7.5" fill="none" stroke="#ECB662" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M10 16.5h12v3a5.5 5.5 0 0 1-5.5 5.5h-1A5.5 5.5 0 0 1 10 19.5z" fill="#F4F1EA" />
-        <path d="M7.5 17.5H10M22 17.5h2.5" stroke="#F4F1EA" strokeWidth="1.8" strokeLinecap="round" />
-        <circle cx="16" cy="14.6" r="1.3" fill="#ECB662" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
-      {/* الهوية النهارية: مربع فيروزي (لون صلب: معرّف التدرج المكرر يختفي حين تكون أول نسخة مخفية)، سقف أبيض، وباب نعناعي */}
-      <rect width="32" height="32" rx="9" fill="#0F766E" />
-      <path d="M7 13.5 16 8l9 5.5V24H7z" fill="none" stroke="#FFFFFF" strokeWidth="1.7" strokeLinejoin="round" />
-      <path d="M11 24v-6.5h10V24" fill="none" stroke="#FFFFFF" strokeWidth="1.7" strokeLinejoin="round" />
-      <rect x="13.5" y="19.5" width="5" height="4.5" rx="0.8" fill="#99F6E4" />
-    </svg>
-  );
+  // محتوى ثابت من ملف المشروع نفسه الذي تُولَّد منه الأيقونات (scripts/brand.mjs)
+  return <svg viewBox="0 0 32 32" aria-hidden="true" className={className} dangerouslySetInnerHTML={{ __html: MARKS[EDITION.id] }} />;
 }

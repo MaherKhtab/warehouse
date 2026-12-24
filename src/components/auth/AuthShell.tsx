@@ -49,7 +49,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           ))}
         </ul>
       </div>
-      <aside className={`relative hidden overflow-hidden p-10 text-white lg:block ${EDITION.id === "homeware" ? "hw-night" : "bg-ink-950"}`} aria-label={EDITION.fullName}>
+      <aside className={`relative hidden overflow-hidden p-10 text-white lg:block bg-ink-950`} aria-label={EDITION.fullName}>
         <div className="dock-floor pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 end-[-6rem] size-80 rounded-full bg-brand-400/20 blur-3xl" />
         <div className="relative flex h-full flex-col">
