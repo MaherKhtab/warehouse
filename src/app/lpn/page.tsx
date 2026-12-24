@@ -58,7 +58,7 @@ async function LpnContent() {
                     {/* رسم الطبلية: طبقات بعدد الأصناف، العرض من الكمية النسبية */}
                     <div className="flex h-10 flex-col-reverse gap-px overflow-hidden rounded-md bg-ink-100 p-px" aria-hidden="true">
                       {l.contents.slice(0, 4).map((c, i) => (
-                        <span key={i} className="meter-fill block flex-1 rounded-[3px] bg-gradient-to-l from-brand-300 to-brand-500 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${l.units ? Math.max(0.15, c.quantity / l.units) : 0})` }} />
+                        <span key={i} className="meter-fill block flex-1 rounded-[3px] bg-brand-500 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${l.units ? Math.max(0.15, c.quantity / l.units) : 0})` }} />
                       ))}
                     </div>
                     <ul className="space-y-0.5 text-xs">

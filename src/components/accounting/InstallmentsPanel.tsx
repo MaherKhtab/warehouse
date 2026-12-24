@@ -94,7 +94,7 @@ export function InstallmentsPanel({
       }
     >
       <div className="h-2 overflow-hidden rounded-full bg-ink-900/5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((Number(plan.paid) / Number(plan.total)) * 100)} aria-label="نسبة السداد">
-        <div className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-brand-500 transition-[width] duration-700" style={{ width: `${Math.min(100, (Number(plan.paid) / Number(plan.total)) * 100)}%` }} />
+        <div className="h-full rounded-full bg-brand-500 transition-[width] duration-700" style={{ width: `${Math.min(100, (Number(plan.paid) / Number(plan.total)) * 100)}%` }} />
       </div>
       <DataTable head={["القسط", "الاستحقاق", "المبلغ", "المسدَّد", "المتبقي", "الحالة", ""]} label="الأقساط">
         {plan.installments.map((i) => (

@@ -5,8 +5,8 @@ import sharp from "sharp";
 const MARKS = JSON.parse(fs.readFileSync("src/core/brand-marks.json", "utf8"));
 const E = {
   warehouse: { dir: "public", og: "public/og-cover.jpg", ink: ["#5C7CFF", "#2346FF", "#1A36CC"], name: "المستودع", line: "كل قطعة في مكانها الصحيح", sub: "مسح · صوت · جرد · دون إنترنت" },
-  homeware: { dir: "public/brand/homeware", og: "public/brand/homeware/og.jpg", ink: ["#FF7A45", "#E8491D", "#B93A12"], name: "منزلي", line: "آلاف الأصناف الصغيرة تحت السيطرة", sub: "أطقم · ألوان · أجهزة بالكفالة" },
-  accounting: { dir: "public/brand/accounting", og: "public/brand/accounting/og.jpg", ink: ["#2FC48D", "#0A8F63", "#07734F"], name: "كايروس للمحاسبة", line: "حسابات محلّك بالليرة والدولار", sub: "فواتير · شيكات · أقساط · نقطة بيع" },
+  homeware: { dir: "public/brand/homeware", og: "public/brand/homeware/og.jpg", ink: ["#FF7A45", "#D63F12", "#B93A12"], name: "منزلي", line: "آلاف الأصناف الصغيرة تحت السيطرة", sub: "أطقم · ألوان · أجهزة بالكفالة" },
+  accounting: { dir: "public/brand/accounting", og: "public/brand/accounting/og.jpg", ink: ["#2FC48D", "#08805A", "#07734F"], name: "كايروس للمحاسبة", line: "حسابات محلّك بالليرة والدولار", sub: "فواتير · شيكات · أقساط · نقطة بيع" },
 };
 const C = Math.cos(Math.PI / 6);
 const P = (x, y, z) => `${((x - y) * C).toFixed(1)},${((x + y) / 2 - z).toFixed(1)}`;

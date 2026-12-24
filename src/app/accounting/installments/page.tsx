@@ -86,7 +86,7 @@ async function InstallmentsContent() {
                       <span className="ltr-value text-xs text-ink-500">{p.invoiceNumber}</span>
                     </p>
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink-900/5">
-                      <div className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-brand-500" style={{ width: `${pct}%` }} />
+                      <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
                     </div>
                     <p className="mt-2 flex justify-between text-xs text-ink-600">
                       <span>

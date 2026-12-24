@@ -296,7 +296,7 @@ async function Sidebar() {
   return (
     // شريط جانبي فاتح عائم: لوحة بيضاء بحواف مستديرة تطفو فوق الخلفية الرملية
     <aside className="no-print sticky top-0 hidden h-screen w-[17.5rem] shrink-0 p-3 lg:flex">
-      <div className="flex w-full flex-col rounded-[1.75rem] bg-white px-3.5 py-5 shadow-card ring-1 ring-ink-900/[0.04]">
+      <div className="flex w-full flex-col rounded-4xl bg-white px-3.5 py-5 shadow-card ring-1 ring-ink-900/[0.04]">
       <Link href="/" className="flex items-center gap-3 px-2">
         <BrandMark className="size-10" />
         <span>

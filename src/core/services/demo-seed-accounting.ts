@@ -100,6 +100,11 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
     }
   }
 
+  // إيراد خدمة هذا الشهر: حركات المستودع التجريبية تُحمَّل تكلفتها بلا فواتير، فلا يبدأ الزائر بخسارة لا معنى لها
+  const accounts = await listAccounts(db, tenantId);
+  const service = accounts.find((a) => a.systemKey === "other_income");
+  if (service) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: service.id, cashAccountId: cash, amount: "4800", date: day(0), memo: "خدمة توريد وتركيب" }));
+
   // صندوق دولار (للمالك): شراء دولارات من الصندوق
   const usd = await safe(() => createCashAccount(db, tenantId, { name: "صندوق الدولار", kind: "cash", currency: "USD" }));
   const cashNow = Number((await listAccounts(db, tenantId)).find((a) => a.id === cash)?.balance ?? 0);

@@ -180,7 +180,7 @@ export function VoiceAssistant({ pages }: { pages: readonly AssistantPage[] }) {
 
             <div className="max-h-[60vh] overflow-y-auto p-2">
               {calc && calc.expression.includes(" ") ? (
-                <div className="m-1 rounded-2xl bg-gradient-to-l from-brand-600 to-brand-500 p-4 text-white">
+                <div className="m-1 rounded-2xl bg-brand-600 p-4 text-white">
                   <p className="ltr-value text-xs text-white/70">{calc.expression}</p>
                   <p className="ltr-value mt-1 text-3xl font-bold tabular-nums">
                     {calc.currency === "USD" ? "$" : ""}

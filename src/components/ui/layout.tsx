@@ -21,7 +21,7 @@ export function PageHeader({
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 items-start gap-4">
         {icon ? (
-          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-[0_10px_24px_-10px_rgb(var(--brand-shadow-rgb)/0.8)] sm:flex">
+          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-ink-900 text-brand-300 sm:flex">
             <Icon name={icon} className="size-6" />
           </span>
         ) : null}
@@ -54,7 +54,7 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} className={`spot scroll-mt-20 space-y-4 rounded-[1.5rem] bg-white p-5 shadow-card ring-1 ring-ink-900/[0.04] ${className}`}>
+    <section id={id} className={`spot scroll-mt-20 space-y-4 rounded-4xl bg-white p-5 shadow-card ring-1 ring-ink-900/[0.04] ${className}`}>
       {title ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -94,7 +94,7 @@ export function EmptyState({ children, icon }: { children: ReactNode; icon?: Ico
         <span className="empty-icon relative flex size-12 items-center justify-center rounded-2xl bg-ink-950 text-brand-300 shadow-lift">
           {/* هالة ثابتة حول الأيقونة (لا حركة دائمة) */}
           <span aria-hidden="true" className="absolute -inset-2 rounded-[1.25rem] ring-1 ring-brand-400/25" />
-          <span aria-hidden="true" className="absolute -inset-4 rounded-[1.6rem] ring-1 ring-brand-400/10" />
+          <span aria-hidden="true" className="absolute -inset-4 rounded-4xl ring-1 ring-brand-400/10" />
           <Icon name={icon} className="relative size-5" />
         </span>
       ) : null}

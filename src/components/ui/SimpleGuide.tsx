@@ -60,7 +60,7 @@ export async function SimpleGuide({ page }: { page: GuidePage }) {
   if ((await getUiMode()) !== "simple") return null;
   const g = GUIDES[page];
   return (
-    <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-gradient-to-l from-brand-400/[0.12] to-brand-400/[0.03] p-4 ring-1 ring-brand-400/30 sm:p-5">
+    <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-white p-4 ring-1 ring-ink-900/10 sm:p-5">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-ink-950">
           <Icon name={g.icon} className="size-5" />

@@ -108,7 +108,7 @@ async function Overview() {
 
       <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "from-brand-600 to-brand-500 text-white" },
+          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-brand-600 text-white" },
           { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-white text-ink-900" },
           { href: "/accounting/vouchers", title: "قبض أو صرف", hint: "سند للصندوق", tone: "bg-white text-ink-900" },
           { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-white text-ink-900" },
@@ -116,7 +116,7 @@ async function Overview() {
           <Link
             key={a.href}
             href={a.href}
-            className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${i === 0 ? `bg-gradient-to-l ${a.tone}` : a.tone}`}
+            className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${a.tone}`}
           >
             <span className="block font-semibold">{a.title}</span>
             <span className={`block text-xs ${i === 0 ? "text-white/75" : "text-ink-500"}`}>{a.hint}</span>

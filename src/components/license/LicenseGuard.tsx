@@ -61,7 +61,7 @@ function LicenseLockScreen(props: {
       aria-describedby="license-lock-body"
       className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-canvas/95 p-4 backdrop-blur-sm"
     >
-      <section className="flex w-full max-w-lg flex-col items-center rounded-[1.75rem] bg-white px-6 py-10 text-center shadow-card ring-1 ring-ink-900/[0.06]">
+      <section className="flex w-full max-w-lg flex-col items-center rounded-4xl bg-white px-6 py-10 text-center shadow-card ring-1 ring-ink-900/[0.06]">
         <span className="flex size-16 items-center justify-center rounded-3xl bg-amber-100 text-amber-700 ring-1 ring-amber-300/60">
           <Icon name="shield" className="size-8" />
         </span>

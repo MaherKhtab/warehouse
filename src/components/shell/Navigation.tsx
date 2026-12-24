@@ -28,28 +28,10 @@ function isActive(pathname: string, href: string): boolean {
 function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavItem[]; onNavigate?: () => void; tone?: NavTone }) {
   const dark = tone === "dark";
   const pathname = usePathname();
-  const listRef = useRef<HTMLUListElement>(null);
-  const barRef = useRef<HTMLSpanElement>(null);
   const activeIndex = items.findIndex((i) => isActive(pathname, i.href));
 
-  // الشريط ينزلق بـ transform فقط إلى العنصر النشط (قياس ثم كتابة مباشرة، بلا حالة React)
-  useEffect(() => {
-    const bar = barRef.current;
-    // نقيس الرابط نفسه (لا عنصر القائمة) حتى لا يدخل عنوان المجموعة في ارتفاع الشريط
-    const el = listRef.current?.children[activeIndex]?.querySelector("a") as HTMLElement | null | undefined;
-    if (!bar) return;
-    if (!el) {
-      bar.style.opacity = "0";
-      return;
-    }
-    bar.style.height = `${el.offsetHeight}px`;
-    bar.style.transform = `translateY(${el.offsetTop}px)`;
-    bar.style.opacity = "1";
-    listRef.current?.setAttribute("data-ready", "");
-  }, [activeIndex]);
-
   return (
-    <ul ref={listRef} className="nav-list relative space-y-1">
+    <ul className="space-y-0.5">
       {items.map((item, i) => {
         const active = i === activeIndex;
         const heading = item.section && item.section !== items[i - 1]?.section ? item.section : null;
@@ -62,7 +44,9 @@ function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavIte
               aria-current={active ? "page" : undefined}
               className={`group relative z-10 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[0.9rem] transition-colors duration-200 ${
                 active
-                  ? "font-semibold text-white"
+                  ? dark
+                    ? "bg-white/[0.09] font-semibold text-white ring-1 ring-white/10"
+                    : "bg-ink-900 font-semibold text-white"
                   : dark
                     ? "text-white/70 hover:bg-white/[0.06] hover:text-white"
                     : "text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-900"
@@ -71,7 +55,7 @@ function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavIte
               <Icon
                 name={item.icon}
                 className={`nav-icon size-5 shrink-0 transition-[color,transform] duration-200 ${
-                  active ? (dark ? "text-brand-300" : "text-white") : dark ? "text-white/45 group-hover:text-brand-300" : "text-ink-400 group-hover:text-brand-600"
+                  active ? "text-brand-300" : dark ? "text-white/45 group-hover:text-brand-300" : "text-ink-400 group-hover:text-brand-600"
                 }`}
               />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -88,11 +72,6 @@ function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavIte
           </li>
         );
       })}
-      <span
-        ref={barRef}
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl opacity-0 ${dark ? "bg-white/[0.09] ring-1 ring-white/10" : "bg-gradient-to-l from-brand-500 to-brand-600 shadow-[0_8px_20px_-8px_rgb(var(--brand-glow-rgb)/0.7)]"} transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none`}
-      />
     </ul>
   );
 }

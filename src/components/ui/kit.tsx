@@ -90,7 +90,7 @@ export function Stat({
     amber: "bg-amber-500 text-ink-950",
   };
   return (
-    <div className="spot spot-lift flex items-start gap-3 rounded-[1.5rem] bg-white p-4 shadow-card ring-1 ring-ink-900/[0.04]">
+    <div className="spot spot-lift flex items-start gap-3 rounded-4xl bg-white p-4 shadow-card ring-1 ring-ink-900/[0.04]">
       {icon ? (
         <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${iconTone[tone]}`}>
           <Icon name={icon} className="size-[1.1rem]" />

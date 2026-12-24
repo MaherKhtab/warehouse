@@ -35,7 +35,7 @@ function WaveRoute({ w }: { w: Wave }) {
       action={w.status === "picked" ? <Badge tone="emerald" dot>مكتملة</Badge> : <Badge tone="brand" dot>{picked}/{w.stops.length}</Badge>}
     >
       <div className="h-1.5 overflow-hidden rounded-full bg-ink-100">
-        <div className="meter-fill h-full rounded-full bg-gradient-to-l from-brand-300 to-brand-500 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${ratio})` }} />
+        <div className="meter-fill h-full rounded-full bg-brand-500 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${ratio})` }} />
       </div>
       {w.strategy === "batch" ? (
         <ul className="flex flex-wrap gap-2" aria-label="خانات السلة">

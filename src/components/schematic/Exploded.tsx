@@ -113,7 +113,7 @@ export function Exploded({ layers, caption, stamp }: { layers: readonly Schemati
   const labelTop = (i: number) => ((anchor(i).y - view.y) / view.h) * 100;
 
   return (
-    <figure className="sx" onPointerEnter={() => setRun((r) => r + 1)}>
+    <figure className="sx mx-auto max-w-[52rem]" onPointerEnter={() => setRun((r) => r + 1)}>
       <div dir="ltr" className="grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-stretch max-sm:grid-cols-1">
         <svg viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="h-auto w-full" role="img" aria-label={caption}>
           {/* من الأسفل إلى الأعلى: ترتيب الرسم الصحيح */}

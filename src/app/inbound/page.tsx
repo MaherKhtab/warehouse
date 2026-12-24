@@ -47,7 +47,7 @@ async function OrderDetail({ order }: { order: ReceivingOrder }) {
           <span className="ltr-value">{Math.round(progress * 100)}%</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-ink-100">
-          <div className="meter-fill h-full rounded-full bg-gradient-to-l from-emerald-400 to-emerald-600 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${progress})` }} />
+          <div className="meter-fill h-full rounded-full bg-emerald-600 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${progress})` }} />
         </div>
       </div>
       <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">

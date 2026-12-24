@@ -52,10 +52,10 @@
 html[data-edition="homeware"] {
   --color-brand-300: #ffb38f;
   --color-brand-400: #ff7a45;
-  --color-brand-500: #e8491d;
+  --color-brand-500: #d63f12;
   --color-brand-600: #b93a12;
-  --brand-glow-rgb: 232 73 29;
-  --brand-ring-rgb: 232 73 29;
+  --brand-glow-rgb: 214 63 18;
+  --brand-ring-rgb: 214 63 18;
   --brand-shadow-rgb: 185 58 18;
   --hw-navy-950: #070b14;
   --hw-navy-900: #0b1220;
@@ -69,10 +69,10 @@ html[data-edition="homeware"] {
 html[data-edition="accounting"] {
   --color-brand-300: #7fe3bd;
   --color-brand-400: #2fc48d;
-  --color-brand-500: #0a8f63;
+  --color-brand-500: #08805a;
   --color-brand-600: #07734f;
-  --brand-glow-rgb: 10 143 99;
-  --brand-ring-rgb: 10 143 99;
+  --brand-glow-rgb: 8 128 90;
+  --brand-ring-rgb: 8 128 90;
   --brand-shadow-rgb: 7 115 79;
 }
 
@@ -860,9 +860,6 @@ a:hover .nav-icon {
 }
 
 /* التنقل: قبل أن تنزلق الكبسولة (قبل الترطيب أو دون JS) يُلوَّن العنصر النشط نفسه */
-.nav-list:not([data-ready]) a[aria-current="page"] {
-  background: var(--color-brand-500);
-}
 
 /* ═══════════════════ «ارفع السقف» — مستودعك من الداخل (Warehouse3D) ═══════════════════ */
 @layer components {
