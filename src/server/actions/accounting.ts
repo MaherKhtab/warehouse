@@ -115,7 +115,7 @@ export async function createPartyAction(_prev: ActionState, fd: FormData): Promi
 export async function postInvoiceAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const ctx = await requireFeature("accounting", "manager");
-    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "taxRuleId");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "taxRuleId", "serialNumber");
     if (lines.length === 0) return fail("أضف صنفاً واحداً على الأقل");
     const inv = await postInvoice(ctx.db, ctx.tenant.id, {
       kind: text(fd, "kind") as InvoiceKind,
@@ -134,6 +134,7 @@ export async function postInvoiceAction(_prev: ActionState, fd: FormData): Promi
         unitPrice: l.unitPrice,
         discount: blank(l.discount),
         taxRuleId: blank(l.taxRuleId),
+        serialNumber: blank(l.serialNumber),
       })),
     });
     revalidatePath("/stock");
@@ -288,7 +289,7 @@ export async function posSaleAction(_prev: ActionState, fd: FormData): Promise<A
   let invoiceId: string;
   try {
     const ctx = await requireFeature("accounting", "staff");
-    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "serialNumber");
     if (lines.length === 0) return fail("السلة فارغة");
     const inv = await postInvoice(ctx.db, ctx.tenant.id, {
       kind: "sale",
@@ -299,7 +300,7 @@ export async function posSaleAction(_prev: ActionState, fd: FormData): Promise<A
       discount: optionalText(fd, "discount"),
       notes: optionalText(fd, "notes"),
       idempotencyKey: optionalText(fd, "idempotencyKey"),
-      lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity ?? "", unitPrice: l.unitPrice, discount: blank(l.discount) })),
+      lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity ?? "", unitPrice: l.unitPrice, discount: blank(l.discount), serialNumber: blank(l.serialNumber) })),
     });
     invoiceId = inv.id;
     revalidatePath("/stock");
@@ -307,7 +308,7 @@ export async function posSaleAction(_prev: ActionState, fd: FormData): Promise<A
   } catch (error) {
     return toErrorState(error);
   }
-  redirect(`/accounting/pos?last=${invoiceId}`);
+  redirect(`/accounting/pos?last=${invoiceId}&loc=${encodeURIComponent(text(fd, "locationId"))}`);
 }
 
 // ═══════════════ الخزينة والعملات ═══════════════

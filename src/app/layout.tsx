@@ -15,7 +15,7 @@ import { setUiModeAction } from "@/server/actions/ui-mode";
 import { getUiMode } from "@/server/ui-mode";
 import { getFeatures, getSession, getStoreContext, getTrialLock, isPlatformAdmin } from "@/server/auth/session";
 import type { FeatureId } from "@/core/features";
-import { plexArabic, plexLatin } from "./fonts";
+import { displayArabic, displayLatin, plexArabic, plexLatin } from "./fonts";
 import { MotionRuntime } from "@/components/motion/MotionRuntime";
 import { BottomTabs } from "@/components/shell/BottomTabs";
 import { TrialBanner } from "@/components/shell/TrialBanner";
@@ -431,7 +431,7 @@ async function TopBar() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ar" dir="rtl" data-edition={EDITION.id} className={`${plexLatin.variable} ${plexArabic.variable} h-full antialiased`}>
+    <html lang="ar" dir="rtl" data-edition={EDITION.id} className={`${plexLatin.variable} ${plexArabic.variable} ${displayLatin.variable} ${displayArabic.variable} h-full antialiased`}>
       <body className="min-h-full">
         {/* usePathname داخل Suspense حتى لا يمنع التصيير المسبق للمسارات الديناميكية */}
         <Suspense fallback={null}>

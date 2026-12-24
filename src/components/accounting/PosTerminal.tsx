@@ -14,7 +14,10 @@ import { VoiceInput } from "@/components/voice/VoiceInput";
 import type { PosItem } from "@/core/services/accounting/pos";
 
 interface Line {
+  /** مفتاح السطر: الصنف، أو الصنف+الرقم التسلسلي. */
+  key: string;
   id: string;
+  serial?: string;
   qty: number;
   price: number;
 }
@@ -62,9 +65,15 @@ export function PosTerminal({
     const item = byId.get(id);
     if (!item) return;
     setCart((c) => {
+      if (item.trackSerial) {
+        // القطعة التسلسلية سطر لكل رقم: أول رقم متوفر لم يُضَف بعد
+        const used = new Set(c.filter((l) => l.id === id).map((l) => l.serial));
+        const serial = item.serials.find((s) => !used.has(s));
+        return serial ? [...c, { key: `${id}:${serial}`, id, serial, qty: 1, price: Number(item.price) }] : c;
+      }
       const found = c.find((l) => l.id === id);
       if (found) return c.map((l) => (l.id === id ? { ...l, qty: l.qty + qty } : l));
-      return [...c, { id, qty, price: Number(item.price) }];
+      return [...c, { key: id, id, qty, price: Number(item.price) }];
     });
     playCue("scan");
   }
@@ -119,10 +128,11 @@ export function PosTerminal({
       <input type="hidden" name="paymentMode" value={mode} />
       <input type="hidden" name="discount" value={disc ? String(disc) : ""} />
       {cart.map((l) => (
-        <span key={l.id} className="hidden">
+        <span key={l.key} className="hidden">
           <input type="hidden" name="variantId" value={l.id} />
           <input type="hidden" name="quantity" value={String(l.qty)} />
           <input type="hidden" name="unitPrice" value={String(l.price)} />
+          <input type="hidden" name="serialNumber" value={l.serial ?? ""} />
         </span>
       ))}
 
@@ -201,33 +211,48 @@ export function PosTerminal({
               {cart.map((l) => {
                 const item = byId.get(l.id)!;
                 return (
-                  <li key={l.id} className="pop-in rounded-2xl bg-canvas p-2.5">
+                  <li key={l.key} className="pop-in rounded-2xl bg-canvas p-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-sm font-medium text-ink-900">{item.fullName}</span>
-                      <button type="button" aria-label={`حذف ${item.fullName}`} onClick={() => setCart((c) => c.filter((x) => x.id !== l.id))} className="text-ink-400 hover:text-rose-700">
+                      <button type="button" aria-label={`حذف ${item.fullName}`} onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="text-ink-400 hover:text-rose-700">
                         ×
                       </button>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
+                      {l.serial ? (
+                        <select
+                          aria-label="الرقم التسلسلي"
+                          value={l.serial}
+                          onChange={(e) => setCart((c) => (c.some((x) => x.id === l.id && x.serial === e.target.value) ? c : c.map((x) => (x.key === l.key ? { ...x, serial: e.target.value, key: `${x.id}:${e.target.value}` } : x))))}
+                          className="ltr-value min-w-0 rounded-xl bg-white px-2 py-1 text-xs ring-1 ring-ink-900/10"
+                        >
+                          {item.serials.map((sn) => (
+                            <option key={sn} value={sn}>
+                              {sn}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
                       <div className="flex items-center rounded-xl bg-white ring-1 ring-ink-900/10">
-                        <button type="button" aria-label="إنقاص" onClick={() => setCart((c) => c.map((x) => (x.id === l.id ? { ...x, qty: Math.max(item.allowFractional ? 0.25 : 1, x.qty - 1) } : x)))} className="px-2.5 py-1 text-lg leading-none">
+                        <button type="button" aria-label="إنقاص" onClick={() => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: Math.max(item.allowFractional ? 0.25 : 1, x.qty - 1) } : x)))} className="px-2.5 py-1 text-lg leading-none">
                           −
                         </button>
                         <input
                           value={l.qty}
-                          onChange={(e) => setCart((c) => c.map((x) => (x.id === l.id ? { ...x, qty: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                          onChange={(e) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: Math.max(0, Number(e.target.value) || 0) } : x)))}
                           inputMode="decimal"
                           aria-label="الكمية"
                           className="ltr-value w-12 bg-transparent text-center text-sm font-semibold outline-none"
                         />
-                        <button type="button" aria-label="زيادة" onClick={() => setCart((c) => c.map((x) => (x.id === l.id ? { ...x, qty: x.qty + 1 } : x)))} className="px-2.5 py-1 text-lg leading-none">
+                        <button type="button" aria-label="زيادة" onClick={() => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: x.qty + 1 } : x)))} className="px-2.5 py-1 text-lg leading-none">
                           +
                         </button>
                       </div>
+                      )}
                       <span className="text-xs text-ink-400">×</span>
                       <input
                         value={l.price}
-                        onChange={(e) => setCart((c) => c.map((x) => (x.id === l.id ? { ...x, price: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                        onChange={(e) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, price: Math.max(0, Number(e.target.value) || 0) } : x)))}
                         inputMode="decimal"
                         aria-label="السعر"
                         className="ltr-value w-24 rounded-xl bg-white px-2 py-1 text-sm ring-1 ring-ink-900/10"

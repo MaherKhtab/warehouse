@@ -23,3 +23,16 @@ export const plexArabic = localFont({
   variable: "--font-plex-arabic",
   display: "swap",
 });
+
+// Alexandria (OFL) للعناوين — خط هندسي متغير الوزن، عربي ولاتيني، محفوظ محلياً.
+export const displayLatin = localFont({
+  src: [{ path: "./fonts/alexandria-latin.woff2", weight: "100 900", style: "normal" }],
+  variable: "--font-display-latin",
+  display: "swap",
+});
+
+export const displayArabic = localFont({
+  src: [{ path: "./fonts/alexandria-arabic.woff2", weight: "100 900", style: "normal" }],
+  variable: "--font-display-arabic",
+  display: "swap",
+});

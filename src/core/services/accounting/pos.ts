@@ -22,6 +22,8 @@ export interface PosItem {
   unit: string;
   allowFractional: boolean;
   trackSerial: boolean;
+  /** الأرقام التسلسلية المتوفرة في موقع البيع (للأصناف المتتبَّعة بالرقم). */
+  serials: string[];
 }
 
 /** الأصناف النشطة بسعر البيع والمتوفر في موقع البيع (الموقع وكل ما تحته في الشجرة). */
@@ -30,7 +32,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string; sku: string; barcode: string | null; label: string; full_name: string; price: string; on_hand: string;
-      unit: string; sector: string; allow_fractional: boolean; track_serial: boolean;
+      unit: string; sector: string; allow_fractional: boolean; track_serial: boolean; serials: string[] | null;
     }>(
       `WITH scope AS (
          SELECT l.id FROM stock_locations l
@@ -40,7 +42,9 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
        SELECT v.id, v.sku, v.barcode, coalesce(v.name, t.name) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
               coalesce(v.price, t.base_price)::text AS price,
               coalesce((SELECT sum(s.quantity) FROM stock_items s WHERE s.variant_id = v.id AND s.location_id IN (SELECT id FROM scope)), 0)::text AS on_hand,
-              t.unit, t.sector, t.allow_fractional, t.track_serial
+              t.unit, t.sector, t.allow_fractional, t.track_serial,
+              CASE WHEN t.track_serial THEN (SELECT array_agg(s.serial_number ORDER BY s.serial_number) FROM stock_items s
+                 WHERE s.variant_id = v.id AND s.quantity > 0 AND s.serial_number IS NOT NULL AND s.location_id IN (SELECT id FROM scope)) END AS serials
          FROM product_variants v
          JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
         WHERE v.status = 'active' AND t.status = 'active'
@@ -49,7 +53,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
     );
     return rows.map((r) => ({
       id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
-      unit: unitName(r.sector, r.unit), allowFractional: r.allow_fractional, trackSerial: r.track_serial,
+      unit: unitName(r.sector, r.unit), allowFractional: r.allow_fractional, trackSerial: r.track_serial, serials: r.serials ?? [],
     }));
   });
 }

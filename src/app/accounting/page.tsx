@@ -10,12 +10,14 @@ import { chequeSummary } from "@/core/services/accounting/cheques";
 import { dueInstallments } from "@/core/services/accounting/installments";
 import { today } from "@/core/services/accounting/shared";
 import { listCashAccounts } from "@/core/services/accounting/treasury";
-import { Finance3D } from "@/components/finance3d/Finance3D";
+import { Columns } from "@/components/schematic/Columns";
+import { Exploded } from "@/components/schematic/Exploded";
+import { moneyLayers } from "@/core/schematic/accounting";
 import { saveAccountingSettingsAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
-import { Badge, DataTable, Stat, StatStrip, table } from "@/components/ui/kit";
+import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/layout";
 import { btn, inputClass } from "@/components/ui/styles";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
@@ -38,7 +40,6 @@ async function Overview() {
     listCashAccounts(ctx.db, ctx.tenant.id),
   ]);
   const overdueInst = due.filter((x) => x.state === "overdue");
-  const foreignBoxes = boxes.filter((b) => b.currency && b.isActive && Number(b.foreignBalance) !== 0);
   const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
     ...(overdueInst.length ? [{ tone: "rose" as const, text: `${overdueInst.length} قسط متأخر بمبلغ ${overdueInst.reduce((x, i) => x + Number(i.remaining), 0).toLocaleString("en-US")}`, href: "/accounting/installments" }] : []),
     ...(cheques.overdue ? [{ tone: "rose" as const, text: `${cheques.overdue} شيك تجاوز استحقاقه ولم يُحسم`, href: "/accounting/cheques" }] : []),
@@ -87,18 +88,23 @@ async function Overview() {
         )
       ) : null}
 
-      <StatStrip label="ملخص الحسابات">
-        <Stat label="النقد في الصناديق والبنوك" value={<Amount value={cash} decimals={d} />} icon="receipt" tone="emerald" hint={settings.baseCurrency} />
-        <Stat label="لنا على العملاء" value={<Amount value={byKey("receivable")} decimals={d} />} icon="members" hint="ذمم مدينة" />
-        <Stat label="علينا للموردين" value={<Amount value={Number(byKey("payable")) || 0} decimals={d} />} icon="truck" hint="ذمم دائنة" />
-        <Stat
-          label="ربح هذا الشهر"
-          value={<Amount value={month.netProfit} decimals={d} />}
-          icon="report"
-          tone={Number(month.netProfit) < 0 ? "rose" : "brand"}
-          hint={`مبيعات صافية ${Number(month.netSales).toLocaleString("en-US")}`}
+      <section aria-label="ملخص الحسابات" className="sheet rounded-[var(--radius-4xl)] p-4 sm:p-8">
+        <Exploded
+          layers={moneyLayers({
+            currency: settings.baseCurrency,
+            decimals: d,
+            boxes,
+            cash,
+            receivable: Number(byKey("receivable")),
+            payable: Number(byKey("payable")) || 0,
+            netProfit: Number(month.netProfit),
+            netSales: Number(month.netSales),
+            expenses: Number(month.totalExpenses),
+          })}
+          caption="مخطط المال مفكَّكاً: الصناديق ثم الذمم ثم دفتر هذا الشهر"
+          stamp="من دفاتر اليوم"
         />
-      </StatStrip>
+      </section>
 
       <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
@@ -137,21 +143,10 @@ async function Overview() {
         </ul>
       ) : null}
 
-      <Finance3D
+      <Columns
         currency={settings.baseCurrency}
         months={perf.map((m) => ({ month: m.month, sales: Number(m.sales), expenses: Number(m.expenses), profit: Number(m.profit) }))}
       />
-
-      {foreignBoxes.length ? (
-        <p className="text-sm text-ink-600">
-          بالعملات:{" "}
-          {foreignBoxes.map((b) => (
-            <Link key={b.accountId} href="/accounting/treasury" className="me-3 inline-flex items-center gap-1 hover:underline">
-              {b.name} <Amount value={b.foreignBalance ?? "0"} decimals={2} currency={b.currency ?? ""} />
-            </Link>
-          ))}
-        </p>
-      ) : null}
 
       <Card
         title="آخر الفواتير"

@@ -159,6 +159,7 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
                   width: "6rem",
                   options: taxes.filter((t) => t.isActive && t.scope === scope).map((t) => ({ value: t.id, label: `${t.name}` })),
                 },
+                ...(variants.some((v) => v.trackSerial) ? [{ name: "serialNumber", label: "الرقم التسلسلي", kind: "text" as const, width: "7rem" }] : []),
               ]}
             />
             <Field label="ملاحظات">

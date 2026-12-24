@@ -5,7 +5,7 @@ import { inputClass } from "@/components/ui/styles";
 
 export type LineColumn =
   | { name: string; label: string; kind: "select"; options: readonly { value: string; label: string }[]; placeholder?: string; width?: string }
-  | { name: string; label: string; kind: "number"; placeholder?: string; width?: string };
+  | { name: string; label: string; kind: "number" | "text"; placeholder?: string; width?: string };
 
 export function LineEditor({
   columns,
@@ -49,7 +49,7 @@ export function LineEditor({
                 key={c.name}
                 name={c.name}
                 aria-label={c.label}
-                inputMode="decimal"
+                inputMode={c.kind === "number" ? "decimal" : "text"}
                 placeholder={c.placeholder}
                 defaultValue={initialValues?.[id]?.[c.name]}
                 className={`${inputClass} ltr-value`}
