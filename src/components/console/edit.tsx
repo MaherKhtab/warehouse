@@ -1,11 +1,12 @@
 // أقسام التعديل اليدوي لزبون واحد: المسودة، الخانات المخصصة، القوالب والنسخ، وسجل التغييرات.
 import {
-  CUSTOM_FIELD_TYPE_LABELS, CUSTOM_FIELD_TYPES, FORM_LABELS, type CustomFieldDef, type FormId,
+  CUSTOM_FIELD_TYPE_LABELS, FORM_LABELS, conditionSources, type CustomFieldDef, type FormId,
 } from "@/core/customization";
 import { diffSnapshots, type CustomizationSnapshot, type SnapshotChange } from "@/core/customization-snapshot";
 import { changesCount } from "@/core/console/ops";
 import { clock, dayLabel } from "@/core/console/when";
 import type { EditionDef } from "@/core/editions";
+import { describeRules } from "@/core/field-rules";
 import { getPreset, isSectorId } from "@/core/presets";
 import { REVISION_KIND_LABELS, type AdminDraftView, type CustomizationRevision } from "@/core/services/customization";
 import type { CustomizationTemplate } from "@/core/services/customization-templates";
@@ -16,6 +17,7 @@ import {
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { inputClass } from "@/components/ui/styles";
+import { RuleFields, type ConditionSource } from "./RuleFields";
 
 export interface EditTarget {
   site: string;
@@ -68,7 +70,18 @@ export function DraftBar({ t, draft }: { t: EditTarget; draft: AdminDraftView | 
   );
 }
 
-function CustomField({ t, f, values, inDraft }: { t: EditTarget; f: CustomFieldDef; values: number; inDraft: boolean }) {
+function conditionOptions(form: FormId, sectors: readonly string[], fields: readonly CustomFieldDef[], selfKey?: string): ConditionSource[] {
+  const yesNo = [{ value: "true", label: "نعم" }, { value: "false", label: "لا" }];
+  const kinds = [{ value: "warehouse", label: "مستودع" }, { value: "zone", label: "منطقة" }, { value: "shelf", label: "رف" }, { value: "bin", label: "خانة" }, { value: "container", label: "حاوية" }];
+  return conditionSources(form, presetsOf(sectors), { settings: [], customFields: fields }, selfKey).map((s) => ({
+    id: s.id,
+    label: s.label,
+    options: s.key === "kind" && s.source === "core" ? kinds : s.def?.type === "boolean" ? yesNo : s.def?.options,
+  }));
+}
+
+function CustomField({ t, f, fields, values, inDraft }: { t: EditTarget; f: CustomFieldDef; fields: readonly CustomFieldDef[]; values: number; inDraft: boolean }) {
+  const sources = conditionOptions(f.form, t.sectors, fields, f.key);
   return (
     <li className="kx-item">
       <details>
@@ -77,6 +90,7 @@ function CustomField({ t, f, values, inDraft }: { t: EditTarget; f: CustomFieldD
           <span className="kx-tag">{CUSTOM_FIELD_TYPE_LABELS[f.type]}</span>
           {f.required ? <span className="kx-tag gold">إلزامية</span> : null}
           {f.active ? null : <span className="kx-tag warn">مؤرشفة</span>}
+          {f.rules ? <span className="kx-dim">{describeRules(f.type, f.rules, (id) => sources.find((s) => s.id === id)?.label ?? id)}</span> : null}
           <span className="end">{values ? `${values} قيمة محفوظة` : "بلا قيم بعد"}</span>
         </summary>
         <div className="body">
@@ -90,6 +104,7 @@ function CustomField({ t, f, values, inDraft }: { t: EditTarget; f: CustomFieldD
                 <textarea name="options" rows={3} defaultValue={f.options.map((o) => (o.label === o.value ? o.value : `${o.value}|${o.label}`)).join("\n")} className={inputClass} />
               </Field>
             ) : null}
+            <RuleFields type={f.type} rules={f.rules} sources={sources} />
             {f.type !== "boolean" ? <label className="kx-check"><input type="checkbox" name="required" defaultChecked={f.required} />إلزامية</label> : null}
           </ActionForm>
           <div className="kx-picks">
@@ -115,7 +130,7 @@ export function CustomTab({ t, form, fields, values, inDraft }: { t: EditTarget;
       <section className="kx-panel">
         <h2>خانات {t.name} المخصصة في {FORM_LABELS[form]}</h2>
         {fields.length ? (
-          <ul>{fields.map((f) => <CustomField key={f.id} t={t} f={f} values={values.get(`${f.form}/${f.key}`) ?? 0} inDraft={inDraft} />)}</ul>
+          <ul>{fields.map((f) => <CustomField key={`${f.id}:${JSON.stringify(f.rules ?? {})}`} t={t} f={f} fields={fields} values={values.get(`${f.form}/${f.key}`) ?? 0} inDraft={inDraft} />)}</ul>
         ) : (
           <div className="kx-empty"><p>لا خانات مخصصة في هذا النموذج. أضف أول خانة من هنا، أو قل في المحادثة: «ضيف خانة رقم الشاسيه».</p></div>
         )}
@@ -127,10 +142,7 @@ export function CustomTab({ t, form, fields, values, inDraft }: { t: EditTarget;
             <Ids t={t} />
             <input type="hidden" name="form" value={form} />
             <Field label="اسمها كما يراه الزبون"><input name="label" required maxLength={60} className={inputClass} placeholder="مرجع المورد" /></Field>
-            <Field label="نوعها" hint="لا يتغيّر بعد الإضافة، حتى تبقى القيم سليمة">
-              <select name="type" defaultValue="text" className={inputClass}>{CUSTOM_FIELD_TYPES.map((x) => <option key={x} value={x}>{CUSTOM_FIELD_TYPE_LABELS[x]}</option>)}</select>
-            </Field>
-            <Field label="الخيارات، كل خيار في سطر" hint="لقائمة الاختيار فقط"><textarea name="options" rows={3} className={inputClass} placeholder={"ممتاز\nجيد"} /></Field>
+            <RuleFields sources={conditionOptions(form, t.sectors, fields)} />
             <input type="hidden" name="sortOrder" value={1000} />
             <label className="kx-check"><input type="checkbox" name="required" />إلزامية عند الإدخال</label>
           </ActionForm>

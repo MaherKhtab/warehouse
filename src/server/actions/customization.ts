@@ -113,6 +113,7 @@ export async function createCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       options: typeof fd.get("options") === "string" ? (fd.get("options") as string) : "",
       sortOrder: order ?? undefined,
+      rules: jsonObject(fd, "rules"),
     }, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh();
     return ok(await saved(ctx.admin, tenantId, `أُضيفت الخانة «${field.label}» لهذا المتجر فقط`));
@@ -133,6 +134,7 @@ export async function updateCustomFieldAction(_prev: ActionState, fd: FormData):
       required: fd.get("required") === "on",
       sortOrder: order ?? undefined,
       options: typeof options === "string" ? options : undefined,
+      rules: fd.has("rules") ? jsonObject(fd, "rules") : undefined,
     }, ctx.actor, "auto", text(fd, "confirmToken"));
     refresh();
     return ok(await saved(ctx.admin, tenantId, "حُفظت الخانة"));

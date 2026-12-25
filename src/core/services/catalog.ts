@@ -15,7 +15,7 @@ import {
   type SectorPreset,
 } from "../presets";
 import { customizePreset, resolveForm, type TenantCustomization } from "../customization";
-import { applyCustomValuesOnCreate, enforceCoreFields, loadCustomization } from "./customization";
+import { applyCustomValuesOnCreate, enforceCoreFields, fieldsOfRecord, loadCustomization } from "./customization";
 
 export interface ProductTemplate {
   id: string;
@@ -186,7 +186,7 @@ export async function createProductTemplate(
       ],
     );
     const template = toTemplate(rows[0] as TemplateRow);
-    await applyCustomValuesOnCreate(tx, tenantId, "template", template.id, c, input.custom);
+    await applyCustomValuesOnCreate(tx, tenantId, "template", template.id, c, input.custom, fieldsOfRecord(template));
     return template;
   });
 }
@@ -252,7 +252,7 @@ async function insertVariant(
     ],
   );
   const variant = toVariant(rows[0] as VariantRow);
-  await applyCustomValuesOnCreate(tx, tenantId, "variant", variant.id, c, input.custom);
+  await applyCustomValuesOnCreate(tx, tenantId, "variant", variant.id, c, input.custom, fieldsOfRecord({ attributes: variant.attributes }));
   return variant;
 }
 

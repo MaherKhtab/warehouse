@@ -387,6 +387,11 @@ main > .kx { animation: none; }
 .kx-item summary:hover { background: rgb(133 215 223 / 0.05); }
 .kx-item summary .end { margin-inline-start: auto; font-size: 0.8438rem; color: var(--kx-ink4); }
 .kx-item .body { display: grid; gap: 0.9rem; justify-items: start; padding: 0.3rem 1.2rem 1.1rem; color: var(--kx-ink3); }
+.kx-rules { display: grid; gap: 0.85rem; min-inline-size: 15rem; font-size: 0.875rem; }
+.kx-rules label:not(.kx-check) { display: grid; gap: 0.3rem; font-weight: 500; }
+.kx-rules .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.kx-rules .picks { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+.kx-input.tall { block-size: auto; padding-block: 0.5rem; }
 .kx-changes { display: grid; gap: 0.2rem; list-style: disc; padding-inline-start: 1.2rem; font-size: 0.9063rem; color: var(--kx-ink3); }
 .kx-changes ::marker { color: var(--kx-teal); }
 .kx-wish { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.85rem 1.2rem; border-block-start: 1px solid var(--kx-line); }

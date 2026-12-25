@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { validateCustomValues, type CustomValues, type FormId, type TenantCustomization } from "@/core/customization";
 import { customFieldDef } from "@/core/customization";
+import { isShown } from "@/core/field-rules";
 import { setCustomValuesAction } from "@/server/actions/customization";
 import { FieldInput } from "@/components/setup/FieldInput";
 import { FormStatus, SubmitButton } from "@/components/ui/form";
@@ -13,12 +14,15 @@ export function CustomValuesForm({
   recordId,
   customization,
   initial,
+  record,
   revalidate,
 }: {
   form: FormId;
   recordId: string;
   customization: TenantCustomization;
   initial: CustomValues | undefined;
+  /** قيم السجل بمعرّفات خاناتها، لشروط الظهور. */
+  record?: Readonly<Record<string, unknown>>;
   /** مسار الصفحة لإعادة تحميلها بعد الحفظ. */
   revalidate: string;
 }) {
@@ -27,7 +31,8 @@ export function CustomValuesForm({
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(Object.entries(initial ?? {}).map(([k, v]) => [k, typeof v === "number" ? String(v) : v])),
   );
-  const result = validateCustomValues(form, customization, values);
+  const all = { ...record, ...Object.fromEntries(Object.entries(values).map(([k, v]) => [`cf:${k}`, v])) };
+  const result = validateCustomValues(form, customization, values, { record });
   const errors = result.ok ? {} : Object.fromEntries(result.issues.map((i) => [i.key, i.message]));
   if (fields.length === 0) return null;
   return (
@@ -36,7 +41,7 @@ export function CustomValuesForm({
       <input type="hidden" name="recordId" value={recordId} />
       <input type="hidden" name="revalidate" value={revalidate} />
       <div className="grid gap-3 sm:grid-cols-2">
-        {fields.map((f) => (
+        {fields.filter((f) => isShown(f.rules, all)).map((f) => (
           <FieldInput
             key={f.id}
             field={{ ...customFieldDef(f), key: `cf_${f.key}` }}

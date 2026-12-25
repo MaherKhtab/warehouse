@@ -3,7 +3,7 @@ import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
 import { resolveForm } from "../customization";
-import { applyCustomValuesOnCreate, enforceCoreFields, loadCustomization } from "./customization";
+import { applyCustomValuesOnCreate, enforceCoreFields, fieldsOfRecord, loadCustomization } from "./customization";
 
 export type PhysicalLocationKind = "warehouse" | "zone" | "shelf" | "bin" | "container";
 export type VirtualLocationKind = "supplier" | "customer" | "adjustment" | "transit" | "production";
@@ -80,7 +80,7 @@ export async function createLocation(db: Database, tenantId: string, input: Crea
       [tenantId, core.parent_id ?? null, input.code, input.name, input.kind],
     );
     const location = toLocation(rows[0] as LocationRow);
-    await applyCustomValuesOnCreate(tx, tenantId, "location", location.id, c, input.custom);
+    await applyCustomValuesOnCreate(tx, tenantId, "location", location.id, c, input.custom, fieldsOfRecord({ kind: location.kind }));
     return location;
   });
 }

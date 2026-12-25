@@ -14,7 +14,7 @@ import { MatrixForm, ReorderPointForm, VariantForm } from "@/components/catalog/
 import { Card, EmptyState, Loading } from "@/components/ui/layout";
 import { requireStore } from "@/server/auth/session";
 import { coreField, resolveForm } from "@/core/customization";
-import { getCustomValues, getTenantCustomization } from "@/core/services/customization";
+import { fieldsOfRecord, getCustomValues, getTenantCustomization } from "@/core/services/customization";
 import { CustomValueList } from "@/components/customization/CustomValueList";
 import { CustomValuesForm } from "@/components/customization/CustomValuesForm";
 import { hasRole } from "@/core/services/memberships";
@@ -208,7 +208,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
 
       {canManage && hasTemplateFields ? (
         <Card title="خانات إضافية" icon="clipboard" description={`خانات خاصة بـ${tenant.name}`}>
-          <CustomValuesForm form="template" recordId={t.id} customization={customization} initial={templateValues.get(t.id)} revalidate={`/catalog/${t.id}`} />
+          <CustomValuesForm form="template" recordId={t.id} customization={customization} initial={templateValues.get(t.id)} record={fieldsOfRecord(t)} revalidate={`/catalog/${t.id}`} />
         </Card>
       ) : null}
 

@@ -6,6 +6,7 @@ import { customizationOf, featureOn, type CustomizationSnapshot } from "../custo
 import { EDITION } from "../edition";
 import { editionHasFeature, type EditionDef } from "../editions";
 import { FEATURES } from "../features";
+import { ruleError } from "../field-rules";
 import type { SqlClient } from "../db/types";
 import type { SectorPreset } from "../presets/types";
 
@@ -143,6 +144,18 @@ export async function analyzeImpact(
       const n = await customValueCount(tx, tenantId, b.form, b.key);
       if (n > 0) out.push({ id: `cf:${k}:archive`, text: `الخانة «${b.label}» ستُؤرشف وفيها ${n} قيمة: تختفي من الشاشات وتبقى محفوظة، وتعود عند إعادة التفعيل.` });
     }
+  }
+  // قاعدة جديدة أو أشد: كم قيمة محفوظة تخالفها (لا تتغير، لكن تعديل سجلها سيطلب تصحيحها)
+  for (const [k, a] of nextCustom) {
+    const b = prevCustom.get(k);
+    if (!b || !a.active || !a.rules || JSON.stringify(a.rules) === JSON.stringify(b.rules)) continue;
+    const { rows } = await tx.query<{ value: string | number | boolean }>(
+      `SELECT v.value FROM custom_field_values v JOIN tenant_custom_fields f ON f.tenant_id = v.tenant_id AND f.id = v.field_id
+        WHERE v.tenant_id = $1 AND f.form = $2 AND f.key = $3 LIMIT 20000`,
+      [tenantId, a.form, a.key],
+    );
+    const n = rows.filter((r) => ruleError(a.type, a.rules, r.value) !== null).length;
+    if (n > 0) out.push({ id: `cf:${k}:rules`, text: `${n} قيمة محفوظة في «${a.label}» تخالف القاعدة الجديدة: تبقى كما هي، ويُطلب تصحيحها عند تعديل سجلها.` });
   }
   for (const [k, a] of nextCustom) {
     const b = prevCustom.get(k);

@@ -8,6 +8,7 @@
 //   - محاور مصفوفة النسخ (المقاس، اللون) لا تُخفى ولا تصبح اختيارية: توليد الرموز يعتمد عليها.
 //   - التسمية والترتيب مسموحان لكل الخانات.
 import { TERMS } from "./edition";
+import { isShown, parseRules, ruleError, type FieldRules } from "./field-rules";
 import { coerceField, isEmptyValue, validateAttributes } from "./presets/validate";
 import type { FieldDef, FieldLevel, SectorPreset } from "./presets/types";
 
@@ -107,6 +108,8 @@ export interface CustomFieldDef {
   readonly options: readonly { value: string; label: string }[];
   readonly sortOrder: number;
   readonly active: boolean;
+  /** حدود القيمة وصيغتها وشرط ظهور الخانة (غائب = بلا قواعد). */
+  readonly rules?: FieldRules;
 }
 
 export interface TenantCustomization {
@@ -323,7 +326,11 @@ export function validateCustomValues(
   form: FormId,
   c: TenantCustomization,
   input: unknown,
-  opts: { partial?: boolean } = {},
+  opts: {
+    partial?: boolean;
+    /** قيم خانات السجل الأخرى بمعرّفاتها (core:category، attr:season) لشروط الظهور. */
+    record?: Readonly<Record<string, unknown>>;
+  } = {},
 ): { ok: true; value: Record<string, CustomValue | null> } | { ok: false; issues: CustomValueIssue[] } {
   const raw = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const fields = c.customFields.filter((f) => f.form === form && f.active);
@@ -332,7 +339,13 @@ export function validateCustomValues(
   for (const key of Object.keys(raw)) {
     if (!fields.some((f) => f.key === key)) issues.push({ key, message: "خانة مخصصة غير معروفة لهذا النموذج" });
   }
+  const values = { ...opts.record, ...Object.fromEntries(fields.map((f) => [`cf:${f.key}`, raw[f.key]])) };
   for (const f of fields) {
+    // لم يتحقق شرط ظهورها: ليست إلزامية، وما أُرسل لها (بقي في النموذج) يُسقط
+    if (!isShown(f.rules, values)) {
+      if (f.key in raw) value[f.key] = null;
+      continue;
+    }
     const v = raw[f.key];
     if (isEmptyValue(v) || (f.type === "boolean" && v === false)) {
       if (f.required && !(opts.partial && !(f.key in raw))) issues.push({ key: f.key, message: `"${f.label}" إلزامي` });
@@ -341,7 +354,11 @@ export function validateCustomValues(
     }
     const out = coerceField(customFieldDef(f), v);
     if (out.error) issues.push({ key: f.key, message: `"${f.label}": ${out.error}` });
-    else if (out.value !== undefined && typeof out.value !== "object") value[f.key] = out.value;
+    else if (out.value !== undefined && typeof out.value !== "object") {
+      const broken = ruleError(f.type, f.rules, out.value);
+      if (broken) issues.push({ key: f.key, message: `"${f.label}": ${broken}` });
+      else value[f.key] = out.value;
+    }
   }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value };
 }
@@ -419,6 +436,7 @@ export interface CustomFieldInput {
   /** سطر لكل خيار: «القيمة» أو «القيمة|التسمية». */
   readonly options?: string;
   readonly sortOrder?: number;
+  readonly rules?: unknown;
 }
 
 export function parseOptions(text: string | undefined): { value: string; label: string }[] {
@@ -464,14 +482,34 @@ export function validateCustomFieldInput(
     const clash = resolveForm(input.form, presets, EMPTY_CUSTOMIZATION).some((f) => f.key === key);
     if (clash) errors.push(`المفتاح «${key}» محجوز لخانة أساسية أو خاصية قطاع`);
   }
+  const parsed = isCustomFieldType(input.type) ? parseRules(input.rules, input.type) : { rules: undefined, errors: [] };
+  errors.push(...parsed.errors);
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
-    value: { form: input.form as FormId, key, label, type: input.type as CustomFieldType, required, options, sortOrder },
+    value: { form: input.form as FormId, key, label, type: input.type as CustomFieldType, required, options, sortOrder, ...(parsed.rules ? { rules: parsed.rules } : {}) },
   };
 }
 
 /** رسالة رفض موحّدة لعرضها للعميل عندما تمنعه إعدادات متجره. */
 export function requiredFieldMessage(label: string): string {
   return `"${label}" إلزامي في ${TERMS.thePlace}`;
+}
+
+/** ما يصلح شرطاً لظهور خانة: ما له قيم معدودة، والنصوص الأساسية المعروفة. لا سلاسل: خانة مشروطة لا تكون شرطاً لغيرها. */
+export function conditionSources(form: FormId, presets: readonly SectorPreset[], c: TenantCustomization, selfKey?: string): ResolvedField[] {
+  return resolveForm(form, presets, c).filter((f) => {
+    if (f.source === "core") return ["category", "brand", "kind"].includes(f.key);
+    if (f.source === "custom") return f.key !== selfKey && !f.custom?.rules?.when && (f.custom?.type === "select" || f.custom?.type === "boolean");
+    return f.def?.type === "enum" || f.def?.type === "boolean";
+  });
+}
+
+/** سبب رفض شرط الظهور، أو null. */
+export function conditionError(field: { form: FormId; key: string; rules?: FieldRules }, presets: readonly SectorPreset[], c: TenantCustomization): string | null {
+  const w = field.rules?.when;
+  if (!w) return null;
+  if (!conditionSources(field.form, presets, c, field.key).some((f) => f.id === w.field)) return "خانة الشرط غير موجودة في هذا النموذج، أو هي نفسها مشروطة";
+  if (c.customFields.some((f) => f.form === field.form && f.rules?.when?.field === `cf:${field.key}`)) return "خانة أخرى يعتمد ظهورها على هذه الخانة، فلا تكون هي مشروطة";
+  return null;
 }

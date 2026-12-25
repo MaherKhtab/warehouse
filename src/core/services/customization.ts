@@ -14,6 +14,7 @@ import {
   type FieldSettingInput,
   type FormId,
   type TenantCustomization,
+  conditionError,
   isCustomFieldType,
   parseOptions,
   LABEL_MAX,
@@ -21,6 +22,7 @@ import {
 import { coreField, requiredFieldMessage, type ResolvedField } from "../customization";
 import {
   canonicalSnapshot,
+  customizationOf,
   diffSnapshots,
   parseSnapshot,
   sameSnapshot,
@@ -33,6 +35,7 @@ import {
   type SnapshotCustomField,
 } from "../customization-snapshot";
 import { EDITION } from "../edition";
+import { parseRules } from "../field-rules";
 import type { EditionDef } from "../editions";
 import { isFeatureId, type FeatureId } from "../features";
 import { analyzeImpact, impactToken, ImpactConfirmationRequired, type ImpactWarning } from "./customization-impact";
@@ -67,6 +70,7 @@ interface CustomFieldRow {
   options: { value: string; label: string }[] | null;
   sort_order: number;
   active: boolean;
+  rules: unknown;
 }
 
 function toSetting(r: SettingRow): FieldSetting | null {
@@ -86,11 +90,12 @@ function toCustomField(r: CustomFieldRow): CustomFieldDef | null {
     options: Array.isArray(r.options) ? r.options : [],
     sortOrder: Number(r.sort_order),
     active: r.active,
+    rules: parseRules(r.rules, r.type).rules,
   };
 }
 
 const SETTING_COLUMNS = "form, field_key, hidden, required, label, sort_order";
-const CUSTOM_COLUMNS = "id, form, key, label, type, required, options, sort_order, active";
+const CUSTOM_COLUMNS = "id, form, key, label, type, required, options, sort_order, active, rules";
 
 async function readCustomization(tx: SqlClient, tenantId: string): Promise<TenantCustomization> {
   // متتابعان: استعلامان متوازيان على نفس المعاملة غير مضمونين في كل المحوّلات
@@ -153,8 +158,10 @@ export async function applyCustomValuesOnCreate(
   recordId: string,
   c: TenantCustomization,
   raw: unknown,
+  /** قيم السجل نفسه بمعرّفات خاناتها، لشروط الظهور. */
+  record: Readonly<Record<string, unknown>> = {},
 ): Promise<void> {
-  const result = validateCustomValues(form, c, raw);
+  const result = validateCustomValues(form, c, raw, { record });
   if (!result.ok) throw new DomainError("VALIDATION", "خانات مخصصة غير صالحة", result.issues);
   const nonNull = Object.fromEntries(Object.entries(result.value).filter(([, v]) => v !== null));
   await writeCustomValues(tx, tenantId, form, recordId, nonNull, c);
@@ -190,6 +197,27 @@ export async function getCustomValues(
   });
 }
 
+/** خانات سجل محفوظ بمعرّفاتها (core:… وattr:…)، لشروط ظهور خاناته المخصصة. */
+export function fieldsOfRecord(r: { category?: string | null; brand?: string | null; kind?: string | null; attributes?: Readonly<Record<string, unknown>> | null }): Record<string, unknown> {
+  return {
+    ...(r.category !== undefined ? { "core:category": r.category } : {}),
+    ...(r.brand !== undefined ? { "core:brand": r.brand } : {}),
+    ...(r.kind !== undefined ? { "core:kind": r.kind } : {}),
+    ...Object.fromEntries(Object.entries(r.attributes ?? {}).map(([k, v]) => [`attr:${k}`, v])),
+  };
+}
+
+const RECORD_SQL: Readonly<Record<FormId, string>> = {
+  template: "SELECT category, brand, attributes FROM product_templates WHERE id = $1",
+  variant: "SELECT attributes FROM product_variants WHERE id = $1",
+  location: "SELECT kind FROM stock_locations WHERE id = $1",
+};
+
+async function recordFields(tx: SqlClient, form: FormId, recordId: string): Promise<Record<string, unknown>> {
+  const { rows } = await tx.query<Parameters<typeof fieldsOfRecord>[0]>(RECORD_SQL[form], [recordId]);
+  return fieldsOfRecord(rows[0] ?? {});
+}
+
 /** تعديل قيم سجل موجود (نموذج «الخانات المخصصة» في صفحة السجل). */
 export async function setRecordCustomValues(
   db: Database,
@@ -201,7 +229,7 @@ export async function setRecordCustomValues(
   assertUuid(recordId, "recordId");
   await withTenant(db, tenantId, async (tx) => {
     const c = await readCustomization(tx, tenantId);
-    const result = validateCustomValues(form, c, raw);
+    const result = validateCustomValues(form, c, raw, { record: await recordFields(tx, form, recordId) });
     if (!result.ok) throw new DomainError("VALIDATION", "خانات مخصصة غير صالحة", result.issues);
     // الخانات غير المرسلة تُعامل كفارغة: النموذج يرسل كل الخانات دائماً
     const all: Record<string, CustomValue | null> = {};
@@ -306,13 +334,21 @@ export function sanitizeSnapshot(
   const customFields: SnapshotCustomField[] = [];
   for (const f of s.customFields) {
     const r = validateCustomFieldInput(
-      { form: f.form, key: f.key, label: f.label, type: f.type, required: f.required, options: toLines(f.options), sortOrder: f.sortOrder },
+      { form: f.form, key: f.key, label: f.label, type: f.type, required: f.required, options: toLines(f.options), sortOrder: f.sortOrder, rules: f.rules },
       customFields.map((c) => ({ form: c.form, key: c.key })),
       presets,
     );
     if (r.ok) customFields.push({ ...r.value, active: f.active });
     else dropped.push(`«${f.label}»: ${r.errors.join("؛ ")}`);
   }
+  // شرط يشير إلى خانة ليست عند هذا المتجر: تبقى الخانة ظاهرة دائماً ويُذكر ذلك
+  const all = customizationOf({ settings, customFields, features: {} });
+  customFields.forEach((f, i) => {
+    const error = conditionError(f, presets, all);
+    if (!error) return;
+    dropped.push(`شرط ظهور «${f.label}»: ${error}`);
+    customFields[i] = { ...f, rules: parseRules({ ...f.rules, when: undefined }, f.type).rules };
+  });
   return { snapshot: canonicalSnapshot({ settings, customFields, features: s.features, timers: s.timers }), dropped };
 }
 
@@ -348,17 +384,17 @@ export async function applySnapshot(tx: SqlClient, tenantId: string, raw: Custom
       );
     }
     await tx.query(
-      `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7
+      `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7, rules = $8::jsonb
         WHERE tenant_id = $1 AND id = $2`,
-      [tenantId, f.id, w.label, w.required, JSON.stringify(w.options), w.sortOrder, w.active],
+      [tenantId, f.id, w.label, w.required, JSON.stringify(w.options), w.sortOrder, w.active, JSON.stringify(w.rules ?? {})],
     );
     wanted.delete(`${f.form}/${f.key}`);
   }
   for (const w of wanted.values()) {
     await tx.query(
-      `INSERT INTO tenant_custom_fields (tenant_id, form, key, label, type, required, options, sort_order, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
-      [tenantId, w.form, w.key, w.label, w.type, w.required, JSON.stringify(w.options), w.sortOrder, w.active],
+      `INSERT INTO tenant_custom_fields (tenant_id, form, key, label, type, required, options, sort_order, active, rules)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10::jsonb)`,
+      [tenantId, w.form, w.key, w.label, w.type, w.required, JSON.stringify(w.options), w.sortOrder, w.active, JSON.stringify(w.rules ?? {})],
     );
   }
   // موعد مضى (استعادة نسخة قديمة) = الميزة بحالتها بعد الموعد
@@ -759,10 +795,12 @@ export async function adminCreateCustomField(
     );
     if (!result.ok) throw new DomainError("VALIDATION", result.errors.join("؛ "), result.errors.map((m, i) => ({ key: String(i), message: m })));
     const v = result.value;
+    const condition = conditionError(v, tenantPresets(tenant.sectors), existing);
+    if (condition) throw new DomainError("VALIDATION", condition);
     const { rows } = await tx.query<CustomFieldRow>(
-      `INSERT INTO tenant_custom_fields (tenant_id, form, key, label, type, required, options, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8) RETURNING ${CUSTOM_COLUMNS}`,
-      [tenantId, v.form, v.key, v.label, v.type, v.required, JSON.stringify(v.options), v.sortOrder],
+      `INSERT INTO tenant_custom_fields (tenant_id, form, key, label, type, required, options, sort_order, rules)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::jsonb) RETURNING ${CUSTOM_COLUMNS}`,
+      [tenantId, v.form, v.key, v.label, v.type, v.required, JSON.stringify(v.options), v.sortOrder, JSON.stringify(v.rules ?? {})],
     );
     const created = rows[0] ? toCustomField(rows[0]) : null;
     if (!created) throw new DomainError("NOT_FOUND", "تعذر إنشاء الخانة");
@@ -796,6 +834,8 @@ export interface CustomFieldPatch {
   options?: string;
   sortOrder?: number;
   active?: boolean;
+  /** غائب = تبقى كما هي؛ {} = بلا قواعد. */
+  rules?: unknown;
 }
 
 /** تعديل تعريف خانة مخصصة (النوع والمفتاح والنموذج ثابتة: مفروض في قاعدة البيانات أيضاً). */
@@ -808,8 +848,11 @@ export async function adminUpdateCustomField(
   mode: EditMode = "live",
   confirmToken?: string,
 ): Promise<void> {
-  await adminEdit(admin, tenantId, actor, "custom_field", async (tx) => {
+  await adminEdit(admin, tenantId, actor, "custom_field", async (tx, tenant) => {
     const current = await findCustomField(tx, tenantId, fieldId);
+    const parsed = patch.rules === undefined ? { rules: current.rules, errors: [] } : parseRules(patch.rules, current.type);
+    const broken = parsed.errors[0] ?? conditionError({ ...current, rules: parsed.rules }, tenantPresets(tenant.sectors), await readCustomization(tx, tenantId));
+    if (broken) throw new DomainError("VALIDATION", broken);
     const label = patch.label?.trim() ?? current.label;
     if (!label || label.length > LABEL_MAX) throw new DomainError("VALIDATION", `التسمية مطلوبة وحتى ${LABEL_MAX} حرفاً`);
     const required = current.type === "boolean" ? false : (patch.required ?? current.required);
@@ -822,9 +865,9 @@ export async function adminUpdateCustomField(
       if (new Set(options.map((o) => o.value)).size !== options.length) throw new DomainError("VALIDATION", "خيارات مكررة");
     }
     await tx.query(
-      `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7
+      `UPDATE tenant_custom_fields SET label = $3, required = $4, options = $5::jsonb, sort_order = $6, active = $7, rules = $8::jsonb
         WHERE tenant_id = $1 AND id = $2`,
-      [tenantId, current.id, label, required, JSON.stringify(options), sortOrder, patch.active ?? current.active],
+      [tenantId, current.id, label, required, JSON.stringify(options), sortOrder, patch.active ?? current.active, JSON.stringify(parsed.rules ?? {})],
     );
   }, { mode, confirmToken });
 }

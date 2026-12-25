@@ -18,6 +18,7 @@ import {
   type ResolvedField,
   type TenantCustomization,
 } from "./customization";
+import { describeRules, hasRules, parseRules, type FieldRules } from "./field-rules";
 import type { SectorPreset } from "./presets/types";
 
 export interface SnapshotCustomField {
@@ -29,6 +30,7 @@ export interface SnapshotCustomField {
   readonly options: readonly { value: string; label: string }[];
   readonly sortOrder: number;
   readonly active: boolean;
+  readonly rules?: FieldRules;
 }
 
 /** ميزة لفترة محدودة: الموعد، وحالتها بعده (null = افتراضي الميزة في الموقع). */
@@ -79,6 +81,8 @@ export function canonicalSnapshot(s: CustomizationSnapshot): CustomizationSnapsh
         options: f.options.map((o) => ({ value: o.value, label: o.label })),
         sortOrder: f.sortOrder,
         active: f.active,
+        // ترتيب ثابت للمفاتيح (المقارنة نصية)، وغيابها حين لا قواعد
+        ...(hasRules(f.rules) ? { rules: parseRules(f.rules, f.type).rules } : {}),
       }))
       .sort((a, b) => customKey(a).localeCompare(customKey(b))),
     features,
@@ -112,6 +116,7 @@ export function snapshotOf(
       options: f.options,
       sortOrder: f.sortOrder,
       active: f.active,
+      rules: f.rules,
     })),
     features,
     timers,
@@ -164,6 +169,7 @@ export function parseSnapshot(raw: unknown): CustomizationSnapshot {
       options,
       sortOrder: typeof r.sortOrder === "number" && Number.isInteger(r.sortOrder) ? r.sortOrder : 1000,
       active: r.active !== false,
+      rules: parseRules(r.rules, r.type).rules,
     });
   }
   const features: Partial<Record<FeatureId, boolean>> = {};
@@ -265,8 +271,9 @@ function movedFields(before: readonly ResolvedField[], after: readonly ResolvedF
   return common.filter((_, i) => !keep.has(i));
 }
 
-function customChanges(before: CustomizationSnapshot, after: CustomizationSnapshot): SnapshotChange[] {
+function customChanges(before: CustomizationSnapshot, after: CustomizationSnapshot, presets: readonly SectorPreset[]): SnapshotChange[] {
   const out: SnapshotChange[] = [];
+  const labels = (form: FormId) => new Map(resolveForm(form, presets, customizationOf(after)).map((f) => [f.id, f.label]));
   const prev = new Map(before.customFields.map((f) => [customKey(f), f]));
   const next = new Map(after.customFields.map((f) => [customKey(f), f]));
   for (const [k, a] of next) {
@@ -282,6 +289,7 @@ function customChanges(before: CustomizationSnapshot, after: CustomizationSnapsh
     if (a.label !== b.label) out.push({ scope: "custom", form: a.form, id: `${id}:label`, text: `تسمية الخانة المخصصة «${b.label}» ← «${a.label}»` });
     if (a.required !== b.required) out.push({ scope: "custom", form: a.form, id: `${id}:required`, text: `«${a.label}» ${a.required ? "صارت إلزامية" : "صارت اختيارية"}` });
     if (JSON.stringify(a.options) !== JSON.stringify(b.options)) out.push({ scope: "custom", form: a.form, id: `${id}:options`, text: `خيارات «${a.label}» (${b.options.length} ← ${a.options.length})` });
+    if (JSON.stringify(a.rules ?? {}) !== JSON.stringify(b.rules ?? {})) out.push({ scope: "custom", form: a.form, id: `${id}:rules`, text: `قواعد «${a.label}»: ${describeRules(a.type, a.rules, (ref) => labels(a.form).get(ref) ?? ref)}` });
   }
   for (const [k, b] of prev) {
     if (!next.has(k)) out.push({ scope: "custom", form: b.form, id: `cf:${b.form}:${b.key}:removed`, text: `حذف الخانة المخصصة «${b.label}» من ${FORM_LABELS[b.form]}` });
@@ -312,7 +320,7 @@ export function diffSnapshots(
   const cb = customizationOf(before);
   const ca = customizationOf(after);
   const fields = FORM_IDS.flatMap((form) => fieldChanges(form, resolveForm(form, presets, cb), resolveForm(form, presets, ca)));
-  return [...fields, ...customChanges(before, after), ...featureChanges(before, after, edition)];
+  return [...fields, ...customChanges(before, after, presets), ...featureChanges(before, after, edition)];
 }
 
 /** سطر ملخص واحد (حتى 300 حرف) لسجل التغييرات. */
