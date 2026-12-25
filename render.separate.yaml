@@ -1,6 +1,7 @@
 # استضافة مجانية على Render (Blueprint). قاعدة البيانات على Neon المجانية (انظر DEPLOY.md).
-# خدمتان من نفس الكود: «المستودع» و«منزلي» (القطع المنزلية) — لكل منهما رابطه وقاعدة بياناته المنفصلة.
+# للاستعمال لاحقاً (انسخه إلى render.yaml): ثلاث خدمات من نفس الكود: «المستودع» و«منزلي» و«كايروس للمحاسبة» — لكل منها رابطها وقاعدتها المستقلة وذاكرتها.
 # الخطة المجانية تنام بعد 15 دقيقة بلا زيارات، وأول زيارة بعدها تستغرق قرابة دقيقة.
+# رابط الموقع يُؤخذ تلقائياً من Render (RENDER_EXTERNAL_URL)؛ يُضبط BETTER_AUTH_URL فقط عند ربط نطاق خاص.
 services:
   - type: web
     name: warehouse
@@ -47,9 +48,7 @@ services:
       - key: MIGRATION_DATABASE_URL
         sync: false
       - key: BETTER_AUTH_SECRET
-        sync: false
-      - key: BETTER_AUTH_URL
-        sync: false
+        generateValue: true
       - key: PLATFORM_ADMIN_EMAILS
         sync: false
 
@@ -72,8 +71,6 @@ services:
       - key: MIGRATION_DATABASE_URL
         sync: false
       - key: BETTER_AUTH_SECRET
-        sync: false
-      - key: BETTER_AUTH_URL
-        sync: false
+        generateValue: true
       - key: PLATFORM_ADMIN_EMAILS
         sync: false
