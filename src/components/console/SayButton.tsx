@@ -6,7 +6,16 @@ import { ReplyCard } from "./Cards";
 import { KxIcon } from "./icons";
 import { useTurns } from "./useTurns";
 
-export function SayButton({ say, target, many, gold = false, disabled = false, children }: { say: string; target: string; many: boolean; gold?: boolean; disabled?: boolean; children: ReactNode }) {
+export function SayButton({ say, target, many, gold = false, disabled = false, show = true, children }: {
+  say: string;
+  target: string;
+  many: boolean;
+  gold?: boolean;
+  disabled?: boolean;
+  /** false: لا يناسب حال الزبون الآن. يبقى المكوّن مركّباً، فتبقى نتيجة أمر غيّر الحال معروضة حتى تُغلق. */
+  show?: boolean;
+  children: ReactNode;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ctx = useMemo<ConsoleContext>(() => ({ current: target }), [target]);
   const { turns, send, approve, cancel, patch, clear } = useTurns(ctx);
@@ -22,6 +31,7 @@ export function SayButton({ say, target, many, gold = false, disabled = false, c
         type="button"
         className={gold ? "kx-btn sm gold" : "kx-btn sm"}
         disabled={disabled}
+        hidden={!show}
         onClick={() => {
           send(say);
           dialog.current?.showModal();

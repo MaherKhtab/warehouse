@@ -94,6 +94,8 @@
 .kx ::selection { background: rgb(241 198 130 / 0.32); color: #fff; }
 .kx * { scrollbar-width: thin; scrollbar-color: #2c4a72 transparent; }
 .kx :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--kx-gold); outline-offset: 2px; }
+/* الإطار الخارجي هو علامة التركيز هنا */
+.kx :is(.kx-box, .kx-find) input:focus-visible { outline: 0; }
 .kx .num { font-family: var(--font-display); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 
 /* إطار الموقع يختفي هنا: للغرفة إطارها الخاص بعرض الشاشة.
@@ -150,6 +152,7 @@ main > .kx { animation: none; }
 /* ═══════════════ الأسطح العامة ═══════════════ */
 .kx-main { min-inline-size: 0; min-block-size: 0; overflow: hidden; display: flex; flex-direction: column; }
 .kx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; border: 1px solid var(--kx-line2); border-radius: 0.5rem; padding: 0.55rem 1.05rem; font-weight: 600; font-size: 0.9063rem; color: var(--kx-ink); background: var(--kx-paper); white-space: nowrap; transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 120ms ease-out; cursor: pointer; }
+.kx-btn[hidden] { display: none; }
 .kx-btn:hover { border-color: rgb(133 215 223 / 0.5); }
 .kx-btn:active { transform: scale(0.975); }
 .kx-btn:disabled { opacity: 0.5; cursor: default; transform: none; }
@@ -290,7 +293,7 @@ main > .kx { animation: none; }
 
 /* ═══════════════ الصفحات (اليوم، الاشتراكات، القوالب…) ═══════════════ */
 .kx-page { flex: 1; min-block-size: 0; overflow-y: auto; }
-.kx-wrap { max-inline-size: 68rem; margin-inline: auto; padding: 1.6rem 1.75rem 3rem; display: grid; gap: 1.6rem; align-content: start; }
+.kx-wrap { max-inline-size: 68rem; margin-inline: auto; padding: 1.6rem 1.75rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; align-content: start; }
 .kx-wrap > header h1 { font-size: 1.5rem; font-weight: 700; line-height: 1.35; }
 .kx-wrap > header p { color: var(--kx-ink3); max-inline-size: 66ch; }
 .kx-panel { background: var(--kx-paper); border: 1px solid var(--kx-line); border-radius: 0.8125rem; }
@@ -374,6 +377,8 @@ main > .kx { animation: none; }
 .kx-fake { display: flex; align-items: center; justify-content: space-between; block-size: 2.2rem; margin-block-start: 0.25rem; padding-inline: 0.7rem; border: 1px solid var(--kx-line2); border-radius: 0.45rem; color: var(--kx-ink5); }
 .kx-fake.box { inline-size: 1.1rem; block-size: 1.1rem; padding: 0; }
 .kx-fake svg { inline-size: 1rem; block-size: 1rem; }
+/* حقول ActionForm داخل غلاف display:contents فلا يصلها تباعد space-y */
+.kx form.space-y-4 > .contents > * + * { margin-block-start: 1rem; }
 .kx-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; padding-block: 0.5rem; }
 .kx input[type="checkbox"] { accent-color: var(--kx-gold); inline-size: 1.05rem; block-size: 1.05rem; }
 .kx-item { border-block-start: 1px solid var(--kx-line); }
@@ -412,8 +417,18 @@ main > .kx { animation: none; }
 @media (max-width: 860px) {
   .kx { display: flex; flex-direction: column; }
   .kx-rail { border-inline-end: 0; }
-  .kx:has(> .kx-rail[data-home]) .kx-rail { flex: none; padding-block-end: 0.5rem; }
-  .kx:has(> .kx-rail[data-home]) .kx-list { max-block-size: 38dvh; }
+  /* الصفحة الأولى تمرير واحد: البحث، ثم من يحتاجك، ثم الزبائن؛ وشريط الكلام والتنقل ثابتان أسفلها */
+  .kx:has(> .kx-rail[data-home]) { overflow-y: auto; padding-block-end: 9.5rem; }
+  .kx > .kx-rail[data-home] { display: contents; }
+  .kx-rail[data-home] > .kx-brand { padding: 0.9rem 1rem; }
+  .kx-rail[data-home] > :is(.kx-find, .kx-sites, .kx-off) { margin-inline: 1rem; flex: none; }
+  .kx-rail[data-home] > .kx-list { order: 2; flex: none; overflow: visible; margin: 0; padding: 0 0.5rem 1rem; }
+  .kx-rail[data-home] > .kx-nav { position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 20; background: var(--kx-rail); padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--kx-line); }
+  .kx-rail[data-home] ~ .kx-main { order: 1; flex: none; overflow: visible; }
+  .kx-rail[data-home] ~ .kx-main :is(.kx-talk, .kx-chat, .kx-thread) { display: block; overflow: visible; }
+  .kx-rail[data-home] ~ .kx-main .kx-head { background: none; border: 0; min-block-size: 0; }
+  .kx-rail[data-home] ~ .kx-main .kx-say { position: fixed; inset-inline: 0; inset-block-end: calc(4.1rem + env(safe-area-inset-bottom)); z-index: 20; background: var(--kx-bg); padding-block: 0.5rem; }
+  .kx-rail[data-home] ~ .kx-main .kx-tips { display: none; }
   .kx:not(:has(> .kx-rail[data-home])) .kx-rail > :not(.kx-nav) { display: none; }
   .kx:not(:has(> .kx-rail[data-home])) .kx-rail { order: 2; padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--kx-line); }
   .kx-nav { border-block-start: 0; margin-block-start: 0; padding-block-start: 0.35rem; }
@@ -436,6 +451,13 @@ main > .kx { animation: none; }
   .kx-field { grid-template-columns: auto minmax(0, 1fr); }
   .kx-field > :nth-child(n + 3) { grid-column: 2; }
   .kx-main > .kx-tabs { padding-inline: 0.5rem; }
+  /* الجدول يصير بطاقات: كل خانة باسمها */
+  .kx-table, .kx-table tbody { display: block; }
+  .kx-table thead { display: none; }
+  .kx-table tr { display: grid; gap: 0.45rem; padding: 0.9rem 1rem; border-block-end: 1px solid var(--kx-line); }
+  .kx-table td { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .kx-table td[data-l]::before { content: attr(data-l); color: var(--kx-ink4); font-size: 0.875rem; }
+  .kx-picks.end { flex-wrap: wrap; justify-content: flex-start; }
 }
 @media (min-width: 861px) { .kx-only-sm { display: none !important; } }
 

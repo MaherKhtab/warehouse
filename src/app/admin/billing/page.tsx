@@ -19,19 +19,17 @@ import { SayButton } from "@/components/console/SayButton";
 export const metadata: Metadata = { title: "الاشتراكات" };
 
 function Actions({ c, many }: { c: CustomerCard; many: boolean }) {
-  const say = (text: string, label: string, gold = false) => <SayButton say={text} target={c.ref} many={many} gold={gold}>{label}</SayButton>;
-  const open = c.status === "active" || c.status === "trial";
+  const active = c.status === "active";
+  const trial = c.status === "trial";
+  const say = (text: string, label: string, show: boolean, gold = false) => <SayButton say={text} target={c.ref} many={many} show={show} gold={gold}>{label}</SayButton>;
   return (
     <span className="kx-picks end">
-      {c.status === "active" ? say("جدّد اشتراكه", "جدّد", (c.daysLeft ?? 99) <= 5) : say("فعّل اشتراكه", "فعّل اشتراكه", !open)}
-      {c.status === "trial" || c.status === "trial_ended" ? say("مدّد تجربته أسبوع", "مدّد أسبوعاً") : null}
-      {c.status === "trial" ? say("انهِ تجربته", "أنهِ التجربة") : null}
-      {c.status === "active" ? (
-        <>
-          {say("وقّف اشتراكه", "أوقفه")}
-          <ActionButton action={trialAction} fields={{ site: c.site, tenantId: c.tenantId, action: "back_to_trial" }} label="أعده إلى التجربة" size="xs" variant="ghost" confirm={`إعادة «${c.name}» إلى التجربة من اليوم؟`} />
-        </>
-      ) : null}
+      {say("جدّد اشتراكه", "جدّد", active, (c.daysLeft ?? 99) <= 5)}
+      {say("فعّل اشتراكه", "فعّل اشتراكه", !active, !trial)}
+      {say("مدّد تجربته أسبوع", "مدّد أسبوعاً", trial || c.status === "trial_ended")}
+      {say("انهِ تجربته", "أنهِ التجربة", trial)}
+      {say("وقّف اشتراكه", "أوقفه", active)}
+      {active ? <ActionButton action={trialAction} fields={{ site: c.site, tenantId: c.tenantId, action: "back_to_trial" }} label="أعده إلى التجربة" size="xs" variant="ghost" confirm={`إعادة «${c.name}» إلى التجربة من اليوم؟`} /> : null}
     </span>
   );
 }
@@ -60,9 +58,9 @@ async function Billing() {
                     <td>
                       <Link href={customerHref(c.ref, c.no)} className="kx-who"><span className="kx-no">{c.no}</span><b>{c.name}</b>{many ? <span className="kx-tag">{c.siteName}</span> : null}</Link>
                     </td>
-                    <td><span className={`kx-tag ${c.tone}`}>{c.statusText}</span></td>
-                    <td>{c.endsAt ? dayMonth(c.endsAt) : "—"}</td>
-                    <td>{c.activeAt ? ago(c.activeAt, now) : "لم يبدأ"}</td>
+                    <td data-l="الحالة"><span className={`kx-tag ${c.tone}`}>{c.statusText}</span></td>
+                    <td data-l="ينتهي">{c.endsAt ? dayMonth(c.endsAt) : "—"}</td>
+                    <td data-l="آخر استعمال">{c.activeAt ? ago(c.activeAt, now) : "لم يبدأ"}</td>
                     <td><Actions c={c} many={many} /></td>
                   </tr>
                 ))}
@@ -78,7 +76,7 @@ async function Billing() {
             <p className="kx-dim">كل متجر جديد يبدأ بتجربة كاملة. حين تنتهي يُغلق عليه الموقع حتى تفعّله، وبياناته محفوظة.</p>
             <ActionForm action={trialSettingsAction} submitLabel="احفظ" resetOnSuccess={false} className="mt-3 flex flex-wrap items-end gap-4">
               <input type="hidden" name="site" value={site.id} />
-              <Field label="مدتها بالأيام"><input name="days" type="number" min={1} max={365} defaultValue={trial.days} className={`${inputClass} ltr-value w-28`} /></Field>
+              <Field label="مدتها بالأيام"><input name="days" type="number" lang="en" min={1} max={365} defaultValue={trial.days} className={`${inputClass} ltr-value w-28`} /></Field>
               <label className="kx-check"><input type="checkbox" name="enforced" defaultChecked={trial.enforced} />أغلق الموقع حين تنتهي</label>
             </ActionForm>
           </div>

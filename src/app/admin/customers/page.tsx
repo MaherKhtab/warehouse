@@ -39,8 +39,8 @@ async function Accounts({ searchParams }: { searchParams: Search }) {
                     <td><b>{c.name}</b></td>
                     <td><a className="kx-link" dir="ltr" href={`mailto:${c.email}`}>{c.email}</a></td>
                     <td><span className="kx-picks">{c.stores.length ? c.stores.map((s, i) => <span key={i} className="kx-tag">{s.name}، {isMemberRole(s.role) ? ROLE_LABELS[s.role] : s.role}</span>) : <span className="kx-tag warn">بلا متجر</span>}</span></td>
-                    <td>{dayMonth(c.createdAt)}</td>
-                    <td>{c.lastSeenAt ? ago(c.lastSeenAt, now) : "—"}</td>
+                    <td data-l="سجّل">{dayMonth(c.createdAt)}</td>
+                    <td data-l="آخر دخول">{c.lastSeenAt ? ago(c.lastSeenAt, now) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

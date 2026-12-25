@@ -226,7 +226,7 @@ export function Conversation({
             <button ref={opener} type="button" className="kx-btn sm kx-only-narrow" onClick={() => showSide(true)} aria-expanded={sideOpen}>
               <KxIcon name="dial" />
               <span className="kx-hide-sm">{sideTitle}</span>
-              <span className="kx-only-sm">{caption}</span>
+              <span className="kx-only-sm">{customer ? caption : `${center} ${caption}`}</span>
             </button>
           </div>
         </header>

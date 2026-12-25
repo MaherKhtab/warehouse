@@ -884,11 +884,14 @@ export async function customerThread(sites: readonly ConsoleSite[], ref: string,
       [tenantId, n],
     );
     const entries: ThreadEntry[] = [
-      ...revs.rows.map((r, i) => ({
-        id: r.id, at: iso(r.created_at), said: r.command, text: r.summary, kind: r.kind, kindLabel: REVISION_KIND_LABELS[r.kind] ?? "تعديل",
-        details: (Array.isArray(r.changes) ? r.changes : []).map((c) => c.text).filter((t): t is string => typeof t === "string"),
-        revisionId: r.id, latest: i === 0,
-      })),
+      ...revs.rows.map((r, i) => {
+        const details = (Array.isArray(r.changes) ? r.changes : []).map((c) => c.text).filter((t): t is string => typeof t === "string");
+        return {
+          id: r.id, at: iso(r.created_at), said: r.command, kind: r.kind, kindLabel: REVISION_KIND_LABELS[r.kind] ?? "تعديل", details, revisionId: r.id, latest: i === 0,
+          // ثلاثة فأقل تُذكر كلها؛ الملخص المخزّن يطوي ما بعد الثاني
+          text: details.length > 0 && details.length <= 3 ? details.join("؛ ") : r.summary,
+        };
+      }),
       ...logs.rows.map((l) => ({ id: l.id, at: iso(l.created_at), said: l.command, text: l.summary, details: [], kind: l.kind, kindLabel: LOG_LABELS[l.kind], revisionId: null, latest: false })),
     ];
     return entries.sort((a, b) => a.at.localeCompare(b.at)).slice(-n);

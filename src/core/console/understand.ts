@@ -425,6 +425,8 @@ export function understand(text: string, dir: Directory): Understood {
     // «غيّر اسم/تسمية»، «طبق قالب»، «ارجع عن»: كلمة واحدة تكفي لبداية الجملة
     if (v === "note" && !isWord(toks[i], wordSet("ملاحظة دون دوّن")) && !toks.slice(i, i + 3).some((t) => isWord(t, wordSet("ملاحظة")))) continue;
     if (v === "contact" && !toks.some((t) => /\d{7,}/.test(t.n))) continue;
+    // «تطبيق توصيل» اسم لا أمر، إلا إن تبعه قالب: «تطبيق قالب كذا»
+    if (v === "apply" && isWord(toks[i], wordSet("تطبيق")) && !toks.slice(i + 1, i + 3).some((t) => isWord(t, TEMPLATE_MARK))) continue;
     clauses.push({ verb: v, at: i, from: i + 1, to: toks.length });
   }
   for (let k = 0; k < clauses.length - 1; k++) clauses[k] = { ...(clauses[k] as Clause), to: (clauses[k + 1] as Clause).at };

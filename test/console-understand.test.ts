@@ -268,6 +268,13 @@ describe("when it does not understand", () => {
     expect(brief(say(u.doubts[0]!.fixes[1]!.say, { customers: twins }))).toEqual(["w9: +accounting"]);
   });
 
+  it("«تطبيق» is a noun unless a template follows", () => {
+    const u = say("زبون 1 ضيف ميزة تطبيق التوصيل");
+    expect(u.doubts).toHaveLength(1);
+    expect(u.doubts[0]).toMatchObject({ kind: "unknown_feature", request: { title: "تطبيق التوصيل", refs: ["w1"] } });
+    expect(brief(say("تطبيق قالب متجر ألبسة على زبون 1"))).toEqual(["w1: tpl t1"]);
+  });
+
   it("explains itself for noise", () => {
     expect(say("صباح الخير").doubts[0]).toMatchObject({ kind: "unclear", blocking: true });
     expect(say("").kind).toBe("unclear");

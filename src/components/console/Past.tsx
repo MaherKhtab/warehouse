@@ -24,7 +24,7 @@ export function Past({ line: e, day, whatsapp, onUndo }: { line: ThreadLine; day
       <div className="kx-sys">
         {e.label ? <span className={e.billing ? "kx-tag gold" : "kx-tag"}>{e.label}</span> : null}
         <div>
-          {e.details.length > 1 ? (
+          {e.details.length > 3 ? (
             <details>
               <summary>{e.text}</summary>
               <ul>{e.details.map((d) => <li key={d}>{d}</li>)}</ul>
