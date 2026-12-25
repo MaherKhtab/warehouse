@@ -27,9 +27,13 @@ import {
   snapshotOf,
   summarizeChanges,
   type CustomizationSnapshot,
+  type FeatureTimer,
+  type FeatureTimers,
   type SnapshotChange,
   type SnapshotCustomField,
 } from "../customization-snapshot";
+import { EDITION } from "../edition";
+import type { EditionDef } from "../editions";
 import { isFeatureId, type FeatureId } from "../features";
 import { analyzeImpact, impactToken, ImpactConfirmationRequired, type ImpactWarning } from "./customization-impact";
 import { isEmptyValue } from "../presets/validate";
@@ -215,34 +219,6 @@ export interface AdminTenantBrief {
   sectors: string[];
 }
 
-export interface AdminTenantSummary extends AdminTenantBrief {
-  settings: number;
-  customFields: number;
-  disabledFeatures: number;
-}
-
-/** كل المتاجر مع عدد تخصيصاتها (لاختيار المتجر في لوحة التحكم). */
-export async function adminListTenantBriefs(admin: Database): Promise<AdminTenantSummary[]> {
-  return admin.transaction(async (tx) => {
-    const { rows } = await tx.query<AdminTenantSummary & { disabled_features: number; custom_fields: number }>(
-      `SELECT t.id, t.name, t.slug, t.sectors,
-              (SELECT count(*)::int FROM tenant_field_settings s WHERE s.tenant_id = t.id) AS settings,
-              (SELECT count(*)::int FROM tenant_custom_fields f WHERE f.tenant_id = t.id AND f.active) AS custom_fields,
-              (SELECT count(*)::int FROM tenant_features x WHERE x.tenant_id = t.id AND NOT x.enabled) AS disabled_features
-         FROM tenants t ORDER BY t.name`,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      sectors: r.sectors,
-      settings: Number(r.settings),
-      customFields: Number(r.custom_fields),
-      disabledFeatures: Number(r.disabled_features),
-    }));
-  });
-}
-
 async function adminTenant(tx: SqlClient, tenantId: string): Promise<AdminTenantBrief> {
   assertUuid(tenantId, "tenantId");
   const { rows } = await tx.query<AdminTenantBrief>("SELECT id, name, slug, sectors FROM tenants WHERE id = $1", [tenantId]);
@@ -271,7 +247,7 @@ export async function adminGetTenantCustomization(admin: Database, tenantId: str
       tenant,
       customization,
       valueCounts: Object.fromEntries(rows.map((r) => [r.field_id, Number(r.n)])),
-      snapshot: snapshotOf(customization, await readFeatureRows(tx, tenantId)),
+      snapshot: await readSnapshot(tx, tenantId),
     };
   });
 }
@@ -281,22 +257,31 @@ export async function adminGetTenantCustomization(admin: Database, tenantId: str
 /** من قام بالتغيير (بريد مالك المنصة) — يُكتب في سجل التغييرات. */
 export interface AdminActor {
   email?: string | null;
+  /** إصدار الموقع الذي يعدّله المالك الآن (غائب = الموقع الجاري): غرفة التحكم تعدّل زبائن المواقع الأخرى أيضاً. */
+  edition?: EditionDef;
 }
 
-async function readFeatureRows(tx: SqlClient, tenantId: string): Promise<Partial<Record<FeatureId, boolean>>> {
-  const { rows } = await tx.query<{ feature: string; enabled: boolean }>(
-    "SELECT feature, enabled FROM tenant_features WHERE tenant_id = $1",
+/** أسطر الميزات بحالتها السارية الآن (ما انتهى موعده يظهر بحالته بعد الموعد)، ومواعيد ما لم ينته. */
+async function readFeatureRows(tx: SqlClient, tenantId: string): Promise<{ features: Partial<Record<FeatureId, boolean>>; timers: FeatureTimers }> {
+  const { rows } = await tx.query<{ feature: string; enabled: boolean; expires_at: Date | string | null; revert_to: boolean | null }>(
+    "SELECT feature, enabled, expires_at, revert_to FROM tenant_features_now WHERE tenant_id = $1",
     [tenantId],
   );
-  const out: Partial<Record<FeatureId, boolean>> = {};
-  for (const r of rows) if (isFeatureId(r.feature)) out[r.feature] = r.enabled;
-  return out;
+  const features: Partial<Record<FeatureId, boolean>> = {};
+  const timers: Partial<Record<FeatureId, FeatureTimer>> = {};
+  for (const r of rows) {
+    if (!isFeatureId(r.feature)) continue;
+    features[r.feature] = r.enabled;
+    if (r.expires_at) timers[r.feature] = { at: new Date(r.expires_at).toISOString(), then: r.revert_to };
+  }
+  return { features, timers };
 }
 
 /** لقطة إعدادات المتجر الحالية (اتصال الإدارة؛ مقيدة بـ tenant_id). */
 export async function readSnapshot(tx: SqlClient, tenantId: string): Promise<CustomizationSnapshot> {
   const c = await readCustomization(tx, tenantId);
-  return snapshotOf(c, await readFeatureRows(tx, tenantId));
+  const { features, timers } = await readFeatureRows(tx, tenantId);
+  return snapshotOf(c, features, timers);
 }
 
 function toLines(options: readonly { value: string; label: string }[]): string {
@@ -328,7 +313,7 @@ export function sanitizeSnapshot(
     if (r.ok) customFields.push({ ...r.value, active: f.active });
     else dropped.push(`«${f.label}»: ${r.errors.join("؛ ")}`);
   }
-  return { snapshot: canonicalSnapshot({ settings, customFields, features: s.features }), dropped };
+  return { snapshot: canonicalSnapshot({ settings, customFields, features: s.features, timers: s.timers }), dropped };
 }
 
 /**
@@ -376,20 +361,27 @@ export async function applySnapshot(tx: SqlClient, tenantId: string, raw: Custom
       [tenantId, w.form, w.key, w.label, w.type, w.required, JSON.stringify(w.options), w.sortOrder, w.active],
     );
   }
-  const features = Object.entries(s.features) as [FeatureId, boolean][];
-  await tx.query("DELETE FROM tenant_features WHERE tenant_id = $1 AND NOT (feature = ANY($2::text[]))", [tenantId, features.map(([k]) => k)]);
-  for (const [feature, enabled] of features) {
+  // موعد مضى (استعادة نسخة قديمة) = الميزة بحالتها بعد الموعد
+  const rows = (Object.entries(s.features) as [FeatureId, boolean][]).flatMap(([feature, enabled]) => {
+    const timer = s.timers?.[feature];
+    if (timer && Date.parse(timer.at) <= Date.now()) return timer.then === null ? [] : [{ feature, enabled: timer.then, at: null, then: null }];
+    return [{ feature, enabled, at: timer?.at ?? null, then: timer?.then ?? null }];
+  });
+  await tx.query("DELETE FROM tenant_features WHERE tenant_id = $1 AND NOT (feature = ANY($2::text[]))", [tenantId, rows.map((r) => r.feature)]);
+  for (const r of rows) {
     await tx.query(
-      `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, $2, $3)
-       ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()
-       WHERE tenant_features.enabled IS DISTINCT FROM EXCLUDED.enabled`,
-      [tenantId, feature, enabled],
+      `INSERT INTO tenant_features (tenant_id, feature, enabled, expires_at, revert_to) VALUES ($1, $2, $3, $4::timestamptz, $5)
+       ON CONFLICT (tenant_id, feature) DO UPDATE
+         SET enabled = EXCLUDED.enabled, expires_at = EXCLUDED.expires_at, revert_to = EXCLUDED.revert_to, updated_at = now()
+       WHERE (tenant_features.enabled, tenant_features.expires_at, tenant_features.revert_to)
+             IS DISTINCT FROM (EXCLUDED.enabled, EXCLUDED.expires_at, EXCLUDED.revert_to)`,
+      [tenantId, r.feature, r.enabled, r.at, r.then],
     );
   }
   return dropped;
 }
 
-export type RevisionKind = "fields" | "custom_field" | "feature" | "restore" | "publish" | "template" | "copy" | "import";
+export type RevisionKind = "fields" | "custom_field" | "feature" | "restore" | "publish" | "template" | "copy" | "import" | "command" | "expiry";
 
 export const REVISION_KIND_LABELS: Readonly<Record<RevisionKind, string>> = {
   fields: "خانات النماذج",
@@ -400,6 +392,8 @@ export const REVISION_KIND_LABELS: Readonly<Record<RevisionKind, string>> = {
   template: "تطبيق قالب",
   copy: "نسخ من متجر",
   import: "استيراد",
+  command: "بالكلام",
+  expiry: "انتهاء مدة",
 };
 
 export interface CustomizationRevision {
@@ -412,6 +406,8 @@ export interface CustomizationRevision {
   after: CustomizationSnapshot;
   actor: string | null;
   restoredFrom: string | null;
+  /** الجملة التي قالها مالك المنصة (لأوامر الكلام). */
+  command: string | null;
   createdAt: Date;
 }
 
@@ -438,7 +434,7 @@ export async function adminEdit<T>(
   actor: AdminActor | undefined,
   kind: RevisionKind,
   fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
-  opts: { restoredFrom?: string; mode?: EditMode; confirmToken?: string } = {},
+  opts: { restoredFrom?: string; mode?: EditMode; confirmToken?: string; command?: string; edition?: EditionDef } = {},
 ): Promise<EditOutcome<T>> {
   return admin.transaction(async (tx) => {
     const tenant = await adminTenant(tx, tenantId);
@@ -457,16 +453,17 @@ export async function adminEdit<T>(
       ]);
       return { result, revision: null, drafted: true };
     }
+    const edition = opts.edition ?? actor?.edition;
     const before = await readSnapshot(tx, tenantId);
     const result = await fn(tx, tenant);
     const after = await readSnapshot(tx, tenantId);
     // تأكيد الأثر (عند الطلب): تغيير له أثر على بيانات العميل لا يُطبَّق حتى يُؤكَّد بالبصمة نفسها
     if (opts.confirmToken !== undefined) {
-      const warnings = await analyzeImpact(tx, tenantId, before, after, tenantPresets(tenant.sectors));
+      const warnings = await analyzeImpact(tx, tenantId, before, after, tenantPresets(tenant.sectors), edition);
       const token = impactToken(warnings);
       if (warnings.length > 0 && opts.confirmToken !== token) throw new ImpactConfirmationRequired(warnings, token);
     }
-    const revision = await insertRevision(tx, tenant, before, after, kind, actor, opts.restoredFrom);
+    const revision = await insertRevision(tx, tenant, before, after, kind, actor, { ...opts, edition });
     return { result, revision, drafted: false };
   });
 }
@@ -478,28 +475,28 @@ export async function withRevision<T>(
   actor: AdminActor | undefined,
   kind: RevisionKind,
   fn: (tx: SqlClient, tenant: AdminTenantBrief) => Promise<T>,
-  opts: { restoredFrom?: string; confirmToken?: string } = {},
+  opts: { restoredFrom?: string; confirmToken?: string; command?: string; edition?: EditionDef } = {},
 ): Promise<{ result: T; revision: CustomizationRevision | null }> {
   const { result, revision } = await adminEdit(admin, tenantId, actor, kind, fn, { ...opts, mode: "live" });
   return { result, revision };
 }
 
-async function insertRevision(
+export async function insertRevision(
   tx: SqlClient,
   tenant: AdminTenantBrief,
   before: CustomizationSnapshot,
   after: CustomizationSnapshot,
   kind: RevisionKind,
   actor: AdminActor | undefined,
-  restoredFrom?: string,
+  opts: { restoredFrom?: string; command?: string; edition?: EditionDef } = {},
 ): Promise<CustomizationRevision | null> {
   const tenantId = tenant.id;
-  const changes = diffSnapshots(before, after, tenantPresets(tenant.sectors));
+  const changes = diffSnapshots(before, after, tenantPresets(tenant.sectors), opts.edition);
   if (sameSnapshot(before, after)) return null;
   const { rows } = await tx.query<RevisionRow>(
-    `INSERT INTO tenant_customization_revisions (tenant_id, seq, kind, summary, changes, before, after, actor, restored_from)
+    `INSERT INTO tenant_customization_revisions (tenant_id, seq, kind, summary, changes, before, after, actor, restored_from, command)
      VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM tenant_customization_revisions WHERE tenant_id = $1),
-             $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8)
+             $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8, $9)
      RETURNING ${REVISION_COLUMNS}`,
     [
       tenantId,
@@ -509,7 +506,8 @@ async function insertRevision(
       JSON.stringify(before),
       JSON.stringify(after),
       actor?.email?.slice(0, 320) ?? null,
-      restoredFrom ?? null,
+      opts.restoredFrom ?? null,
+      opts.command?.trim().slice(0, 500) || null,
     ],
   );
   return rows[0] ? toRevision(rows[0]) : null;
@@ -550,7 +548,7 @@ export interface AdminDraftView extends CustomizationDraft {
   warnings: ImpactWarning[];
 }
 
-export async function adminGetDraft(admin: Database, tenantId: string): Promise<AdminDraftView | null> {
+export async function adminGetDraft(admin: Database, tenantId: string, edition: EditionDef = EDITION): Promise<AdminDraftView | null> {
   return admin.transaction(async (tx) => {
     const tenant = await adminTenant(tx, tenantId);
     const draft = await readDraftRow(tx, tenantId);
@@ -560,9 +558,9 @@ export async function adminGetDraft(admin: Database, tenantId: string): Promise<
     return {
       ...draft,
       live,
-      changes: diffSnapshots(live, draft.snapshot, presets),
+      changes: diffSnapshots(live, draft.snapshot, presets, edition),
       liveMoved: !sameSnapshot(live, draft.base),
-      warnings: await analyzeImpact(tx, tenantId, live, draft.snapshot, presets),
+      warnings: await analyzeImpact(tx, tenantId, live, draft.snapshot, presets, edition),
     };
   });
 }
@@ -637,10 +635,11 @@ interface RevisionRow {
   after: unknown;
   actor: string | null;
   restored_from: string | null;
+  command: string | null;
   created_at: Date | string;
 }
 
-const REVISION_COLUMNS = "id, seq, kind, summary, changes, before, after, actor, restored_from, created_at";
+const REVISION_COLUMNS = "id, seq, kind, summary, changes, before, after, actor, restored_from, command, created_at";
 
 function toRevision(r: RevisionRow): CustomizationRevision {
   const changes = (Array.isArray(r.changes) ? r.changes : []).filter(
@@ -656,6 +655,7 @@ function toRevision(r: RevisionRow): CustomizationRevision {
     after: parseSnapshot(r.after),
     actor: r.actor,
     restoredFrom: r.restored_from,
+    command: r.command,
     createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
   };
 }
@@ -683,6 +683,7 @@ export async function adminRestoreRevision(
   point: "before" | "after",
   actor?: AdminActor,
   confirmToken?: string,
+  edition?: EditionDef,
 ): Promise<{ revision: CustomizationRevision | null; dropped: string[] }> {
   assertUuid(revisionId, "revisionId");
   const { result, revision } = await withRevision(
@@ -699,7 +700,7 @@ export async function adminRestoreRevision(
       const target = toRevision(rows[0]);
       return applySnapshot(tx, tenantId, point === "before" ? target.before : target.after, tenantPresets(tenant.sectors));
     },
-    { restoredFrom: revisionId, confirmToken },
+    { restoredFrom: revisionId, confirmToken, edition },
   );
   return { revision, dropped: result };
 }

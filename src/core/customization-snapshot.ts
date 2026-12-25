@@ -1,6 +1,8 @@
 // لقطة إعدادات متجر واحد (خانات النماذج + الخانات المخصصة + الميزات) ومقارنة لقطتين.
 // وحدة نقية: يستخدمها سجل التغييرات (قبل/بعد)، والتراجع، والمسودة، والقوالب، والنسخ بين المتاجر.
 // الخانة المخصصة تُعرَّف في اللقطة بنموذجها ومفتاحها (لا بمعرّفها): اللقطة تنتقل بين المتاجر.
+import { EDITION } from "./edition";
+import { editionDefaultOn, editionHasFeature, type EditionDef } from "./editions";
 import { FEATURE_IDS, OPT_IN_FEATURES, featureLabel, isFeatureId, type FeatureId } from "./features";
 import {
   CUSTOM_FIELD_TYPE_LABELS,
@@ -29,11 +31,20 @@ export interface SnapshotCustomField {
   readonly active: boolean;
 }
 
+/** ميزة لفترة محدودة: الموعد، وحالتها بعده (null = افتراضي الميزة في الموقع). */
+export interface FeatureTimer {
+  readonly at: string;
+  readonly then: boolean | null;
+}
+export type FeatureTimers = Readonly<Partial<Record<FeatureId, FeatureTimer>>>;
+
 export interface CustomizationSnapshot {
   readonly settings: readonly FieldSetting[];
   readonly customFields: readonly SnapshotCustomField[];
   /** أسطر tenant_features الصريحة كما هي (غياب الميزة = افتراضيها). */
   readonly features: Readonly<Partial<Record<FeatureId, boolean>>>;
+  /** مواعيد الميزات المحدودة المدة (غائب = لا مواعيد). */
+  readonly timers?: FeatureTimers;
 }
 
 export const EMPTY_SNAPSHOT: CustomizationSnapshot = { settings: [], customFields: [], features: {} };
@@ -47,6 +58,12 @@ export function canonicalSnapshot(s: CustomizationSnapshot): CustomizationSnapsh
   for (const id of Object.keys(s.features).sort()) {
     const v = s.features[id as FeatureId];
     if (isFeatureId(id) && typeof v === "boolean") features[id] = v;
+  }
+  const timers: Partial<Record<FeatureId, FeatureTimer>> = {};
+  for (const id of Object.keys(s.timers ?? {}).sort()) {
+    const t = s.timers?.[id as FeatureId];
+    // موعد بلا سطر صريح لا معنى له
+    if (isFeatureId(id) && t && features[id] !== undefined) timers[id] = { at: t.at, then: t.then };
   }
   return {
     settings: [...s.settings]
@@ -65,10 +82,25 @@ export function canonicalSnapshot(s: CustomizationSnapshot): CustomizationSnapsh
       }))
       .sort((a, b) => customKey(a).localeCompare(customKey(b))),
     features,
+    ...(Object.keys(timers).length > 0 ? { timers } : {}),
   };
 }
 
-export function snapshotOf(c: TenantCustomization, features: Readonly<Partial<Record<FeatureId, boolean>>>): CustomizationSnapshot {
+/** لقطة بلا مواعيد (للقوالب والنسخ بين الزبائن): الميزة المؤقتة تُؤخذ بحالتها بعد الموعد، فالموعد يخص صاحبه. */
+export function withoutTimers(s: CustomizationSnapshot): CustomizationSnapshot {
+  const features: Partial<Record<FeatureId, boolean>> = { ...s.features };
+  for (const [id, t] of Object.entries(s.timers ?? {}) as [FeatureId, FeatureTimer][]) {
+    if (t.then === null) delete features[id];
+    else features[id] = t.then;
+  }
+  return canonicalSnapshot({ settings: s.settings, customFields: s.customFields, features });
+}
+
+export function snapshotOf(
+  c: TenantCustomization,
+  features: Readonly<Partial<Record<FeatureId, boolean>>>,
+  timers: FeatureTimers = {},
+): CustomizationSnapshot {
   return canonicalSnapshot({
     settings: c.settings,
     customFields: c.customFields.map((f) => ({
@@ -82,6 +114,7 @@ export function snapshotOf(c: TenantCustomization, features: Readonly<Partial<Re
       active: f.active,
     })),
     features,
+    timers,
   });
 }
 
@@ -136,12 +169,34 @@ export function parseSnapshot(raw: unknown): CustomizationSnapshot {
   const features: Partial<Record<FeatureId, boolean>> = {};
   const f = typeof o.features === "object" && o.features !== null ? (o.features as Record<string, unknown>) : {};
   for (const [k, v] of Object.entries(f)) if (isFeatureId(k) && typeof v === "boolean") features[k] = v;
-  return canonicalSnapshot({ settings, customFields, features });
+  const timers: Partial<Record<FeatureId, FeatureTimer>> = {};
+  const t = typeof o.timers === "object" && o.timers !== null ? (o.timers as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(t)) {
+    const x = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+    if (isFeatureId(k) && typeof x.at === "string" && !Number.isNaN(Date.parse(x.at))) timers[k] = { at: x.at, then: typeof x.then === "boolean" ? x.then : null };
+  }
+  return canonicalSnapshot({ settings, customFields, features, timers });
+}
+
+/** افتراضي الميزة في موقع: كل الميزات مفتوحة، إلا الوحدات التي تُباع منفصلة ما لم تكن أساس الموقع. */
+export function featureDefault(id: FeatureId, edition: EditionDef = EDITION): boolean {
+  return !OPT_IN_FEATURES.has(id) || editionDefaultOn(edition, id);
 }
 
 /** هل الميزة مفعّلة حسب أسطر اللقطة (نفس قاعدة isFeatureOn في الخدمة). */
-export function featureOn(s: CustomizationSnapshot, id: FeatureId): boolean {
-  return s.features[id] ?? !OPT_IN_FEATURES.has(id);
+export function featureOn(s: Pick<CustomizationSnapshot, "features">, id: FeatureId, edition: EditionDef = EDITION): boolean {
+  return s.features[id] ?? featureDefault(id, edition);
+}
+
+/** ميزات الموقع (ما خارجه لا يُذكر ولا يُحسب). */
+export function siteFeatures(edition: EditionDef = EDITION): FeatureId[] {
+  return FEATURE_IDS.filter((id) => editionHasFeature(edition, id));
+}
+
+const DAY_MONTH = new Intl.DateTimeFormat("ar-SY-u-nu-latn", { day: "numeric", month: "long", timeZone: "Asia/Damascus" });
+/** «8 كانون الثاني» بتوقيت دمشق. */
+export function dayMonth(at: Date | string): string {
+  return DAY_MONTH.format(typeof at === "string" ? new Date(at) : at);
 }
 
 // ── المقارنة ──
@@ -234,22 +289,30 @@ function customChanges(before: CustomizationSnapshot, after: CustomizationSnapsh
   return out;
 }
 
-function featureChanges(before: CustomizationSnapshot, after: CustomizationSnapshot): SnapshotChange[] {
+function featureChanges(before: CustomizationSnapshot, after: CustomizationSnapshot, edition: EditionDef): SnapshotChange[] {
   const out: SnapshotChange[] = [];
-  for (const id of FEATURE_IDS) {
-    const b = featureOn(before, id);
-    const a = featureOn(after, id);
-    if (a !== b) out.push({ scope: "feature", id: `feature:${id}`, text: `${a ? "فتح" : "قفل"} ميزة «${featureLabel(id)}»` });
+  for (const id of siteFeatures(edition)) {
+    const b = featureOn(before, id, edition);
+    const a = featureOn(after, id, edition);
+    const until = after.timers?.[id]?.at;
+    const name = `«${featureLabel(id)}»`;
+    if (a !== b) out.push({ scope: "feature", id: `feature:${id}`, text: `${a ? "فتح" : "قفل"} ميزة ${name}${a && until ? ` حتى ${dayMonth(until)}` : ""}` });
+    else if (a && until !== before.timers?.[id]?.at) out.push({ scope: "feature", id: `feature:${id}:until`, text: until ? `ميزة ${name} حتى ${dayMonth(until)}` : `ميزة ${name} صارت بلا موعد انتهاء` });
   }
   return out;
 }
 
 /** كل الفروق بين لقطتين بعبارات عربية، مرتبة: الخانات، ثم المخصصة، ثم الميزات. */
-export function diffSnapshots(before: CustomizationSnapshot, after: CustomizationSnapshot, presets: readonly SectorPreset[]): SnapshotChange[] {
+export function diffSnapshots(
+  before: CustomizationSnapshot,
+  after: CustomizationSnapshot,
+  presets: readonly SectorPreset[],
+  edition: EditionDef = EDITION,
+): SnapshotChange[] {
   const cb = customizationOf(before);
   const ca = customizationOf(after);
   const fields = FORM_IDS.flatMap((form) => fieldChanges(form, resolveForm(form, presets, cb), resolveForm(form, presets, ca)));
-  return [...fields, ...customChanges(before, after), ...featureChanges(before, after)];
+  return [...fields, ...customChanges(before, after), ...featureChanges(before, after, edition)];
 }
 
 /** سطر ملخص واحد (حتى 300 حرف) لسجل التغييرات. */

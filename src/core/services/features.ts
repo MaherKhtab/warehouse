@@ -15,7 +15,7 @@ export function isFeatureOn(feature: FeatureId, explicit: ReadonlyMap<string, bo
 /** الميزات المفعّلة للمتجر: ميزات الإصدار الجاري المفتوحة (انظر isFeatureOn). */
 export async function getEnabledFeatures(db: Database, tenantId: string): Promise<Set<FeatureId>> {
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<{ feature: string; enabled: boolean }>("SELECT feature, enabled FROM tenant_features");
+    const { rows } = await tx.query<{ feature: string; enabled: boolean }>("SELECT feature, enabled FROM tenant_features_now");
     const explicit = new Map(rows.map((r) => [r.feature, r.enabled]));
     return new Set(FEATURE_IDS.filter((f) => inEdition(f) && isFeatureOn(f, explicit)));
   });
@@ -62,8 +62,8 @@ export async function adminListTenants(adminDb: Database): Promise<TenantFeature
     }>(
       `SELECT t.id, t.name, t.slug, t.plan, t.trial_ends_at, t.subscription_status, t.license_expires_at, t.created_at,
               (SELECT count(*)::int FROM memberships m WHERE m.tenant_id = t.id) AS members,
-              (SELECT array_agg(f.feature ORDER BY f.feature) FROM tenant_features f WHERE f.tenant_id = t.id AND NOT f.enabled) AS disabled,
-              (SELECT array_agg(f.feature) FROM tenant_features f WHERE f.tenant_id = t.id AND f.enabled) AS enabled,
+              (SELECT array_agg(f.feature ORDER BY f.feature) FROM tenant_features_now f WHERE f.tenant_id = t.id AND NOT f.enabled) AS disabled,
+              (SELECT array_agg(f.feature) FROM tenant_features_now f WHERE f.tenant_id = t.id AND f.enabled) AS enabled,
               (SELECT array_agg(u.email ORDER BY m.created_at) FROM memberships m JOIN auth."user" u ON u.id = m.user_id
                 WHERE m.tenant_id = t.id AND m.role = 'owner') AS owner_emails,
               (SELECT u.name FROM memberships m JOIN auth."user" u ON u.id = m.user_id
@@ -95,16 +95,6 @@ export async function adminListTenants(adminDb: Database): Promise<TenantFeature
       movements: Number(r.movements),
       lastActivityAt: r.last_activity_at ? asDate(r.last_activity_at) : null,
     }));
-  });
-}
-
-/** عدد الحسابات المسجلة (كل عميل سجّل، حتى من لم ينشئ متجراً بعد) ومن سجّل خلال آخر 7 أيام. */
-export async function adminCountUsers(adminDb: Database): Promise<{ total: number; lastWeek: number }> {
-  return adminDb.transaction(async (tx) => {
-    const { rows } = await tx.query<{ total: number; last_week: number }>(
-      `SELECT count(*)::int AS total, count(*) FILTER (WHERE "createdAt" > now() - interval '7 days')::int AS last_week FROM auth."user"`,
-    );
-    return { total: Number(rows[0]?.total ?? 0), lastWeek: Number(rows[0]?.last_week ?? 0) };
   });
 }
 
@@ -160,19 +150,8 @@ export async function adminSetFeature(
   await adminEdit(adminDb, tenantId, actor, "feature", async (tx) => {
     await tx.query(
       `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ($1, $2, $3)
-       ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
+       ON CONFLICT (tenant_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, expires_at = NULL, revert_to = NULL, updated_at = now()`,
       [tenantId, feature, enabled],
     );
   }, { mode, confirmToken });
-}
-
-/** الميزات المقفلة لمتجر واحد (لوحة تخصيص المتجر). */
-export async function adminTenantDisabledFeatures(adminDb: Database, tenantId: string): Promise<FeatureId[]> {
-  return adminDb.transaction(async (tx) => {
-    const { rows } = await tx.query<{ feature: string }>(
-      "SELECT feature FROM tenant_features WHERE tenant_id = $1 AND NOT enabled ORDER BY feature",
-      [tenantId],
-    );
-    return rows.map((r) => r.feature).filter(isFeatureId);
-  });
 }

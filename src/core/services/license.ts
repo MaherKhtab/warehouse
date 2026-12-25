@@ -6,7 +6,7 @@ import { certificateExpiry, LICENSE_DAYS, LICENSE_VERSION, type LicensePayload, 
 import { licenseDaysLeft } from "../license/guard";
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
-import type { Database } from "../db/types";
+import type { Database, SqlClient } from "../db/types";
 
 const toDate = (v: Date | string) => (v instanceof Date ? v : new Date(v));
 
@@ -94,6 +94,11 @@ export type SubscriptionAction = "renew" | "suspend";
  * - suspend: إيقاف فوري — الكتابة تُرفض في قاعدة البيانات، وإعادة إصدار الشهادة تُرفض عند أول اتصال.
  */
 export async function adminSubscriptionAction(adminDb: Database, tenantId: string, action: SubscriptionAction): Promise<void> {
+  await adminDb.transaction((tx) => subscriptionActionTx(tx, tenantId, action));
+}
+
+/** تجديد أو إيقاف داخل معاملة قائمة (غرفة التحكم تسجّل الإجراء معه في سجل الزبون). */
+export async function subscriptionActionTx(tx: SqlClient, tenantId: string, action: SubscriptionAction): Promise<void> {
   const sql: Record<SubscriptionAction, string> = {
     renew: `UPDATE tenants
                SET subscription_status = 'active', plan = 'pro', trial_ends_at = NULL,
@@ -102,10 +107,18 @@ export async function adminSubscriptionAction(adminDb: Database, tenantId: strin
              WHERE id = $1`,
     suspend: `UPDATE tenants SET subscription_status = 'suspended' WHERE id = $1`,
   };
-  await adminDb.transaction(async (tx) => {
-    const { rows } = await tx.query(`${sql[action]} RETURNING id`, [tenantId]);
-    if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");
-  });
+  const { rows } = await tx.query(`${sql[action]} RETURNING id`, [tenantId]);
+  if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");
+}
+
+/** يمدّد ترخيص مشترك حتى موعد محدد (لا يقصّره، ولا يعيد تفعيل موقوف). */
+export async function extendLicenseTx(tx: SqlClient, tenantId: string, end: Date): Promise<void> {
+  const { rows } = await tx.query(
+    `UPDATE tenants SET license_expires_at = greatest(license_expires_at, $2::timestamptz)
+      WHERE id = $1 AND plan = 'pro' AND subscription_status <> 'suspended' RETURNING id`,
+    [tenantId, end.toISOString()],
+  );
+  if (rows.length === 0) throw new DomainError("VALIDATION", "اشتراك الزبون موقوف؛ جدّده أولاً");
 }
 
 /** الحالة الفعلية لعرضها في لوحة المالك (نفس قاعدة app.license_state). */

@@ -3,6 +3,7 @@
 //   - setCustomValuesAction: عضو المتجر (مدير فما فوق) يعدّل قيم الخانات المخصصة لسجل في متجره النشط.
 //   - بقية الإجراءات لمالك المنصة فقط، عبر اتصال مالك الجداول، ولمتجر واحد يُمرَّر معرّفه صراحةً.
 import { revalidatePath } from "next/cache";
+import { keyFromLabel } from "@/core/console/ops";
 import { isFormId, type FieldSettingInput } from "@/core/customization";
 import { adminSetFeature } from "@/core/services/features";
 import {
@@ -16,6 +17,7 @@ import {
   adminCreateCustomField,
   adminDeleteCustomField,
   adminDiscardDraft,
+  adminGetTenantCustomization,
   adminHasDraft,
   adminPublishDraft,
   adminRestoreRevision,
@@ -23,13 +25,12 @@ import {
   adminSaveFieldSettings,
   adminUpdateCustomField,
   setRecordCustomValues,
-  type AdminActor,
 } from "@/core/services/customization";
 import type { Database } from "@/core/db/types";
 import type { ActionState } from "@/lib/action-state";
 import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
-import { isPlatformAdmin, requireStore, requireUser } from "../auth/session";
-import { getRuntime } from "../db";
+import { requireStore } from "../auth/session";
+import { platformAdmin } from "../platform-admin";
 
 const SAFE_PATH = /^\/(catalog|locations)(\/[0-9a-f-]{36})?$/i;
 
@@ -49,19 +50,8 @@ export async function setCustomValuesAction(_prev: ActionState, fd: FormData): P
 
 // ── مالك المنصة ──
 
-type AdminContext = { ok: true; admin: Database; actor: AdminActor } | { ok: false; error: ActionState };
-
-async function platformAdmin(): Promise<AdminContext> {
-  const session = await requireUser();
-  if (!(await isPlatformAdmin())) return { ok: false, error: fail("هذه اللوحة لمالك المنصة فقط") };
-  const { admin } = await getRuntime();
-  if (!admin) return { ok: false, error: fail("اتصال الإدارة غير مهيأ (MIGRATION_DATABASE_URL)") };
-  return { ok: true, admin, actor: { email: session.user.email } };
-}
-
-function refresh(tenantId: string) {
-  revalidatePath(`/admin/tenants/${tenantId}`);
-  // نماذج المتجر تُقرأ من قاعدة البيانات في كل طلب؛ هذا يبطل أي نسخة مخزنة من صفحاته
+function refresh() {
+  // الغرفة ونماذج المتجر تُقرأ من قاعدة البيانات في كل طلب؛ هذا يبطل أي نسخة مخزنة من الصفحات
   revalidatePath("/", "layout");
 }
 
@@ -75,7 +65,7 @@ const intOrNull = (v: string): number | null => (v === "" ? null : Number.isInte
 /** حفظ إعدادات خانات نموذج واحد لمتجر واحد. الحقول: fields[] = مفاتيح، ولكل مفتاح k: hidden.k / required.k / label.k / order.k */
 export async function saveFieldSettingsAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const form = text(fd, "form");
@@ -98,21 +88,8 @@ export async function saveFieldSettingsAction(_prev: ActionState, fd: FormData):
         return { ref: v.slice(0, i), sortOrder: Number(v.slice(i + 1)) };
       });
     const stored = await adminSaveFieldSettings(ctx.admin, tenantId, form, inputs, ctx.actor, "auto", text(fd, "confirmToken"), customOrders);
-    refresh(tenantId);
+    refresh();
     return ok(await saved(ctx.admin, tenantId, stored === 0 ? "أُعيد النموذج إلى الافتراضي لهذا المتجر" : `حُفظ ${stored} تخصيصاً لهذا المتجر فقط`));
-  } catch (e) {
-    return toErrorState(e);
-  }
-}
-
-export async function resetFormSettingsAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  try {
-    const ctx = await platformAdmin();
-    if (!ctx.ok) return ctx.error;
-    const tenantId = text(fd, "tenantId");
-    await adminSaveFieldSettings(ctx.admin, tenantId, text(fd, "form"), [], ctx.actor, "auto", text(fd, "confirmToken"));
-    refresh(tenantId);
-    return ok(await saved(ctx.admin, tenantId, "أُعيد النموذج إلى الافتراضي لهذا المتجر"));
   } catch (e) {
     return toErrorState(e);
   }
@@ -120,20 +97,24 @@ export async function resetFormSettingsAction(_prev: ActionState, fd: FormData):
 
 export async function createCustomFieldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const order = intOrNull(text(fd, "sortOrder"));
+    const form = text(fd, "form");
+    const label = text(fd, "label");
+    // المفتاح الداخلي يُشتق من التسمية إن لم يُكتب (كما في «ضيف خانة…» بالكلام)
+    const taken = new Set((await adminGetTenantCustomization(ctx.admin, tenantId)).customization.customFields.map((f) => `${f.form}/${f.key}`));
     const field = await adminCreateCustomField(ctx.admin, tenantId, {
-      form: text(fd, "form"),
-      key: text(fd, "key"),
-      label: text(fd, "label"),
+      form,
+      key: text(fd, "key") || keyFromLabel(label, (k) => taken.has(`${form}/${k}`)),
+      label,
       type: text(fd, "type"),
       required: fd.get("required") === "on",
       options: typeof fd.get("options") === "string" ? (fd.get("options") as string) : "",
       sortOrder: order ?? undefined,
     }, ctx.actor, "auto", text(fd, "confirmToken"));
-    refresh(tenantId);
+    refresh();
     return ok(await saved(ctx.admin, tenantId, `أُضيفت الخانة «${field.label}» لهذا المتجر فقط`));
   } catch (e) {
     return toErrorState(e);
@@ -142,7 +123,7 @@ export async function createCustomFieldAction(_prev: ActionState, fd: FormData):
 
 export async function updateCustomFieldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const order = intOrNull(text(fd, "sortOrder"));
@@ -153,7 +134,7 @@ export async function updateCustomFieldAction(_prev: ActionState, fd: FormData):
       sortOrder: order ?? undefined,
       options: typeof options === "string" ? options : undefined,
     }, ctx.actor, "auto", text(fd, "confirmToken"));
-    refresh(tenantId);
+    refresh();
     return ok(await saved(ctx.admin, tenantId, "حُفظت الخانة"));
   } catch (e) {
     return toErrorState(e);
@@ -162,12 +143,12 @@ export async function updateCustomFieldAction(_prev: ActionState, fd: FormData):
 
 export async function toggleCustomFieldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const active = text(fd, "active") === "true";
     await adminUpdateCustomField(ctx.admin, tenantId, text(fd, "fieldId"), { active }, ctx.actor, "auto", text(fd, "confirmToken"));
-    refresh(tenantId);
+    refresh();
     return ok(await saved(ctx.admin, tenantId, active ? "أُعيد تفعيل الخانة" : "أُرشفت الخانة (القيم محفوظة)"));
   } catch (e) {
     return toErrorState(e);
@@ -176,11 +157,11 @@ export async function toggleCustomFieldAction(_prev: ActionState, fd: FormData):
 
 export async function deleteCustomFieldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     await adminDeleteCustomField(ctx.admin, tenantId, text(fd, "fieldId"), ctx.actor, "auto");
-    refresh(tenantId);
+    refresh();
     return ok(await saved(ctx.admin, tenantId, "حُذفت الخانة وقيمها من هذا المتجر"));
   } catch (e) {
     return toErrorState(e);
@@ -190,12 +171,12 @@ export async function deleteCustomFieldAction(_prev: ActionState, fd: FormData):
 /** التراجع: point=before يعيد الحالة قبل المراجعة، وpoint=after يعيد نسخة المراجعة نفسها. */
 export async function restoreRevisionAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const point = text(fd, "point") === "after" ? "after" : "before";
     const { revision, dropped } = await adminRestoreRevision(ctx.admin, tenantId, text(fd, "revisionId"), point, ctx.actor, text(fd, "confirmToken"));
-    refresh(tenantId);
+    refresh();
     if (!revision) return ok("الإعدادات مطابقة لتلك الحالة أصلاً؛ لا شيء تغيّر");
     const note = dropped.length > 0 ? ` (أُسقط ${dropped.length} إعداداً لا يناسب قطاعات المتجر الحالية)` : "";
     return ok(`استُعيدت الإعدادات — المراجعة #${revision.seq}${note}`);
@@ -208,11 +189,11 @@ export async function restoreRevisionAction(_prev: ActionState, fd: FormData): P
 
 export async function startDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     await adminStartDraft(ctx.admin, tenantId, ctx.actor);
-    refresh(tenantId);
+    refresh();
     return ok("بدأت مسودة: تعديلاتك لن تظهر للعميل حتى تنشرها");
   } catch (e) {
     return toErrorState(e);
@@ -221,11 +202,11 @@ export async function startDraftAction(_prev: ActionState, fd: FormData): Promis
 
 export async function publishDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const { revision, dropped } = await adminPublishDraft(ctx.admin, tenantId, ctx.actor);
-    refresh(tenantId);
+    refresh();
     const note = dropped.length > 0 ? ` (أُسقط ${dropped.length} إعداداً لا يناسب المتجر)` : "";
     return ok(revision ? `نُشرت المسودة للعميل — المراجعة #${revision.seq}${note}` : "نُشرت المسودة (بلا فرق عن الحالي)");
   } catch (e) {
@@ -235,11 +216,11 @@ export async function publishDraftAction(_prev: ActionState, fd: FormData): Prom
 
 export async function discardDraftAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     await adminDiscardDraft(ctx.admin, tenantId);
-    refresh(tenantId);
+    refresh();
     return ok("تُجوهلت المسودة؛ إعدادات العميل كما هي");
   } catch (e) {
     return toErrorState(e);
@@ -249,13 +230,12 @@ export async function discardDraftAction(_prev: ActionState, fd: FormData): Prom
 /** مفتاح ميزة في صفحة تخصيص المتجر: على المسودة إن وُجدت. */
 export async function setTenantFeatureDraftAwareAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const enabled = text(fd, "enabled") === "true";
     await adminSetFeature(ctx.admin, tenantId, text(fd, "feature"), enabled, ctx.actor, "auto", text(fd, "confirmToken"));
-    refresh(tenantId);
-    revalidatePath("/admin");
+    refresh();
     return ok(await saved(ctx.admin, tenantId, enabled ? "فُعّلت الميزة" : "قُفلت الميزة"));
   } catch (e) {
     return toErrorState(e);
@@ -266,7 +246,7 @@ export async function setTenantFeatureDraftAwareAction(_prev: ActionState, fd: F
 
 export async function saveTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const template = await adminSaveTemplate(
       ctx.admin,
@@ -279,7 +259,7 @@ export async function saveTemplateAction(_prev: ActionState, fd: FormData): Prom
       },
       ctx.actor,
     );
-    revalidatePath("/admin/tenants", "layout");
+    refresh();
     return ok(`حُفظ القالب «${template.name}»`);
   } catch (e) {
     return toErrorState(e);
@@ -288,10 +268,10 @@ export async function saveTemplateAction(_prev: ActionState, fd: FormData): Prom
 
 export async function updateTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     await adminUpdateTemplate(ctx.admin, text(fd, "templateId"), { name: text(fd, "name"), description: optionalText(fd, "description") });
-    revalidatePath("/admin/tenants", "layout");
+    refresh();
     return ok("حُفظ القالب");
   } catch (e) {
     return toErrorState(e);
@@ -300,10 +280,10 @@ export async function updateTemplateAction(_prev: ActionState, fd: FormData): Pr
 
 export async function deleteTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     await adminDeleteTemplate(ctx.admin, text(fd, "templateId"));
-    revalidatePath("/admin/tenants", "layout");
+    refresh();
     return ok("حُذف القالب (المتاجر التي طُبّق عليها لا تتأثر)");
   } catch (e) {
     return toErrorState(e);
@@ -313,11 +293,11 @@ export async function deleteTemplateAction(_prev: ActionState, fd: FormData): Pr
 /** يطبّق قالباً على متجر في مسودة تُراجع قبل النشر. */
 export async function applyTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const { template, dropped } = await adminApplyTemplate(ctx.admin, tenantId, text(fd, "templateId"), { keepFeatures: fd.get("keepFeatures") === "on" }, ctx.actor);
-    refresh(tenantId);
+    refresh();
     const note = dropped.length > 0 ? ` أُسقط ${dropped.length} إعداداً لا يناسب قطاعات هذا المتجر.` : "";
     return ok(`وُضع القالب «${template.name}» في مسودة. راجع الفروق في الشريط أعلاه ثم انشر.${note}`);
   } catch (e) {
@@ -328,11 +308,11 @@ export async function applyTemplateAction(_prev: ActionState, fd: FormData): Pro
 /** ينسخ إعدادات متجر آخر إلى هذا المتجر في مسودة. */
 export async function copyFromTenantAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const ctx = await platformAdmin();
+    const ctx = await platformAdmin(fd);
     if (!ctx.ok) return ctx.error;
     const tenantId = text(fd, "tenantId");
     const { dropped } = await adminCopyFromTenant(ctx.admin, tenantId, text(fd, "sourceId"), { keepFeatures: fd.get("keepFeatures") === "on" }, ctx.actor);
-    refresh(tenantId);
+    refresh();
     const note = dropped.length > 0 ? ` أُسقط ${dropped.length} إعداداً لا يناسب قطاعات هذا المتجر.` : "";
     return ok(`نُسخت الإعدادات إلى مسودة. راجعها في الشريط أعلاه ثم انشر.${note}`);
   } catch (e) {

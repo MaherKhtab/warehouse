@@ -34,7 +34,7 @@
    - `BETTER_AUTH_URL`: رابط الموقع الذي يعطيك إياه Render، مثل `https://warehouse-xxxx.onrender.com`.
    - `LICENSE_SIGNING_SECRET` (اختياري): سرّ توقيع تراخيص الأوفلاين (35 يوماً). إن لم يُضبط يُستخدم `BETTER_AUTH_SECRET`.
      تغييره يُبطل تراخيص كل الأجهزة، فتتجدد تلقائياً عند أول اتصال.
-3. بعد أول نشر: افتح الرابط وسجّل ببريدك، ثم افتح `/admin` و`/admin/customers`.
+3. بعد أول نشر: افتح الرابط وسجّل ببريدك، ثم افتح `/admin` (غرفة التحكم).
 
 ## متى تنتقل للمدفوع
 
@@ -72,8 +72,20 @@ npm run db:cloud-setup
 
 ملف `render.yaml` يعرّف الخدمتين. من لوحة Render: **Blueprint** ← **Sync** فتظهر خدمة `manzili`، واملأ متغيراتها
 من `.env.cloud.homeware.local` (`DATABASE_URL`، `MIGRATION_DATABASE_URL`، `BETTER_AUTH_SECRET`)، و`BETTER_AUTH_URL`
-برابطها (مثل `https://manzili-xxxx.onrender.com`)، و`PLATFORM_ADMIN_EMAILS` ببريدك. لوحة الإدارة `/admin` في كل موقع
-تخص زبائنه وحده.
+برابطها (مثل `https://manzili-xxxx.onrender.com`)، و`PLATFORM_ADMIN_EMAILS` ببريدك. غرفة التحكم `/admin` في كل موقع
+تخص زبائنه وحده، إلا إذا وصلت المواقع ببعضها (القسم التالي).
+
+### غرفة تحكم واحدة لكل المواقع (اختياري)
+
+اختر موقعاً واحداً تدير منه الجميع (مثلاً `warehouse`)، وأضف في Render ← Environment الخاص به:
+
+| المتغير | قيمته |
+| --- | --- |
+| `ADMIN_DB_HOMEWARE` | `MIGRATION_DATABASE_URL` من `.env.cloud.homeware.local` |
+| `ADMIN_DB_ACCOUNTING` | `MIGRATION_DATABASE_URL` الخاص بموقع المحاسبة |
+
+- رحّل كل موقع إلى الإصدار نفسه أولاً؛ الموقع الذي لم يُحدَّث يظهر في الغرفة «لم يُحدَّث هذا الموقع بعد» ولا يوقف غيره.
+- فتح الغرفة يوقظ قواعد Neon لكل المواقع الموصولة، فيُحسب من ساعات كل منها.
 
 ### التشغيل المحلي
 

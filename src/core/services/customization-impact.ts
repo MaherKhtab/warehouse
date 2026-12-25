@@ -3,6 +3,8 @@
 // وتوليد مصفوفة النسخ الذي سيُرفض). القراءة داخل سياق المتجر نفسه (RLS) — لا يرى غيره.
 import { FORM_IDS, FORM_LABELS, resolveForm, type FormId, type ResolvedField } from "../customization";
 import { customizationOf, featureOn, type CustomizationSnapshot } from "../customization-snapshot";
+import { EDITION } from "../edition";
+import { editionHasFeature, type EditionDef } from "../editions";
 import { FEATURES } from "../features";
 import type { SqlClient } from "../db/types";
 import type { SectorPreset } from "../presets/types";
@@ -92,6 +94,7 @@ export async function analyzeImpact(
   before: CustomizationSnapshot,
   after: CustomizationSnapshot,
   presets: readonly SectorPreset[],
+  edition: EditionDef = EDITION,
 ): Promise<ImpactWarning[]> {
   await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
   const out: ImpactWarning[] = [];
@@ -154,7 +157,7 @@ export async function analyzeImpact(
   }
 
   for (const def of FEATURES) {
-    if (featureOn(before, def.id) && !featureOn(after, def.id) && def.dbEnforced) {
+    if (editionHasFeature(edition, def.id) && featureOn(before, def.id, edition) && !featureOn(after, def.id, edition) && def.dbEnforced) {
       out.push({ id: `feature:${def.id}`, text: `قفل «${def.label}» يُفرض في قاعدة البيانات: أي عملية للعميل عليها تُرفض فوراً، حتى من الأجهزة غير المتصلة عند مزامنتها.` });
     }
   }

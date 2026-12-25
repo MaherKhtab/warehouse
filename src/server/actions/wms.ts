@@ -1,7 +1,6 @@
 "use server";
 // إجراءات منظومة المستودعات. كل إجراء: متجر نشط + دور كافٍ + ميزة مفعّلة، ثم الخدمة (RLS + القيد المزدوج).
 import { revalidatePath } from "next/cache";
-import { isFeatureId } from "@/core/features";
 import { listAuditEvents, type AuditEvent } from "@/core/services/analytics";
 import {
   createItemHold,
@@ -11,7 +10,6 @@ import {
   setLocationCapacity,
   setLocationHold,
 } from "@/core/services/controls";
-import { adminSetFeature } from "@/core/services/features";
 import {
   closeReceivingOrder,
   createReceivingOrder,
@@ -32,8 +30,7 @@ import {
 } from "@/core/services/operations";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
-import { isPlatformAdmin, requireFeature, requireUser } from "../auth/session";
-import { getRuntime } from "../db";
+import { requireFeature } from "../auth/session";
 
 /** سطور متعددة من نموذج: حقول بنفس الاسم مكررة؛ السطور الفارغة تُتجاهل. */
 function lines(fd: FormData, ...names: string[]): Record<string, string>[] {
@@ -320,25 +317,4 @@ export async function fetchAuditAction(sinceIso: string | null): Promise<AuditEv
   const ctx = await requireFeature("audit_log", "manager");
   const since = sinceIso ? new Date(sinceIso) : undefined;
   return listAuditEvents(ctx.db, ctx.tenant.id, { limit: 100, since: since && !Number.isNaN(since.getTime()) ? since : undefined });
-}
-
-// ═══════════════ مالك المنصة ═══════════════
-
-export async function setTenantFeatureAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  try {
-    const session = await requireUser();
-    if (!(await isPlatformAdmin())) return fail("هذه اللوحة لمالك المنصة فقط");
-    const feature = text(fd, "feature");
-    if (!isFeatureId(feature)) return fail("ميزة غير معروفة");
-    const { admin } = await getRuntime();
-    if (!admin) return fail("اتصال الإدارة غير مهيأ (MIGRATION_DATABASE_URL)");
-    const enabled = text(fd, "enabled") === "true";
-    const tenantId = text(fd, "tenantId");
-    await adminSetFeature(admin, tenantId, feature, enabled, { email: session.user.email });
-    revalidatePath("/admin");
-    revalidatePath(`/admin/tenants/${tenantId}`);
-    return ok(enabled ? "فُعّلت الميزة" : "قُفلت الميزة");
-  } catch (e) {
-    return toErrorState(e);
-  }
 }

@@ -2,7 +2,7 @@
 // الفرض الفعلي في قاعدة البيانات (app.require_active_trial → W0020)؛ هنا العرض والتحكم فقط.
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
-import type { Database } from "../db/types";
+import type { Database, SqlClient } from "../db/types";
 
 const toDate = (v: Date | string | null) => (v === null ? null : v instanceof Date ? v : new Date(v));
 
@@ -38,22 +38,38 @@ export type TrialAction = "extend" | "end_now" | "make_permanent" | "back_to_tri
 
 /** إجراءات التجربة لمتجر: تمديد بعدد أيام التجربة، إنهاء فوري، تفعيل دائم (إلغاء الحد)، أو إعادته للتجربة. */
 export async function adminTrialAction(adminDb: Database, tenantId: string, action: TrialAction): Promise<void> {
-  await adminDb.transaction(async (tx) => {
-    const days = `make_interval(days => coalesce((SELECT (value)::text::int FROM platform_settings WHERE key = 'trial_days'), 10))`;
-    // تمديد التجربة لا يتجاوزه ترخيص أقصر (license_expires_at يُمدّ إليها على الأقل)، وحالة الاشتراك
-    // تتبع الخطة (trial ↔ active) — إلا الموقوف: يبقى موقوفاً حتى «تجديد» صريح من المالك.
-    const extended = `greatest(coalesce(trial_ends_at, now()), now()) + ${days}`;
-    const sql: Record<TrialAction, string> = {
-      extend: `UPDATE tenants SET plan = 'trial', trial_ends_at = ${extended}, license_expires_at = greatest(license_expires_at, ${extended}) WHERE id = $1`,
-      end_now: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() WHERE id = $1`,
-      make_permanent: `UPDATE tenants SET plan = 'pro', trial_ends_at = NULL,
-                         subscription_status = CASE WHEN subscription_status = 'trial' THEN 'active' ELSE subscription_status END WHERE id = $1`,
-      back_to_trial: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() + ${days}, license_expires_at = greatest(license_expires_at, now() + ${days}),
-                        subscription_status = CASE WHEN subscription_status = 'active' THEN 'trial' ELSE subscription_status END WHERE id = $1`,
-    };
-    const { rows } = await tx.query(`${sql[action]} RETURNING id`, [tenantId]);
-    if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");
-  });
+  await adminDb.transaction((tx) => trialActionTx(tx, tenantId, action));
+}
+
+/** إجراء التجربة داخل معاملة قائمة (غرفة التحكم تسجّل الإجراء معه في سجل الزبون). */
+export async function trialActionTx(tx: SqlClient, tenantId: string, action: TrialAction): Promise<void> {
+  const days = `make_interval(days => coalesce((SELECT (value)::text::int FROM platform_settings WHERE key = 'trial_days'), 10))`;
+  // تمديد التجربة لا يتجاوزه ترخيص أقصر (license_expires_at يُمدّ إليها على الأقل)، وحالة الاشتراك
+  // تتبع الخطة (trial ↔ active) — إلا الموقوف: يبقى موقوفاً حتى «تجديد» صريح من المالك.
+  const extended = `greatest(coalesce(trial_ends_at, now()), now()) + ${days}`;
+  const sql: Record<TrialAction, string> = {
+    extend: `UPDATE tenants SET plan = 'trial', trial_ends_at = ${extended}, license_expires_at = greatest(license_expires_at, ${extended}) WHERE id = $1`,
+    end_now: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() WHERE id = $1`,
+    make_permanent: `UPDATE tenants SET plan = 'pro', trial_ends_at = NULL,
+                       subscription_status = CASE WHEN subscription_status = 'trial' THEN 'active' ELSE subscription_status END WHERE id = $1`,
+    back_to_trial: `UPDATE tenants SET plan = 'trial', trial_ends_at = now() + ${days}, license_expires_at = greatest(license_expires_at, now() + ${days}),
+                      subscription_status = CASE WHEN subscription_status = 'active' THEN 'trial' ELSE subscription_status END WHERE id = $1`,
+  };
+  const { rows } = await tx.query(`${sql[action]} RETURNING id`, [tenantId]);
+  if (rows.length === 0) throw new DomainError("NOT_FOUND", "المتجر غير موجود");
+}
+
+/**
+ * يجعل تجربة المتجر تنتهي في موعد محدد. لمتجر في التجربة فقط: المشترك يُمدَّد ترخيصه (extendLicenseTx)
+ * حتى لا يعود إلى التجربة بأمر تمديد.
+ */
+export async function setTrialEndTx(tx: SqlClient, tenantId: string, end: Date): Promise<void> {
+  const { rows } = await tx.query(
+    `UPDATE tenants SET trial_ends_at = $2::timestamptz, license_expires_at = greatest(license_expires_at, $2::timestamptz)
+      WHERE id = $1 AND plan = 'trial' RETURNING id`,
+    [tenantId, end.toISOString()],
+  );
+  if (rows.length === 0) throw new DomainError("VALIDATION", "الزبون ليس في فترة تجربة");
 }
 
 export interface TrialSettings {

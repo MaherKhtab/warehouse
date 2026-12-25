@@ -1,6 +1,6 @@
 // قوالب التخصيص (مالك المنصة): حفظ إعدادات متجر كقالب، وتطبيق قالب على متجر عبر مسودة.
 // القالب لقطة مستقلة عن أي متجر (الخانة المخصصة بنموذجها ومفتاحها)، فتطبيقه لا يربط متجرين ببعض.
-import { parseSnapshot, type CustomizationSnapshot } from "../customization-snapshot";
+import { parseSnapshot, withoutTimers, type CustomizationSnapshot } from "../customization-snapshot";
 import { DomainError } from "../db/errors";
 import { assertUuid } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
@@ -93,7 +93,8 @@ export async function adminSaveTemplate(
       const dup = await tx.query("SELECT 1 FROM customization_templates WHERE lower(btrim(name)) = lower($1)", [name]);
       if (dup.rows.length > 0) throw new DomainError("ALREADY_EXISTS", `يوجد قالب باسم «${name}»؛ اختر اسماً آخر أو فعّل الاستبدال`);
     }
-    const params = [name, description, sectors, JSON.stringify(snapshot), actor?.email?.slice(0, 320) ?? null];
+    // الميزة المؤقتة تخص صاحبها: القالب يحمل حالتها بعد الموعد
+    const params = [name, description, sectors, JSON.stringify(withoutTimers(snapshot)), actor?.email?.slice(0, 320) ?? null];
     const { rows } = input.replace
       ? await tx.query<TemplateRow>(
           `INSERT INTO customization_templates (name, description, sectors, snapshot, actor) VALUES ($1, $2, $3, $4::jsonb, $5)
@@ -144,7 +145,7 @@ export async function adminApplyTemplate(
     await tenantSectors(tx, tenantId);
     return { template: await loadTemplate(tx, templateId), live: await readSnapshot(tx, tenantId) };
   });
-  const snapshot: CustomizationSnapshot = opts.keepFeatures ? { ...template.snapshot, features: live.features } : template.snapshot;
+  const snapshot: CustomizationSnapshot = opts.keepFeatures ? { ...template.snapshot, features: live.features, timers: live.timers } : template.snapshot;
   const { dropped } = await adminStartDraft(admin, tenantId, actor, snapshot);
   return { template, dropped };
 }
@@ -169,8 +170,8 @@ export async function adminCopyFromTenant(
   const { source, live } = await admin.transaction(async (tx) => {
     await tenantSectors(tx, targetId);
     await tenantSectors(tx, sourceId);
-    return { source: await readSnapshot(tx, sourceId), live: await readSnapshot(tx, targetId) };
+    return { source: withoutTimers(await readSnapshot(tx, sourceId)), live: await readSnapshot(tx, targetId) };
   });
-  const snapshot: CustomizationSnapshot = opts.keepFeatures ? { ...source, features: live.features } : source;
+  const snapshot: CustomizationSnapshot = opts.keepFeatures ? { ...source, features: live.features, timers: live.timers } : source;
   return adminStartDraft(admin, targetId, actor, snapshot);
 }

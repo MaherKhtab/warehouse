@@ -1,0 +1,71 @@
+// قوالب الإعدادات في كل المواقع: محتواها، وتطبيقها على زبون (ببطاقة موافقة)، وتعديل اسمها أو حذفها.
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { diffSnapshots, EMPTY_SNAPSHOT } from "@/core/customization-snapshot";
+import { getPreset, isSectorId } from "@/core/presets";
+import { adminListTemplates } from "@/core/services/customization-templates";
+import { deleteTemplateAction, updateTemplateAction } from "@/server/actions/customization";
+import { getConsole, getConsoleCustomers } from "@/server/console-page";
+import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
+import { Field } from "@/components/ui/form";
+import { inputClass } from "@/components/ui/styles";
+import { ApplyTemplate } from "@/components/console/ApplyTemplate";
+import { Denied, PageFrame, PageSkeleton } from "@/components/console/frames";
+
+export const metadata: Metadata = { title: "القوالب" };
+
+async function Templates() {
+  const access = await getConsole();
+  if (!access.ok) return <Denied reason={access.reason} />;
+  const [{ customers }, lists] = await Promise.all([
+    getConsoleCustomers(),
+    Promise.all(access.sites.map(async (site) => ({ site, templates: await adminListTemplates(site.admin).catch(() => []) }))),
+  ]);
+  const many = lists.length > 1;
+  return (
+    <PageFrame title="القوالب" about="إعدادات جاهزة تطبّقها على أي زبون. تطبيقها نسخ لا ربط: تعديل القالب لاحقاً لا يغيّر من طُبّق عليه.">
+      {lists.map(({ site, templates }) => (
+        <section key={site.id} className="kx-panel" aria-label={`قوالب ${site.edition.name}`}>
+          {many ? <h2>{site.edition.name}</h2> : null}
+          {templates.length === 0 ? (
+            <div className="kx-empty"><b>لا قوالب بعد</b><p>افتح زبوناً رتّبت نظامه كما تحب، ثم «عدّل يدوياً» ← «القوالب والنسخ» واحفظ إعداداته كقالب.</p></div>
+          ) : (
+            <ul>
+              {templates.map((t) => {
+                const sectors = t.sectors.filter(isSectorId);
+                const contents = diffSnapshots(EMPTY_SNAPSHOT, t.snapshot, sectors.map(getPreset), site.edition);
+                return (
+                  <li key={t.id} className="kx-item">
+                    <details>
+                      <summary>
+                        <b>{t.name}</b>
+                        {sectors.map((s) => <span key={s} className="kx-tag">{getPreset(s).nameAr}</span>)}
+                        <span className="end">{contents.length} في محتواه</span>
+                      </summary>
+                      <div className="body">
+                        {t.description ? <p>{t.description}</p> : null}
+                        <ul className="kx-changes">{contents.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
+                        <ApplyTemplate name={t.name} many={many} customers={customers.filter((c) => c.site === site.id).map(({ ref, no, name }) => ({ ref, no, name }))} />
+                        <ActionForm action={updateTemplateAction} submitLabel="احفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-3">
+                          <input type="hidden" name="site" value={site.id} />
+                          <input type="hidden" name="templateId" value={t.id} />
+                          <Field label="الاسم"><input name="name" defaultValue={t.name} required maxLength={80} className={inputClass} /></Field>
+                          <Field label="الوصف"><input name="description" defaultValue={t.description ?? ""} maxLength={300} className={inputClass} /></Field>
+                        </ActionForm>
+                        <ActionButton action={deleteTemplateAction} fields={{ site: site.id, templateId: t.id }} label="احذف القالب" variant="danger" size="sm" confirm={`حذف القالب «${t.name}»؟ من طُبّق عليه لا يتأثر.`} />
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
+    </PageFrame>
+  );
+}
+
+export default function TemplatesPage() {
+  return <Suspense fallback={<PageSkeleton />}><Templates /></Suspense>;
+}
