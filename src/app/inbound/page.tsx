@@ -3,9 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { listStockableVariants } from "@/core/services/catalog";
 import { listReceivingOrders, suggestPutaway, type ReceivingOrder } from "@/core/services/inbound";
+import { getTenantCustomization } from "@/core/services/customization";
 import { listLocations } from "@/core/services/locations";
 import { closeReceivingAction, createReceivingOrderAction, receiveLineAction } from "@/server/actions/wms";
 import { getFeatures, requireStore } from "@/server/auth/session";
+import { DocumentFields } from "@/components/customization/DocumentFields";
+import { DocumentValues } from "@/components/customization/DocumentValues";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, Code, Qty, Stat, StatStrip, table } from "@/components/ui/kit";
@@ -50,6 +53,7 @@ async function OrderDetail({ order }: { order: ReceivingOrder }) {
           <div className="meter-fill h-full rounded-full bg-emerald-600 rtl:origin-right ltr:origin-left" style={{ transform: `scaleX(${progress})` }} />
         </div>
       </div>
+      <DocumentValues db={ctx.db} tenantId={ctx.tenant.id} form="receiving" recordId={order.id} />
       <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">
         {order.lines.map((l, i) => {
           const best = suggestions[i]?.[0];
@@ -111,7 +115,7 @@ async function InboundContent({ searchParams }: { searchParams: Search }) {
   const features = await getFeatures();
   if (!features.has("inbound")) return <FeatureLocked feature="inbound" />;
   const sp = await searchParams;
-  const [orders, variants] = await Promise.all([listReceivingOrders(ctx.db, ctx.tenant.id), listStockableVariants(ctx.db, ctx.tenant.id)]);
+  const [orders, variants, customization] = await Promise.all([listReceivingOrders(ctx.db, ctx.tenant.id), listStockableVariants(ctx.db, ctx.tenant.id), getTenantCustomization(ctx.db, ctx.tenant.id)]);
   const selected = orders.find((o) => o.id === sp.id) ?? orders.find((o) => o.status === "open");
   const open = orders.filter((o) => o.status === "open");
   const shortLines = open.flatMap((o) => o.lines).filter((l) => l.variance < 0).length;
@@ -164,17 +168,7 @@ async function InboundContent({ searchParams }: { searchParams: Search }) {
         </div>
         <Card title="أمر استلام جديد" icon="plus" description="الكميات المتوقعة؛ الاستلام الفعلي يُقارن بها" className="lg:sticky lg:top-20 lg:self-start">
           <ActionForm action={createReceivingOrderAction} submitLabel="إنشاء الأمر">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="رقم الأمر">
-                <input name="reference" required placeholder="PO-3001" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="تاريخ الوصول المتوقع">
-                <input name="expectedOn" type="date" className={`${inputClass} ltr-value`} />
-              </Field>
-            </div>
-            <Field label="المورد">
-              <input name="supplier" className={inputClass} />
-            </Field>
+            <DocumentFields form="receiving" customization={customization} />
             <LineRows variants={variants} quantityLabel="المتوقع" />
           </ActionForm>
         </Card>

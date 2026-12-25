@@ -8,26 +8,33 @@
 //   - محاور مصفوفة النسخ (المقاس، اللون) لا تُخفى ولا تصبح اختيارية: توليد الرموز يعتمد عليها.
 //   - التسمية والترتيب مسموحان لكل الخانات.
 import { TERMS } from "./edition";
+import type { FeatureId } from "./features";
 import { isShown, parseRules, ruleError, type FieldRules } from "./field-rules";
 import { coerceField, isEmptyValue, validateAttributes } from "./presets/validate";
 import type { FieldDef, FieldLevel, SectorPreset } from "./presets/types";
 
-export type FormId = "template" | "variant" | "location";
-export const FORM_IDS: readonly FormId[] = ["template", "variant", "location"];
+export type FormId = "template" | "variant" | "location" | "receiving" | "reservation" | "rma";
+export const FORM_IDS: readonly FormId[] = ["template", "variant", "location", "receiving", "reservation", "rma"];
 
 export const FORM_LABELS: Readonly<Record<FormId, string>> = {
   template: "نموذج الصنف",
   variant: "نموذج النسخة",
   location: "نموذج الموقع",
+  receiving: "نموذج أمر الاستلام",
+  reservation: "نموذج الحجز",
+  rma: "نموذج المرتجع",
 };
+
+/** نماذج المستندات تتبع ميزة: لا تُعرض للتخصيص في موقع لا يملكها. */
+export const FORM_FEATURES: Readonly<Partial<Record<FormId, FeatureId>>> = { receiving: "inbound", reservation: "reservations", rma: "returns" };
 
 export function isFormId(v: unknown): v is FormId {
   return typeof v === "string" && (FORM_IDS as readonly string[]).includes(v);
 }
 
-/** مستوى خصائص القطاع المقابل للنموذج (الموقع بلا خصائص قطاع). */
+/** مستوى خصائص القطاع المقابل للنموذج (للصنف والنسخة فقط). */
 export function formLevel(form: FormId): FieldLevel | null {
-  return form === "location" ? null : form;
+  return form === "template" || form === "variant" ? form : null;
 }
 
 // ── الخانات الأساسية (أعمدة صلبة) ──
@@ -69,7 +76,25 @@ export const CORE_FIELDS: Readonly<Record<FormId, readonly CoreFieldDef[]>> = {
     { key: "kind", label: "النوع", required: true, protection: "structural" },
     { key: "name", label: "الاسم", required: true, protection: "structural" },
   ],
+  // المستندات: السطور (الأصناف والكميات) ليست خانات، فلا تُخصَّص
+  receiving: [
+    { key: "reference", label: "رقم الأمر", required: true, protection: "structural" },
+    { key: "expected_on", label: "تاريخ الوصول المتوقع", required: false },
+    { key: "supplier", label: "المورد", required: false },
+  ],
+  reservation: [
+    { key: "order_ref", label: "رقم الطلب", required: true, protection: "structural" },
+    { key: "customer", label: "العميل", required: false },
+  ],
+  rma: [
+    { key: "reference", label: "رقم المرتجع", required: true, protection: "structural" },
+    { key: "customer", label: "العميل", required: false },
+    { key: "reason", label: "السبب", required: false },
+  ],
 };
+
+/** خانات أساسية نصية أو معدودة تصلح شرطاً لظهور غيرها (اسم حقلها في النموذج = مفتاحها). */
+export const CONDITION_CORE: readonly string[] = ["category", "brand", "kind", "supplier", "reason"];
 
 // ── بيانات التخصيص كما تُخزَّن ──
 
@@ -499,7 +524,7 @@ export function requiredFieldMessage(label: string): string {
 /** ما يصلح شرطاً لظهور خانة: ما له قيم معدودة، والنصوص الأساسية المعروفة. لا سلاسل: خانة مشروطة لا تكون شرطاً لغيرها. */
 export function conditionSources(form: FormId, presets: readonly SectorPreset[], c: TenantCustomization, selfKey?: string): ResolvedField[] {
   return resolveForm(form, presets, c).filter((f) => {
-    if (f.source === "core") return ["category", "brand", "kind"].includes(f.key);
+    if (f.source === "core") return CONDITION_CORE.includes(f.key);
     if (f.source === "custom") return f.key !== selfKey && !f.custom?.rules?.when && (f.custom?.type === "select" || f.custom?.type === "boolean");
     return f.def?.type === "enum" || f.def?.type === "boolean";
   });

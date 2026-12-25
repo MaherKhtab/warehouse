@@ -15,6 +15,7 @@ import {
   type FormId,
   type TenantCustomization,
   conditionError,
+  resolveForm,
   isCustomFieldType,
   parseOptions,
   LABEL_MAX,
@@ -45,10 +46,13 @@ import { assertUuid, withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
 import { getPreset, isSectorId, type SectorPreset } from "../presets";
 
-const RECORD_COLUMN: Readonly<Record<FormId, "template_id" | "variant_id" | "location_id">> = {
+const RECORD_COLUMN: Readonly<Record<FormId, string>> = {
   template: "template_id",
   variant: "variant_id",
   location: "location_id",
+  receiving: "receiving_id",
+  reservation: "reservation_id",
+  rma: "rma_id",
 };
 
 interface SettingRow {
@@ -167,6 +171,24 @@ export async function applyCustomValuesOnCreate(
   await writeCustomValues(tx, tenantId, form, recordId, nonNull, c);
 }
 
+/**
+ * تخصيص المتجر لنموذج مستند (استلام، حجز، مرتجع) عند إنشائه. raw غائب = لم يأتِ من نموذج في الواجهة
+ * (طلب API، بيانات تجريبية): لا يُفرض عليه ما لا يستطيع إرساله. يُستدعى finish بعد إدراج المستند.
+ */
+export async function customizedDocument(
+  tx: SqlClient,
+  tenantId: string,
+  form: FormId,
+  core: Readonly<Record<string, unknown>>,
+  raw: unknown,
+): Promise<(recordId: string) => Promise<void>> {
+  if (raw === undefined) return async () => undefined;
+  const c = await readCustomization(tx, tenantId);
+  enforceCoreFields(resolveForm(form, [], c), core);
+  const record = Object.fromEntries(Object.entries(core).map(([k, v]) => [`core:${k}`, v]));
+  return (recordId) => applyCustomValuesOnCreate(tx, tenantId, form, recordId, c, raw, record);
+}
+
 /** قيم الخانات المخصصة لمجموعة سجلات: recordId → (key → قيمة). */
 export async function getCustomValues(
   db: Database,
@@ -198,11 +220,13 @@ export async function getCustomValues(
 }
 
 /** خانات سجل محفوظ بمعرّفاتها (core:… وattr:…)، لشروط ظهور خاناته المخصصة. */
-export function fieldsOfRecord(r: { category?: string | null; brand?: string | null; kind?: string | null; attributes?: Readonly<Record<string, unknown>> | null }): Record<string, unknown> {
+export function fieldsOfRecord(r: { category?: string | null; brand?: string | null; kind?: string | null; supplier?: string | null; reason?: string | null; attributes?: Readonly<Record<string, unknown>> | null }): Record<string, unknown> {
   return {
     ...(r.category !== undefined ? { "core:category": r.category } : {}),
     ...(r.brand !== undefined ? { "core:brand": r.brand } : {}),
     ...(r.kind !== undefined ? { "core:kind": r.kind } : {}),
+    ...(r.supplier !== undefined ? { "core:supplier": r.supplier } : {}),
+    ...(r.reason !== undefined ? { "core:reason": r.reason } : {}),
     ...Object.fromEntries(Object.entries(r.attributes ?? {}).map(([k, v]) => [`attr:${k}`, v])),
   };
 }
@@ -211,6 +235,9 @@ const RECORD_SQL: Readonly<Record<FormId, string>> = {
   template: "SELECT category, brand, attributes FROM product_templates WHERE id = $1",
   variant: "SELECT attributes FROM product_variants WHERE id = $1",
   location: "SELECT kind FROM stock_locations WHERE id = $1",
+  receiving: "SELECT supplier FROM receiving_orders WHERE id = $1",
+  reservation: "SELECT NULL AS none FROM reservations WHERE id = $1",
+  rma: "SELECT reason FROM rma_orders WHERE id = $1",
 };
 
 async function recordFields(tx: SqlClient, form: FormId, recordId: string): Promise<Record<string, unknown>> {
@@ -814,7 +841,7 @@ export async function adminCreateCustomField(
  * البحث مقيّد دائماً بـ tenant_id هذا المتجر.
  */
 async function findCustomField(tx: SqlClient, tenantId: string, ref: string): Promise<CustomFieldDef> {
-  const m = /^(template|variant|location)\/([a-z][a-z0-9_]{1,40})$/.exec(ref);
+  const m = /^(template|variant|location|receiving|reservation|rma)\/([a-z][a-z0-9_]{1,40})$/.exec(ref);
   let rows: CustomFieldRow[];
   if (m) {
     rows = (await tx.query<CustomFieldRow>(`SELECT ${CUSTOM_COLUMNS} FROM tenant_custom_fields WHERE tenant_id = $1 AND form = $2 AND key = $3`, [tenantId, m[1], m[2]])).rows;

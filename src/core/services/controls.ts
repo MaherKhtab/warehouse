@@ -1,5 +1,6 @@
 // ضوابط المخزون: الحجر (موقع/صنف/دفعة)، سعة المواقع والإشغال، الحجوزات والمتاح للبيع (ATP).
 // المنع الفعلي في قاعدة البيانات (app.guard_holds_and_reservations / app.check_reservation)؛ هنا الإدارة والعرض.
+import { customizedDocument } from "./customization";
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
@@ -135,15 +136,18 @@ export async function getOccupancy(db: Database, tenantId: string): Promise<Loca
 export async function createReservation(
   db: Database,
   tenantId: string,
-  input: { variantId: string; quantity: Quantity; orderRef: string; customer?: string },
+  input: { variantId: string; quantity: Quantity; orderRef: string; customer?: string; custom?: unknown },
 ): Promise<{ id: string }> {
   if (!input.orderRef.trim()) throw new DomainError("VALIDATION", "رقم الطلب مطلوب");
   return withTenant(db, tenantId, async (tx) => {
+    const finish = await customizedDocument(tx, tenantId, "reservation", { customer: input.customer }, input.custom);
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO reservations (tenant_id, variant_id, quantity, order_ref, customer) VALUES ($1, $2, $3::numeric, $4, $5) RETURNING id`,
       [tenantId, input.variantId, String(input.quantity), input.orderRef.trim(), input.customer?.trim() || null],
     );
-    return rows[0] as { id: string };
+    const { id } = rows[0] as { id: string };
+    await finish(id);
+    return { id };
   });
 }
 

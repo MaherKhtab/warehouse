@@ -30,12 +30,24 @@ const CORE_COLUMNS: Readonly<Record<FormId, Readonly<Record<string, { table: str
   location: {
     parent_id: { table: "stock_locations", col: "parent_id" },
   },
+  receiving: {
+    expected_on: { table: "receiving_orders", col: "expected_on" },
+    supplier: { table: "receiving_orders", col: "supplier", text: true },
+  },
+  reservation: { customer: { table: "reservations", col: "customer", text: true } },
+  rma: {
+    customer: { table: "rma_orders", col: "customer", text: true },
+    reason: { table: "rma_orders", col: "reason", text: true },
+  },
 };
 
 const RECORD_TABLE: Readonly<Record<FormId, { table: string; where: string; noun: string; col: string }>> = {
   template: { table: "product_templates", where: "true", noun: "صنفاً", col: "template_id" },
   variant: { table: "product_variants", where: "true", noun: "نسخة", col: "variant_id" },
   location: { table: "stock_locations", where: "NOT is_virtual", noun: "موقعاً", col: "location_id" },
+  receiving: { table: "receiving_orders", where: "true", noun: "أمر استلام", col: "receiving_id" },
+  reservation: { table: "reservations", where: "true", noun: "حجزاً", col: "reservation_id" },
+  rma: { table: "rma_orders", where: "true", noun: "مرتجعاً", col: "rma_id" },
 };
 
 async function count(tx: SqlClient, sql: string, params: unknown[]): Promise<number> {
@@ -165,7 +177,7 @@ export async function analyzeImpact(
     const missing = Math.max(total - filled, 0);
     out.push({
       id: `cf:${k}:required`,
-      text: `«${a.label}» إلزامية في ${FORM_LABELS[a.form]}${missing > 0 ? `، ولدى العميل ${missing} ${RECORD_TABLE[a.form].noun} بلا قيمة فيها` : ""}. أي إنشاء لا يرسلها (الاستيراد، البيانات التجريبية) سيُرفض.`,
+      text: `«${a.label}» إلزامية في ${FORM_LABELS[a.form]}${missing > 0 ? `، ولدى العميل ${missing} ${RECORD_TABLE[a.form].noun} بلا قيمة فيها` : ""}${["template", "variant", "location"].includes(a.form) ? ". أي إنشاء لا يرسلها (الاستيراد، البيانات التجريبية) سيُرفض." : "."}`,
     });
   }
 

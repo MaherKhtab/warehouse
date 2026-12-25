@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listStockableVariants } from "@/core/services/catalog";
+import { getCustomValues, getTenantCustomization } from "@/core/services/customization";
 import { listRmas } from "@/core/services/inbound";
 import { listLocations } from "@/core/services/locations";
 import { createRmaAction, processRmaLineAction } from "@/server/actions/wms";
 import { getFeatures, requireStore } from "@/server/auth/session";
+import { CustomValueList } from "@/components/customization/CustomValueList";
+import { DocumentFields } from "@/components/customization/DocumentFields";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, Code, Qty } from "@/components/ui/kit";
@@ -23,11 +26,15 @@ const DISPOSITION = {
 async function ReturnsContent() {
   const ctx = await requireStore();
   if (!(await getFeatures()).has("returns")) return <FeatureLocked feature="returns" />;
-  const [rmas, variants, all] = await Promise.all([
+  const [rmas, variants, all, customization] = await Promise.all([
     listRmas(ctx.db, ctx.tenant.id),
     listStockableVariants(ctx.db, ctx.tenant.id),
     listLocations(ctx.db, ctx.tenant.id),
+    getTenantCustomization(ctx.db, ctx.tenant.id),
   ]);
+  const extra = customization.customFields.some((f) => f.form === "rma" && f.active)
+    ? await getCustomValues(ctx.db, ctx.tenant.id, "rma", rmas.map((r) => r.id))
+    : null;
   const locations = all.map((l) => ({ id: l.id, path: l.path, name: l.name, isVirtual: l.isVirtual, onHold: l.onHold }));
   const sellable = locations.filter((l) => !l.onHold);
   const hasHoldLocation = locations.some((l) => !l.isVirtual && l.onHold);
@@ -53,6 +60,7 @@ async function ReturnsContent() {
               description={`${r.customer ?? "عميل"} · ${r.reason ?? "بدون سبب"} · ${formatDate(r.createdAt)}`}
               action={r.status === "open" ? <Badge tone="sky" dot>بانتظار الفرز</Badge> : <Badge tone="emerald">مُغلق</Badge>}
             >
+              {extra?.has(r.id) ? <CustomValueList form="rma" fields={customization.customFields} values={extra.get(r.id)} /> : null}
               <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">
                 {r.lines.map((l) => (
                   <li key={l.id} className="space-y-3 px-5 py-3.5">
@@ -92,17 +100,7 @@ async function ReturnsContent() {
       </div>
       <Card title="مرتجع جديد" icon="plus" description="يُسجَّل ثم يُفرز كل سطر: صالح / حجر / تالف" className="lg:sticky lg:top-20 lg:self-start">
         <ActionForm action={createRmaAction} submitLabel="تسجيل المرتجع">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="رقم المرتجع">
-              <input name="reference" required placeholder="RMA-2001" className={`${inputClass} ltr-value`} />
-            </Field>
-            <Field label="العميل">
-              <input name="customer" className={inputClass} />
-            </Field>
-          </div>
-          <Field label="السبب">
-            <input name="reason" className={inputClass} />
-          </Field>
+          <DocumentFields form="rma" customization={customization} />
           <LineRows variants={variants} />
         </ActionForm>
       </Card>

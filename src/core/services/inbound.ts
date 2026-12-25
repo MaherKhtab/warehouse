@@ -3,6 +3,7 @@
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
+import { customizedDocument } from "./customization";
 import { postMovement, type MovementResult, type Quantity } from "./inventory";
 import { getVirtualLocationId } from "./locations";
 
@@ -18,11 +19,12 @@ export interface ReceivingLineInput {
 export async function createReceivingOrder(
   db: Database,
   tenantId: string,
-  input: { reference: string; supplier?: string; expectedOn?: string; lines: readonly ReceivingLineInput[] },
+  input: { reference: string; supplier?: string; expectedOn?: string; lines: readonly ReceivingLineInput[]; custom?: unknown },
 ): Promise<{ id: string }> {
   if (!input.reference.trim()) throw new DomainError("VALIDATION", "رقم أمر الاستلام مطلوب");
   if (input.lines.length === 0) throw new DomainError("VALIDATION", "أضف صنفاً واحداً على الأقل");
   return withTenant(db, tenantId, async (tx) => {
+    const finish = await customizedDocument(tx, tenantId, "receiving", { supplier: input.supplier, expected_on: input.expectedOn }, input.custom);
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO receiving_orders (tenant_id, reference, supplier, expected_on) VALUES ($1, $2, $3, $4::date) RETURNING id`,
       [tenantId, input.reference.trim(), input.supplier?.trim() || null, input.expectedOn || null],
@@ -34,6 +36,7 @@ export async function createReceivingOrder(
         [tenantId, id, line.variantId, String(line.expectedQty)],
       );
     }
+    await finish(id);
     return { id };
   });
 }
@@ -236,11 +239,13 @@ export async function createRma(
     customer?: string;
     reason?: string;
     lines: readonly { variantId: string; quantity: Quantity; lotCode?: string; serialNumber?: string }[];
+    custom?: unknown;
   },
 ): Promise<{ id: string }> {
   if (!input.reference.trim()) throw new DomainError("VALIDATION", "رقم المرتجع مطلوب");
   if (input.lines.length === 0) throw new DomainError("VALIDATION", "أضف صنفاً واحداً على الأقل");
   return withTenant(db, tenantId, async (tx) => {
+    const finish = await customizedDocument(tx, tenantId, "rma", { customer: input.customer, reason: input.reason }, input.custom);
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO rma_orders (tenant_id, reference, customer, reason) VALUES ($1, $2, $3, $4) RETURNING id`,
       [tenantId, input.reference.trim(), input.customer?.trim() || null, input.reason?.trim() || null],
@@ -252,6 +257,7 @@ export async function createRma(
         [tenantId, id, l.variantId, String(l.quantity), l.lotCode ?? null, l.serialNumber ?? null],
       );
     }
+    await finish(id);
     return { id };
   });
 }

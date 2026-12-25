@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { FORM_IDS, FORM_LABELS, isFormId, resolveForm, type FormId } from "@/core/customization";
+import { FORM_FEATURES, FORM_IDS, FORM_LABELS, isFormId, resolveForm, type FormId } from "@/core/customization";
 import { customizationOf, dayMonth, featureOn, siteFeatures } from "@/core/customization-snapshot";
+import { editionHasFeature } from "@/core/editions";
 import { FEATURES } from "@/core/features";
 import { adminGetDraft, adminGetTenantCustomization, adminListRevisions, tenantPresets } from "@/core/services/customization";
 import { adminListTemplates, adminSourceSnapshot } from "@/core/services/customization-templates";
@@ -37,8 +38,9 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
   const { card, site, customers } = found;
   const sp = await searchParams;
   const tab: Tab = TABS.find((x) => x.id === sp.tab)?.id ?? "features";
-  const form: FormId = isFormId(sp.form) ? sp.form : "template";
   const { admin, edition } = site;
+  const forms = FORM_IDS.filter((f) => !FORM_FEATURES[f] || editionHasFeature(edition, FORM_FEATURES[f]));
+  const form: FormId = isFormId(sp.form) && forms.includes(sp.form) ? sp.form : "template";
   const id = card.tenantId;
   const others = customers.filter((c) => c.site === site.id && c.tenantId !== id);
   const copyFrom = tab === "templates" ? (others.find((c) => c.tenantId === sp.copyFrom)?.tenantId ?? null) : null;
@@ -77,7 +79,7 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
           <DraftBar t={target} draft={draft} />
           {tab === "fields" || tab === "custom" ? (
             <nav className="kx-sites" aria-label="النموذج">
-              {FORM_IDS.map((f) => <Link key={f} href={`${base}?tab=${tab}&form=${f}`} aria-current={form === f ? "page" : undefined}>{FORM_LABELS[f]}</Link>)}
+              {forms.map((f) => <Link key={f} href={`${base}?tab=${tab}&form=${f}`} aria-current={form === f ? "page" : undefined}>{FORM_LABELS[f]}</Link>)}
             </nav>
           ) : null}
           {tab === "features" ? (

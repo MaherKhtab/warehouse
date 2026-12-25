@@ -4,6 +4,7 @@
 // يتحقق فورياً بنفس دوال الخادم، ويرسل القيم في حقلين مخفيين: attributes وcustom (JSON).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  CONDITION_CORE,
   customizePreset,
   formLevel,
   resolveForm,
@@ -51,7 +52,7 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
     if (!watched || !owner) return;
     const read = () => {
       const fd = new FormData(owner);
-      setCoreValues(Object.fromEntries(["category", "brand", "kind"].map((k) => [`core:${k}`, fd.get(k) ?? undefined])));
+      setCoreValues(Object.fromEntries(CONDITION_CORE.map((k) => [`core:${k}`, fd.get(k) ?? undefined])));
     };
     read();
     owner.addEventListener("input", read);

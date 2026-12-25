@@ -29,7 +29,7 @@ import {
   type PickPolicy,
 } from "@/core/services/operations";
 import type { ActionState } from "@/lib/action-state";
-import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
+import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireFeature } from "../auth/session";
 
 /** سطور متعددة من نموذج: حقول بنفس الاسم مكررة؛ السطور الفارغة تُتجاهل. */
@@ -62,6 +62,7 @@ export async function createReceivingOrderAction(_prev: ActionState, fd: FormDat
       supplier: optionalText(fd, "supplier"),
       expectedOn: optionalText(fd, "expectedOn"),
       lines: rows.map((r) => ({ variantId: r.variantId as string, expectedQty: r.quantity || "0" })),
+      custom: jsonObject(fd, "custom"),
     });
     revalidatePath("/inbound");
     return ok(`أُنشئ أمر الاستلام — افتحه: ${id.slice(0, 8)}`);
@@ -111,6 +112,7 @@ export async function createRmaAction(_prev: ActionState, fd: FormData): Promise
       customer: optionalText(fd, "customer"),
       reason: optionalText(fd, "reason"),
       lines: rows.map((r) => ({ variantId: r.variantId as string, quantity: r.quantity || "0" })),
+      custom: jsonObject(fd, "custom"),
     });
     return done(["/returns"], "سُجّل المرتجع — افرز سطوره الآن");
   } catch (e) {
@@ -193,6 +195,7 @@ export async function createReservationAction(_prev: ActionState, fd: FormData):
       quantity: text(fd, "quantity"),
       orderRef: text(fd, "orderRef"),
       customer: optionalText(fd, "customer"),
+      custom: jsonObject(fd, "custom"),
     });
     return done(["/reservations"], "تم الحجز");
   } catch (e) {

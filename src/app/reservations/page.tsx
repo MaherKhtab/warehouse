@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listStockableVariants } from "@/core/services/catalog";
 import { getAvailability, listReservations } from "@/core/services/controls";
+import { getCustomValues, getTenantCustomization } from "@/core/services/customization";
 import { createReservationAction, releaseReservationAction } from "@/server/actions/wms";
 import { getFeatures, requireStore } from "@/server/auth/session";
+import { CustomValueList } from "@/components/customization/CustomValueList";
+import { DocumentFields } from "@/components/customization/DocumentFields";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, Code, Qty, Stat, StatStrip, table } from "@/components/ui/kit";
@@ -22,11 +25,15 @@ const STATUS = {
 async function ReservationsContent() {
   const ctx = await requireStore();
   if (!(await getFeatures()).has("reservations")) return <FeatureLocked feature="reservations" />;
-  const [availability, reservations, variants] = await Promise.all([
+  const [availability, reservations, variants, customization] = await Promise.all([
     getAvailability(ctx.db, ctx.tenant.id),
     listReservations(ctx.db, ctx.tenant.id),
     listStockableVariants(ctx.db, ctx.tenant.id),
+    getTenantCustomization(ctx.db, ctx.tenant.id),
   ]);
+  const extra = customization.customFields.some((f) => f.form === "reservation" && f.active)
+    ? await getCustomValues(ctx.db, ctx.tenant.id, "reservation", reservations.map((r) => r.id))
+    : null;
   const active = reservations.filter((r) => r.status === "active");
   const sum = (f: (a: (typeof availability)[number]) => number) => availability.reduce((n, a) => n + f(a), 0);
 
@@ -72,17 +79,10 @@ async function ReservationsContent() {
         <Card title="حجز لطلب" icon="plus" description="يُستهلك الحجز عند الصرف بنفس رقم الطلب أو اكتمال تجهيزه" className="lg:sticky lg:top-20 lg:self-start">
           <ActionForm action={createReservationAction} submitLabel="حجز">
             <VariantSelect variants={variants} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="الكمية">
-                <input name="quantity" required inputMode="decimal" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="رقم الطلب">
-                <input name="orderRef" required placeholder="SO-6001" className={`${inputClass} ltr-value`} />
-              </Field>
-            </div>
-            <Field label="العميل">
-              <input name="customer" className={inputClass} />
+            <Field label="الكمية">
+              <input name="quantity" required inputMode="decimal" className={`${inputClass} ltr-value`} />
             </Field>
+            <DocumentFields form="reservation" customization={customization} />
           </ActionForm>
         </Card>
       </div>
@@ -108,7 +108,7 @@ async function ReservationsContent() {
                     <td className={table.td}><Code>{r.orderRef}</Code></td>
                     <td className={table.td}><Code muted>{r.sku}</Code> {r.name}</td>
                     <td className={`${table.td} text-end font-semibold`}><Qty value={r.quantity} /></td>
-                    <td className={`${table.td} text-ink-600`}>{r.customer ?? "—"} · {formatDate(r.createdAt)}</td>
+                    <td className={`${table.td} text-ink-600`}>{r.customer ?? "—"} · {formatDate(r.createdAt)}{extra?.has(r.id) ? <CustomValueList form="reservation" fields={customization.customFields} values={extra.get(r.id)} /> : null}</td>
                     <td className={table.td}><Badge tone={STATUS[r.status].tone} dot>{STATUS[r.status].label}</Badge></td>
                     <td className={`${table.td} text-end`}>
                       {r.status === "active" ? <ActionButton action={releaseReservationAction} fields={{ reservationId: r.id }} label="إلغاء" variant="danger" size="xs" confirm="إلغاء الحجز وإعادة الكمية للمتاح؟" /> : null}
