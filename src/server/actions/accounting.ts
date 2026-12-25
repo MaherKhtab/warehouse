@@ -11,6 +11,7 @@ import { setCashierMode, updateAccountingSettings } from "@/core/services/accoun
 import { applyChequeAction, registerCheque, type ChequeAction } from "@/core/services/accounting/cheques";
 import { cancelInstallmentPlan, createInstallmentPlan } from "@/core/services/accounting/installments";
 import { convertQuote, saveQuote, setQuoteStatus } from "@/core/services/accounting/quotes";
+import { countCash } from "@/core/services/accounting/cash-count";
 import { createCashAccount, latestRates, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
 import { getAccountingSettings } from "@/core/services/accounting/settings";
 import { assistantQuery } from "@/core/services/assistant";
@@ -339,6 +340,24 @@ export async function cashTransferAction(_prev: ActionState, fd: FormData): Prom
       memo: optionalText(fd, "memo"),
     });
     return done(`رُحّل التحويل (قيد ${e.number})`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+/** جرد الصندوق: يطابق الدفتر مع الدرج، والفرق سند زيادة أو عجز. */
+export async function countCashAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireFeature("accounting", "manager");
+    const r = await countCash(ctx.db, ctx.tenant.id, {
+      cashAccountId: text(fd, "cashAccountId"),
+      counted: text(fd, "counted"),
+      expected: optionalText(fd, "expected"),
+      idempotencyKey: optionalText(fd, "idempotencyKey"),
+    });
+    if (!r.voucher) return done(`${r.name}: الدرج مطابق للدفتر تماماً`);
+    const amount = Math.abs(Number(r.difference)).toLocaleString("en-US");
+    return done(`${r.name}: ${Number(r.difference) > 0 ? "زيادة" : "عجز"} ${amount}، قُيّد بالسند ${r.voucher.displayNumber}`);
   } catch (error) {
     return toErrorState(error);
   }

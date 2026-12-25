@@ -79,13 +79,13 @@ async function TasksContent() {
       </StatStrip>
 
       {features.has("labor") ? (
-        <section aria-labelledby="next-title" className="overflow-hidden rounded-3xl bg-ink-950 p-5 text-white shadow-lift ring-1 ring-white/5 sm:p-6">
-          <h2 id="next-title" className="text-sm text-ink-300">
+        <section aria-labelledby="next-title" className="overflow-hidden rounded-3xl bg-night p-5 text-white shadow-lift ring-1 ring-white/5 sm:p-6">
+          <h2 id="next-title" className="text-sm text-ink-600">
             مهمتك التالية — الأعلى أولوية ثم الأقرب لآخر مكان عملت فيه
           </h2>
           {next ? (
             <div key={next.id} className="pop-in mt-3 flex flex-wrap items-center gap-4">
-              <span className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-400 text-ink-950">
+              <span className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-400 text-night">
                 <span className="text-[10px] font-semibold">أولوية</span>
                 <span className="text-xl font-bold leading-none">{next.priority}</span>
               </span>
@@ -102,7 +102,7 @@ async function TasksContent() {
               </span>
             </div>
           ) : (
-            <p className="mt-3 text-ink-300">لا مهام متاحة لك الآن.</p>
+            <p className="mt-3 text-ink-600">لا مهام متاحة لك الآن.</p>
           )}
         </section>
       ) : null}
@@ -115,8 +115,8 @@ async function TasksContent() {
             ) : (
               <ul className="stagger space-y-2">
                 {tasks.map((t) => (
-                  <li key={t.id} className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ring-1 ${t.status === "in_progress" ? "bg-brand-400/10 ring-brand-400/40" : "bg-white ring-ink-900/10"}`}>
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-ink-900 text-xs font-bold text-brand-300" title="الأولوية">
+                  <li key={t.id} className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ring-1 ${t.status === "in_progress" ? "bg-brand-400/10 ring-brand-400/40" : "bg-paper ring-ink-900/10"}`}>
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-night text-xs font-bold text-brand-300" title="الأولوية">
                       {t.priority}
                     </span>
                     <Badge tone={KIND_TONE[t.kind]}>{TASK_LABELS[t.kind]}</Badge>

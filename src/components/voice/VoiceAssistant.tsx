@@ -129,7 +129,7 @@ export function VoiceAssistant({ pages }: { pages: readonly AssistantPage[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs text-ink-600 shadow-card ring-1 ring-ink-900/5 transition hover:text-ink-900 hover:ring-brand-500/30"
+        className="group flex items-center gap-2 rounded-full bg-paper px-3 py-1.5 text-xs text-ink-600 shadow-card ring-1 ring-ink-900/5 transition hover:text-ink-900 hover:ring-brand-500/30"
         aria-label="المساعد: ابحث أو احسب أو اسأل بالصوت (Ctrl+K)"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" className="size-4" aria-hidden="true">
@@ -141,8 +141,8 @@ export function VoiceAssistant({ pages }: { pages: readonly AssistantPage[] }) {
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-ink-950/40 p-4 pt-[10vh] backdrop-blur-sm" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label="المساعد" className="pop-in w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-ink-900/10">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-[10vh] backdrop-blur-sm" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="المساعد" className="pop-in w-full max-w-xl overflow-hidden rounded-3xl bg-paper shadow-2xl ring-1 ring-ink-900/10">
             <div className="flex items-center gap-2 border-b border-ink-900/5 p-3">
               <input
                 ref={inputRef}
@@ -180,7 +180,7 @@ export function VoiceAssistant({ pages }: { pages: readonly AssistantPage[] }) {
 
             <div className="max-h-[60vh] overflow-y-auto p-2">
               {calc && calc.expression.includes(" ") ? (
-                <div className="m-1 rounded-2xl bg-brand-600 p-4 text-white">
+                <div className="m-1 rounded-2xl bg-gold p-4 text-night">
                   <p className="ltr-value text-xs text-white/70">{calc.expression}</p>
                   <p className="ltr-value mt-1 text-3xl font-bold tabular-nums">
                     {calc.currency === "USD" ? "$" : ""}

@@ -20,8 +20,8 @@ export const metadata: Metadata = { title: "الأرصفة والشاحنات" }
 
 const STATUS: Record<AppointmentStatus, { label: string; tone: Tone; bar: string }> = {
   scheduled: { label: "مجدولة", tone: "neutral", bar: "bg-ink-200 text-ink-800" },
-  arrived: { label: "وصلت الساحة", tone: "sky", bar: "bg-sky-500 text-white" },
-  at_door: { label: "على الرصيف", tone: "brand", bar: "bg-brand-400 text-ink-950" },
+  arrived: { label: "وصلت الساحة", tone: "sky", bar: "bg-sky-500 text-night" },
+  at_door: { label: "على الرصيف", tone: "brand", bar: "bg-brand-400 text-night" },
   completed: { label: "انتهت", tone: "emerald", bar: "bg-emerald-500/80 text-white" },
   no_show: { label: "لم تحضر", tone: "rose", bar: "bg-rose-200 text-rose-900 line-through" },
 };
@@ -132,7 +132,7 @@ async function YardContent({ searchParams }: { searchParams: Search }) {
           {appts.length > 0 ? (
             <ul className="stagger space-y-2">
               {appts.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2.5 ring-1 ring-ink-900/10">
+                <li key={a.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-paper px-3 py-2.5 ring-1 ring-ink-900/10">
                   <span className="ltr-value w-24 text-sm font-semibold tabular-nums">
                     {formatZonedTime(a.startsAt)}–{formatZonedTime(a.endsAt)}
                   </span>

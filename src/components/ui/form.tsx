@@ -52,7 +52,7 @@ export function FormStatus({ state }: { state: ActionState }) {
         role="alert"
         className="flex animate-[rise_0.32s_cubic-bezier(0.16,1,0.3,1)_both] gap-2.5 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 ring-1 ring-amber-300/70 motion-reduce:animate-none"
       >
-        <span aria-hidden="true" className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
+        <span aria-hidden="true" className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-night">
           !
         </span>
         <div className="min-w-0">

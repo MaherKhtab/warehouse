@@ -176,7 +176,7 @@ export function PosTerminal({
                 <button
                   type="button"
                   onClick={() => add(i.id)}
-                  className="group flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-white p-3 text-start shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:ring-brand-500/40 active:scale-[0.98]"
+                  className="group flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-paper p-3 text-start shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:ring-brand-500/40 active:scale-[0.98]"
                 >
                   <span className="line-clamp-2 text-sm font-semibold text-ink-900">{i.fullName}</span>
                   <span className="ltr-value text-[11px] text-ink-400">{i.sku}</span>
@@ -195,7 +195,7 @@ export function PosTerminal({
       </section>
 
       <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="السلة">
-        <div className="rounded-3xl bg-white p-4 shadow-card ring-1 ring-ink-900/[0.05]">
+        <div className="rounded-3xl bg-paper p-4 shadow-card ring-1 ring-ink-900/[0.05]">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold text-ink-900">السلة</h2>
             {cart.length ? (
@@ -224,7 +224,7 @@ export function PosTerminal({
                           aria-label="الرقم التسلسلي"
                           value={l.serial}
                           onChange={(e) => setCart((c) => (c.some((x) => x.id === l.id && x.serial === e.target.value) ? c : c.map((x) => (x.key === l.key ? { ...x, serial: e.target.value, key: `${x.id}:${e.target.value}` } : x))))}
-                          className="ltr-value min-w-0 rounded-xl bg-white px-2 py-1 text-xs ring-1 ring-ink-900/10"
+                          className="ltr-value min-w-0 rounded-xl bg-paper px-2 py-1 text-xs ring-1 ring-ink-900/10"
                         >
                           {item.serials.map((sn) => (
                             <option key={sn} value={sn}>
@@ -233,7 +233,7 @@ export function PosTerminal({
                           ))}
                         </select>
                       ) : (
-                      <div className="flex items-center rounded-xl bg-white ring-1 ring-ink-900/10">
+                      <div className="flex items-center rounded-xl bg-paper ring-1 ring-ink-900/10">
                         <button type="button" aria-label="إنقاص" onClick={() => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: Math.max(item.allowFractional ? 0.25 : 1, x.qty - 1) } : x)))} className="px-2.5 py-1 text-lg leading-none">
                           −
                         </button>
@@ -255,7 +255,7 @@ export function PosTerminal({
                         onChange={(e) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, price: Math.max(0, Number(e.target.value) || 0) } : x)))}
                         inputMode="decimal"
                         aria-label="السعر"
-                        className="ltr-value w-24 rounded-xl bg-white px-2 py-1 text-sm ring-1 ring-ink-900/10"
+                        className="ltr-value w-24 rounded-xl bg-paper px-2 py-1 text-sm ring-1 ring-ink-900/10"
                       />
                       <span className="ltr-value ms-auto text-sm font-semibold">{fmt(l.qty * l.price, decimals)}</span>
                     </div>
@@ -266,7 +266,7 @@ export function PosTerminal({
           )}
         </div>
 
-        <div className="space-y-3 rounded-3xl bg-ink-950 p-4 text-white shadow-card">
+        <div className="space-y-3 rounded-3xl bg-night p-4 text-white shadow-card">
           <div className="flex items-end justify-between">
             <span className="text-sm text-white/60">الإجمالي</span>
             <button type="button" onClick={() => speak(`المجموع ${Math.round(total)} ${currency === "SYP" ? "ليرة" : currency}`)} className="text-start" aria-label="قراءة المجموع صوتياً">
@@ -284,7 +284,7 @@ export function PosTerminal({
                 type="button"
                 onClick={() => setMode(m)}
                 aria-pressed={mode === m}
-                className={`rounded-xl py-2 text-sm font-medium transition ${mode === m ? "bg-brand-500 text-white" : "bg-white/10 text-white/70 hover:bg-white/15"}`}
+                className={`rounded-xl py-2 text-sm font-medium transition ${mode === m ? "bg-gold text-night" : "bg-white/10 text-white/70 hover:bg-white/15"}`}
               >
                 {m === "cash" ? "نقدي" : "آجل (على الحساب)"}
               </button>

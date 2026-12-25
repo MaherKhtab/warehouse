@@ -228,7 +228,7 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
           </div>
         ) : null}
         {sheet.length === 0 ? (
-          <p className="no-print rounded-2xl border border-dashed border-ink-300/70 bg-white p-8 text-center text-sm text-ink-500">اختر أصنافاً أو مواقع ثم اضغط «معاينة».</p>
+          <p className="no-print rounded-2xl border border-dashed border-ink-300/70 bg-paper p-8 text-center text-sm text-ink-500">اختر أصنافاً أو مواقع ثم اضغط «معاينة».</p>
         ) : (
           <div className="label-sheet">
             {sheet.map(({ c, i }) => (

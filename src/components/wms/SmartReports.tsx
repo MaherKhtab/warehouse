@@ -25,7 +25,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
             const x = aging.buckets[b.key];
             const share = totalValue > 0 ? x.value / totalValue : 0;
             return (
-              <div key={b.key} className="report-kpi space-y-2 rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink-900/5">
+              <div key={b.key} className="report-kpi space-y-2 rounded-2xl bg-paper p-4 shadow-card ring-1 ring-ink-900/5">
                 <p className="text-xs text-ink-500">{b.label}</p>
                 <p className={`ltr-value text-2xl font-bold ${b.tone}`}>{money.format(x.value)}</p>
                 <div className="h-1.5 overflow-hidden rounded-full bg-ink-100">

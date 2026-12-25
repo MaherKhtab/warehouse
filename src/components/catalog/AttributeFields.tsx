@@ -52,7 +52,7 @@ export function AttributeFields({ preset, level, name = "attributes", showPrevie
           <p className="mb-1 text-xs font-medium text-ink-500">
             {result.ok ? "✓ صالح — القيمة المخزنة في attributes:" : "يحتاج تصحيحاً قبل الحفظ"}
           </p>
-          <pre className="ltr-value overflow-x-auto rounded-lg bg-ink-900 p-3 text-start text-xs text-ink-100">
+          <pre className="ltr-value overflow-x-auto rounded-lg bg-night p-3 text-start text-xs text-ink-800">
             {JSON.stringify(result.ok ? result.value : values, null, 2)}
           </pre>
         </div>

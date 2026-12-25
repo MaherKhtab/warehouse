@@ -68,7 +68,7 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
     shareDescription: "سجّل ما يدخل وما يخرج بالمسح أو الصوت، واعرف ماذا ينقصك قبل أن ينفد — بالعربية بالكامل وحتى دون إنترنت.",
     ogImage: "/og-cover.jpg",
     ogAlt: "المستودع — مخزنك كله في مكانه، بضغطة واحدة",
-    themeColor: "#0b1220",
+    themeColor: "#08132d",
     icons: { svg: "/icon.svg", apple: "/apple-icon.png", png192: "/icon-192.png", png512: "/icon-512.png", maskable: "/icon-maskable-512.png" },
     cookiePrefix: "warehouse",
     localDbDir: "pglite",
@@ -97,7 +97,7 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
     shareDescription: "الأطقم والألوان والأجهزة بكفالتها ورقمها التسلسلي، من صالة العرض إلى المخزن — بالعربية بالكامل وحتى دون إنترنت.",
     ogImage: "/brand/homeware/og.jpg",
     ogAlt: "منزلي — كل قطعة في متجرك، في مكانها الصحيح",
-    themeColor: "#0b1220",
+    themeColor: "#08132d",
     icons: {
       svg: "/brand/homeware/icon.svg",
       apple: "/brand/homeware/apple-icon.png",
@@ -151,7 +151,7 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
     shareDescription: "بِع بالباركود أو بالصوت، تابع الليرة والدولار في صناديقك، ذكّر زبائنك بالأقساط والشيكات بواتساب — وأرباحك الحقيقية لحظة بلحظة.",
     ogImage: "/brand/accounting/og.jpg",
     ogAlt: "كايروس للمحاسبة — حساباتك كلها في مكان واحد",
-    themeColor: "#0b1220",
+    themeColor: "#08132d",
     icons: {
       svg: "/brand/accounting/icon.svg",
       apple: "/brand/accounting/apple-icon.png",

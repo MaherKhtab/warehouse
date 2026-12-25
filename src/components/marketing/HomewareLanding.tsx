@@ -1,42 +1,9 @@
-// الصفحة العامة لـ«منزلي»: المخطط المفكَّك لمتجر الأدوات المنزلية التجريبي نفسه (كل رقم من كتالوجه).
-import { homewareShowcase } from "@/core/services/demo-seed-homeware";
-import { logHeight } from "@/core/schematic/iso";
-import type { SchematicLayer } from "@/components/schematic/Exploded";
+// الصفحة العامة لـ«منزلي»: تدفّق متجر الأدوات المنزلية التجريبي نفسه.
+import { DEMO_DOCK_HOMEWARE } from "@/core/dashboard/demo-dock";
+import { stockFlow } from "@/core/flow/models";
 import { LandingFrame } from "./LandingFrame";
 
-function layers(): SchematicLayer[] {
-  const items = homewareShowcase();
-  const prices = items.map((i) => Number(i.price));
-  const top = Math.max(...prices, 1);
-  const byCategory = new Map<string, number>();
-  for (const i of items) byCategory.set(i.category, (byCategory.get(i.category) ?? 0) + 1);
-  const cats = [...byCategory.entries()].slice(0, 6);
-  const maxCat = Math.max(...cats.map(([, n]) => n), 1);
-  const appliances = items.filter((i) => i.serial);
-  return [
-    {
-      id: "show",
-      title: "صالة العرض",
-      figure: String(items.length),
-      note: "قطعة وطقماً في المتجر التجريبي، بألوانها وسعاتها. ارتفاع الصندوق = سعرها.",
-      shapes: items.slice(0, 12).map((i) => ({ kind: "box", h: logHeight(Number(i.price), top, 52), accent: i.shape === "set" })),
-    },
-    {
-      id: "cats",
-      title: "الأقسام",
-      figure: String(byCategory.size),
-      note: "أقسام المتجر؛ ارتفاع كل صندوق = عدد أصنافه.",
-      shapes: cats.map(([name, n]) => ({ kind: "box", h: logHeight(n, maxCat, 52), tag: name.split(" ")[0] })),
-    },
-    {
-      id: "ledger",
-      title: "الأجهزة بالكفالة",
-      figure: String(appliances.length),
-      note: "أجهزة تُتبَّع برقمها التسلسلي: متى بيعت ولمن، وكفالتها.",
-      shapes: appliances.slice(0, 5).map((a) => ({ kind: "line", weight: (a.warrantyMonths ?? 6) / 24, accent: true })),
-    },
-  ];
-}
+const FLOW = stockFlow(DEMO_DOCK_HOMEWARE, true, false);
 
 export function HomewareLanding() {
   return (
@@ -46,9 +13,9 @@ export function HomewareLanding() {
         title: "آلاف الأصناف الصغيرة،",
         accent: "تحت السيطرة.",
         lead: "الألوان والسعات، الأطقم، أرقام الأجهزة وكفالاتها، وحجوزات الزبائن — بالمسح أو بالصوت، وحتى دون إنترنت.",
-        stamp: "متجر تجريبي حقيقي، يُنشأ لك عند التسجيل",
-        caption: "مخطط متجر الأدوات المنزلية التجريبي مفكَّكاً: صالة العرض ثم الأقسام ثم الأجهزة",
-        layers: layers(),
+        stamp: "حركات 30 يوماً في المتجر التجريبي الذي يُنشأ لك عند التسجيل",
+        caption: "حركات المتجر التجريبي خلال 30 يوماً: ما وصل من الموردين وما خرج للزبائن",
+        flow: FLOW,
         specsTitle: "مصمم لمتاجر البيت",
         specs: [
           { title: "أطقم تُجمَّع وتُفكَّك", text: "طقم سفرة من صحونه وأكوابه بخطوة، ويُفك إن أراد الزبون قطعاً منفردة." },

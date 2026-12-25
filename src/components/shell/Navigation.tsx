@@ -1,5 +1,5 @@
 "use client";
-// التنقل الجانبي (سطح مكتب) والدرج (جوال). العنصر النشط يحمل شريطاً كهرمانياً ينزلق بين العناصر.
+// التنقل الجانبي (سطح مكتب) والدرج (جوال).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -17,7 +17,7 @@ export interface NavItem {
   badge?: string;
 }
 
-/** light: اللوحة البيضاء العائمة (المستودع). dark: الشريط الكحلي (منزلي). */
+/** light: اللوحة العائمة (المستودع والمحاسبة). dark: الشريط بطول الشاشة (منزلي). */
 export type NavTone = "light" | "dark";
 
 function isActive(pathname: string, href: string): boolean {
@@ -28,7 +28,11 @@ function isActive(pathname: string, href: string): boolean {
 function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavItem[]; onNavigate?: () => void; tone?: NavTone }) {
   const dark = tone === "dark";
   const pathname = usePathname();
-  const activeIndex = items.findIndex((i) => isActive(pathname, i.href));
+  // الأدقّ يفوز: في /accounting/pos يُضاء «نقطة البيع» لا «لوحة الحسابات» (/accounting)
+  const activeIndex = items.reduce(
+    (best, i, k) => (isActive(pathname, i.href) && (best < 0 || i.href.length > items[best]!.href.length) ? k : best),
+    -1,
+  );
 
   return (
     <ul className="space-y-0.5">
@@ -46,7 +50,7 @@ function NavList({ items, onNavigate, tone = "light" }: { items: readonly NavIte
                 active
                   ? dark
                     ? "bg-white/[0.09] font-semibold text-white ring-1 ring-white/10"
-                    : "bg-ink-900 font-semibold text-white"
+                    : "bg-night font-semibold text-white"
                   : dark
                     ? "text-white/70 hover:bg-white/[0.06] hover:text-white"
                     : "text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-900"
@@ -140,7 +144,7 @@ export function MobileNav({ items, footer }: { items: readonly NavItem[]; footer
         ? createPortal(
             <>
       <div
-        className={`fixed inset-0 z-40 bg-ink-950/50 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none ${
+        className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={() => setOpen(false)}
@@ -153,7 +157,7 @@ export function MobileNav({ items, footer }: { items: readonly NavItem[]; footer
         role="dialog"
         aria-modal="true"
         aria-label="القائمة"
-        className={`pointer-events-auto absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-white px-4 py-5 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+        className={`pointer-events-auto absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-paper px-4 py-5 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
           open ? "translate-x-0" : "ltr:-translate-x-full rtl:translate-x-full"
         }`}
         inert={!open}

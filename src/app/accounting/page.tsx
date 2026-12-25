@@ -10,9 +10,9 @@ import { chequeSummary } from "@/core/services/accounting/cheques";
 import { dueInstallments } from "@/core/services/accounting/installments";
 import { today } from "@/core/services/accounting/shared";
 import { listCashAccounts } from "@/core/services/accounting/treasury";
-import { Columns } from "@/components/schematic/Columns";
-import { Exploded } from "@/components/schematic/Exploded";
-import { moneyLayers } from "@/core/schematic/accounting";
+import { MonthBars } from "@/components/charts/MonthBars";
+import { LiveFlow } from "@/components/flow/LiveFlow";
+import { isolate, moneyFlow } from "@/core/flow/models";
 import { saveAccountingSettingsAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
@@ -88,30 +88,35 @@ async function Overview() {
         )
       ) : null}
 
-      <section aria-label="ملخص الحسابات" className="sheet rounded-[var(--radius-4xl)] p-4 sm:p-8">
-        <Exploded
-          layers={moneyLayers({
+      <section aria-label="ملخص الحسابات" className="rounded-[var(--radius-4xl)] bg-night p-4 shadow-card sm:p-8">
+        <LiveFlow
+          model={moneyFlow({
             currency: settings.baseCurrency,
             decimals: d,
-            boxes,
             cash,
-            receivable: Number(byKey("receivable")),
-            payable: Number(byKey("payable")) || 0,
-            netProfit: Number(month.netProfit),
             netSales: Number(month.netSales),
-            expenses: Number(month.totalExpenses),
+            receivable: Number(byKey("receivable")),
+            chequesIn: Number(cheques.inPortfolio.amount),
+            costOfSales: Number(month.costOfSales),
+            expenses: Number(month.totalExpenses) - Number(month.costOfSales),
+            payable: Number(byKey("payable")) || 0,
+            months: perf.map((m) => Number(m.sales)),
           })}
-          caption="مخطط المال مفكَّكاً: الصناديق ثم الذمم ثم دفتر هذا الشهر"
-          stamp="من دفاتر اليوم"
+          className="mx-auto max-w-[46rem]"
+          caption="مال المحل: ما يدخل وما يخرج وما في الصناديق"
+          stamp={[
+            `${Number(month.netProfit) < 0 ? "خسارة" : "ربح"} هذا الشهر ${isolate(`${Math.abs(Number(month.netProfit)).toLocaleString("en-US", { maximumFractionDigits: d })} ${settings.baseCurrency}`)}`,
+            ...boxes.filter((b) => b.isActive && b.currency && Number(b.foreignBalance) !== 0).map((b) => `في ${b.name} ${isolate(`${Number(b.foreignBalance).toLocaleString("en-US")} ${b.currency}`)}`),
+          ].join(" · ")}
         />
       </section>
 
       <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-brand-600 text-white" },
-          { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-white text-ink-900" },
-          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: "سند للصندوق", tone: "bg-white text-ink-900" },
-          { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-white text-ink-900" },
+          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-gold text-night" },
+          { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-paper text-ink-900" },
+          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: "سند للصندوق", tone: "bg-paper text-ink-900" },
+          { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-paper text-ink-900" },
         ].map((a, i) => (
           <Link
             key={a.href}
@@ -119,7 +124,7 @@ async function Overview() {
             className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${a.tone}`}
           >
             <span className="block font-semibold">{a.title}</span>
-            <span className={`block text-xs ${i === 0 ? "text-white/75" : "text-ink-500"}`}>{a.hint}</span>
+            <span className={`block text-xs ${i === 0 ? "text-night/75" : "text-ink-500"}`}>{a.hint}</span>
           </Link>
         ))}
       </nav>
@@ -143,7 +148,7 @@ async function Overview() {
         </ul>
       ) : null}
 
-      <Columns
+      <MonthBars
         currency={settings.baseCurrency}
         months={perf.map((m) => ({ month: m.month, sales: Number(m.sales), expenses: Number(m.expenses), profit: Number(m.profit) }))}
       />

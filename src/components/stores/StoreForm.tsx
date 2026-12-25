@@ -20,12 +20,12 @@ export function StoreForm() {
       </div>
       <label className="flex cursor-pointer items-start gap-3 rounded-2xl px-4 py-3.5 text-sm ring-1 ring-ink-900/10 transition-[background-color,box-shadow] duration-200 has-[:checked]:bg-brand-400/10 has-[:checked]:ring-2 has-[:checked]:ring-brand-400">
         <input type="checkbox" name="demo" defaultChecked className="mt-1 accent-brand-500" />
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink-950 text-brand-300">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-night text-brand-300">
           <Icon name="box" className="size-[1.1rem]" />
         </span>
         <span className="space-y-0.5">
           <span className="flex items-center gap-2 font-medium text-ink-900">
-            تعبئة ببيانات تجريبية <span className="rounded-full bg-brand-400 px-2 py-0.5 text-[10px] font-semibold text-ink-950">موصى به</span>
+            تعبئة ببيانات تجريبية <span className="rounded-full bg-brand-400 px-2 py-0.5 text-[10px] font-semibold text-night">موصى به</span>
           </span>
           <span className="block text-xs leading-relaxed text-ink-500">
             {EDITION.id === "accounting"

@@ -80,7 +80,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
                         <span className="ltr-value block font-medium text-ink-700">{formatQty(t.basePrice)}</span>
                       </span>
                       <Badge>{t.variantCount} نسخة</Badge>
-                      <Icon name="arrow" className="size-4 text-ink-300 transition-transform duration-200 group-hover:text-ink-700 rtl:group-hover:-translate-x-0.5 ltr:rotate-180" />
+                      <Icon name="arrow" className="size-4 text-ink-400 transition-transform duration-200 group-hover:text-ink-700 rtl:group-hover:-translate-x-0.5 ltr:rotate-180" />
                     </Link>
                   </li>
                 );

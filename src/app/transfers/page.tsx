@@ -62,11 +62,11 @@ async function TransfersContent() {
                   {[...new Set(s.lines.map((l) => l.fromPath))].map((p) => (
                     <Code key={p}>{p}</Code>
                   ))}
-                  <Icon name="arrow" className="size-4 text-ink-300 ltr:rotate-180" />
+                  <Icon name="arrow" className="size-4 text-ink-400 ltr:rotate-180" />
                   <Badge tone={s.status === "in_transit" ? "sky" : "neutral"} dot>
                     {s.status === "in_transit" ? "بضاعة في الطريق" : "وصلت"}
                   </Badge>
-                  <Icon name="arrow" className="size-4 text-ink-300 ltr:rotate-180" />
+                  <Icon name="arrow" className="size-4 text-ink-400 ltr:rotate-180" />
                   <Code>{s.toPath}</Code>
                 </div>
                 <ul className="space-y-1.5 text-sm">

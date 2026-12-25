@@ -57,7 +57,7 @@ export function Segmented<T extends string>({
       <span
         ref={pillRef}
         aria-hidden="true"
-        className="pointer-events-none absolute start-0 top-0 rounded-xl bg-ink-900 shadow-[0_4px_12px_-6px_rgb(17_24_39/0.7)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+        className="pointer-events-none absolute start-0 top-0 rounded-xl bg-night shadow-[0_4px_12px_-6px_rgb(0_0_0/0.6)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
       />
       {options.map((o) => {
         const active = o.value === value;

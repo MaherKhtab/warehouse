@@ -12,7 +12,7 @@ export function MatrixPreview({ preset }: { preset: SectorPreset }) {
     );
   }
   return (
-    <section className="rounded-xl border border-ink-200 bg-white p-4">
+    <section className="rounded-xl border border-ink-200 bg-paper p-4">
       <MatrixEditor preset={preset} />
     </section>
   );

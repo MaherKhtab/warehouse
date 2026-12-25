@@ -12,7 +12,7 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
-import { inputClass } from "@/components/ui/styles";
+import { btn, inputClass } from "@/components/ui/styles";
 import { LineEditor } from "@/components/accounting/LineEditor";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
@@ -44,8 +44,16 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/invoices" />
-      <div className="grid gap-6 xl:grid-cols-[1fr_30rem] [&>*]:min-w-0">
-        <Card title="الفواتير" icon="receipt">
+      <div className="grid gap-6 min-[1700px]:grid-cols-[1fr_38rem] [&>*]:min-w-0">
+        <Card
+          title="الفواتير"
+          icon="receipt"
+          action={
+            <a href="#new-invoice" className={`${btn("primary", "sm")} min-[1700px]:hidden`}>
+              {newKind === "sale" ? "فاتورة بيع جديدة" : "فاتورة شراء جديدة"}
+            </a>
+          }
+        >
           <nav className="flex flex-wrap gap-1 text-sm" aria-label="نوع الفاتورة">
             <Link href="/accounting/invoices" className={`rounded-lg px-2.5 py-1 ${!kind ? "bg-ink-900/5 font-semibold" : "text-ink-600"}`}>
               الكل
@@ -93,7 +101,8 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
           title={newKind === "sale" ? "فاتورة بيع جديدة" : "فاتورة شراء جديدة"}
           icon="plus"
           description="تُرحَّل فوراً: تتحرك البضاعة، وتُقيَّد التكلفة والإيراد والضريبة. التصحيح بمرتجع من صفحة الفاتورة."
-          className="xl:sticky xl:top-20 xl:self-start"
+          id="new-invoice"
+          className="min-[1700px]:sticky min-[1700px]:top-20 min-[1700px]:self-start"
           action={
             <Link href={`/accounting/invoices?new=${newKind === "sale" ? "purchase" : "sale"}`} className="text-sm text-brand-700 hover:underline">
               {newKind === "sale" ? "شراء بدلاً من ذلك" : "بيع بدلاً من ذلك"}

@@ -25,7 +25,7 @@ export function SectorPicker({ config, onChange }: Props) {
         return (
           <div
             key={id}
-            className={`rounded-xl border p-4 transition ${enabled ? "border-ink-900 bg-white" : "border-ink-200 bg-ink-100"}`}
+            className={`rounded-xl border p-4 transition ${enabled ? "border-ink-900 bg-paper" : "border-ink-200 bg-ink-100"}`}
           >
             <label className="flex cursor-pointer items-center gap-2 font-semibold">
               <input type="checkbox" checked={enabled} onChange={() => toggle(id)} className="size-4" />

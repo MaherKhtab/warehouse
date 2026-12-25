@@ -34,7 +34,7 @@ export function OutboxPanel({ userId, tenantId }: { userId: string; tenantId: st
   const rows: OutboxEntry[] = [...open, ...recent];
 
   return (
-    <section id="outbox" className="space-y-3 rounded-2xl bg-white p-5 shadow-card ring-1 ring-ink-900/5">
+    <section id="outbox" className="space-y-3 rounded-2xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[0.95rem] font-semibold text-ink-900">حركات هذا الجهاز</h2>
         <div className="flex items-center gap-2 text-xs">

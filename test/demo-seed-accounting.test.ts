@@ -6,7 +6,7 @@ import { listCheques } from "../src/core/services/accounting/cheques";
 import { listInvoices } from "../src/core/services/accounting/documents";
 import { listInstallmentPlans } from "../src/core/services/accounting/installments";
 import { trialBalance, verifyAccounting } from "../src/core/services/accounting/reports";
-import { monthlyPerformance } from "../src/core/services/accounting/statements";
+import { incomeStatement, monthlyPerformance } from "../src/core/services/accounting/statements";
 import { listCashAccounts } from "../src/core/services/accounting/treasury";
 import { reconcileInventory } from "../src/core/services/accounting/valuation";
 import { seedDemoAccounting } from "../src/core/services/demo-seed-accounting";
@@ -39,7 +39,11 @@ describe("accounting demo seed", () => {
     expect((await listCheques(odb, tenantId, { status: "open" })).length).toBe(1);
     expect(Number((await listCashAccounts(odb, tenantId)).find((b) => b.currency === "USD")!.foreignBalance)).toBeGreaterThan(0);
     const perf = await monthlyPerformance(odb, tenantId, 6, today);
-    expect(perf.filter((m) => Number(m.sales) > 0).length).toBeGreaterThanOrEqual(4);
+    expect(perf.filter((m) => Number(m.sales) > 0).length).toBeGreaterThanOrEqual(5);
+    // أول ما يراه الزائر منطقي: مبيعات الشهر فوق تكلفتها، وربح لا خسارة
+    const month = await incomeStatement(odb, tenantId, { from: `${today.slice(0, 8)}01` });
+    expect(Number(month.netSales)).toBeGreaterThan(Number(month.costOfSales));
+    expect(Number(month.netProfit)).toBeGreaterThan(0);
   });
 
   it("no customer ends up in credit, and sales carry a margin", async () => {

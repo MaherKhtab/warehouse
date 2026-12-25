@@ -13,6 +13,12 @@ import { seedDemoWarehouse, type DemoSeedResult } from "./demo-seed";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
+/** يوم 28 من شهر سابق (يوم موجود في كل شهر). */
+const monthEnd = (back: number) => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 28)).toISOString().slice(0, 10);
+};
+
 export async function seedDemoAccounting(db: Database, tenantId: string): Promise<DemoSeedResult> {
   const base = await seedDemoWarehouse(db, tenantId);
   // كل خطوة اختيارية: إن تعذّر شيء (صلاحية أو مخزون) تبقى بقية البيانات صحيحة
@@ -100,10 +106,16 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
     }
   }
 
-  // إيراد خدمة هذا الشهر: حركات المستودع التجريبية تُحمَّل تكلفتها بلا فواتير، فلا يبدأ الزائر بخسارة لا معنى لها
+  // غلّة نقدية ومصاريف تشغيل لكل شهر، كما يسجّلها محل حقيقي بسند واحد. وتغطي غلّة هذا الشهر تكلفة
+  // حركات المستودع التجريبية (تُحمَّل بلا فواتير)، فيرى الزائر سنة منطقية: مبيعات فوق التكلفة وربح معقول.
   const accounts = await listAccounts(db, tenantId);
-  const service = accounts.find((a) => a.systemKey === "other_income");
-  if (service) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: service.id, cashAccountId: cash, amount: "4800", date: day(0), memo: "خدمة توريد وتركيب" }));
+  const sales = accounts.find((a) => a.systemKey === "sales");
+  const running = accounts.find((a) => a.systemKey === "general_expense");
+  for (const [back, takings, costs] of [[4, 2900, 1700], [3, 3400, 1780], [2, 3100, 1740], [1, 4200, 1860], [0, 5600, 940]] as const) {
+    const date = back ? monthEnd(back) : day(0);
+    if (sales) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: sales.id, cashAccountId: cash, amount: String(takings), date, memo: "غلّة البيع النقدي" }));
+    if (running) await safe(() => postVoucher(db, tenantId, { kind: "payment", counterAccountId: running.id, cashAccountId: cash, amount: String(costs), date, memo: "إيجار وكهرباء وأجور" }));
+  }
 
   // صندوق دولار (للمالك): شراء دولارات من الصندوق
   const usd = await safe(() => createCashAccount(db, tenantId, { name: "صندوق الدولار", kind: "cash", currency: "USD" }));
