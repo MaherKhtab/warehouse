@@ -36,6 +36,11 @@ export function currencyName(code: string): string {
   return COMMON_CURRENCIES.find((c) => c.code === code)?.name ?? code;
 }
 
+/** اسم العملة بعد رقم: «140 ليرة سورية» لا «140 الليرة السورية». */
+export function currencyUnit(code: string): string {
+  return currencyName(code).replace(/(^|\s)ال/g, "$1");
+}
+
 /** "usd " → "USD"، أو null لرمز غير صالح. */
 export function normalizeCurrency(raw: string | null | undefined): string | null {
   const v = (raw ?? "").trim().toUpperCase();

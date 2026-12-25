@@ -34,6 +34,8 @@ export interface BoardRow {
   onHand: number;
   reorderPoint: number | null;
   price: number;
+  /** السعر بالدولار للأصناف التي تتبع سعر الصرف، أو null. */
+  priceUsd: number | null;
   /** السعر قبل آخر تغيير خلال 30 يوماً (للعرض مشطوباً)، أو null. */
   previousPrice: number | null;
   status: StockStatus;
@@ -61,13 +63,13 @@ export async function listBoardRows(db: Database, tenantId: string): Promise<Boa
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       variant_id: string; template_id: string; name: string; sku: string; barcode: string | null; category: string | null;
-      brand: string | null; sector: string; unit: string; reorder_point: string | null; price: string; previous_price: string | null;
+      brand: string | null; sector: string; unit: string; reorder_point: string | null; price: string; price_usd: string | null; previous_price: string | null;
       on_hand: string; is_kit: boolean; track_serial: boolean; track_lot: boolean; uoms: { label: string; factor: string }[] | null;
     }>(
       `SELECT v.id AS variant_id, t.id AS template_id,
               CASE WHEN v.name IS NULL THEN t.name ELSE t.name || ' · ' || v.name END AS name,
               v.sku, v.barcode, t.category, coalesce(t.brand, t.attributes->>'brand') AS brand, t.sector, t.unit,
-              v.reorder_point::text AS reorder_point, coalesce(v.price, t.base_price)::text AS price,
+              v.reorder_point::text AS reorder_point, coalesce(v.price, t.base_price)::text AS price, v.price_usd::text AS price_usd,
               (SELECT pc.old_price::text FROM price_changes pc
                 WHERE pc.tenant_id = v.tenant_id AND pc.variant_id = v.id AND pc.changed_at > now() - interval '30 days'
                 ORDER BY pc.changed_at DESC LIMIT 1) AS previous_price,
@@ -104,6 +106,7 @@ export async function listBoardRows(db: Database, tenantId: string): Promise<Boa
         onHand,
         reorderPoint,
         price,
+        priceUsd: r.price_usd === null ? null : Number(r.price_usd),
         previousPrice: previous !== null && previous !== price ? previous : null,
         status: stockStatus(onHand, reorderPoint),
         isKit: r.is_kit,
@@ -213,7 +216,13 @@ export async function adjustPrices(
       const oldPrice = Number(r.price);
       const newPrice = adjustedPrice(oldPrice, input.percent, step);
       if (newPrice === oldPrice) continue;
-      await tx.query("UPDATE product_variants SET price = $2::numeric, updated_at = now() WHERE id = $1", [r.id, newPrice.toFixed(2)]);
+      // صنف مسعَّر بالدولار: يتحرك سعره الدولاري بالنسبة نفسها، وإلا ألغى تحديث الصرف القادم هذا التعديل
+      await tx.query(
+        `UPDATE product_variants SET price = $2::numeric, updated_at = now(),
+                price_usd = CASE WHEN $3::numeric > 0 THEN round(price_usd * $2::numeric / $3::numeric, 4) ELSE price_usd END
+          WHERE id = $1`,
+        [r.id, newPrice.toFixed(2), String(oldPrice)],
+      );
       changes.push({ variantId: r.id, sku: r.sku, name: r.name, oldPrice, newPrice });
     }
     return changes;

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { PRESETS } from "@/core/presets";
 import { getTemplateDetail } from "@/core/services/catalog";
 import { listKitCandidates, listKitComponents } from "@/core/services/kits";
+import { getUsdPricing } from "@/core/services/usd-pricing";
 import { getStockOnHand } from "@/core/services/inventory";
 import { listLocations } from "@/core/services/locations";
 import { Icon } from "@/components/shell/icons";
@@ -37,7 +38,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
   const term = preset.terminology;
 
   // بيانات الأطقم تُحمّل فقط لقوالب الأطقم
-  const [kitData, onHand, customization, templateValues, variantValues] = await Promise.all([
+  const [kitData, onHand, customization, templateValues, variantValues, fx] = await Promise.all([
     t.isKit
       ? Promise.all([
           Promise.all(variants.map((v) => listKitComponents(ctx.db, tenant.id, v.id))),
@@ -49,6 +50,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
     getTenantCustomization(ctx.db, tenant.id),
     getCustomValues(ctx.db, tenant.id, "template", [t.id]),
     getCustomValues(ctx.db, tenant.id, "variant", variants.map((v) => v.id)),
+    getUsdPricing(ctx.db, tenant.id),
   ]);
   // تسميات وإخفاء أعمدة هذا المتجر (تخصيص مالك المنصة)
   const vForm = resolveForm("variant", [preset], customization);
@@ -173,6 +175,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                       ) : null}
                       <td className={`${table.td} text-end`}>
                         <Qty value={v.price ?? t.basePrice} />
+                        {v.priceUsd ? <span className="ltr-value block text-xs text-gold">${v.priceUsd}</span> : null}
                       </td>
                       <td className={`${table.td} text-end`}>
                         <span className="inline-flex items-center gap-1.5">
@@ -215,7 +218,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
       {canManage && (
       <div className={`grid gap-6 ${preset.features.variantMatrix ? "lg:grid-cols-2" : ""}`}>
         <Card title={`إضافة ${term.variant}`} icon="plus">
-          <VariantForm templateId={t.id} sector={t.sector} customization={customization} />
+          <VariantForm templateId={t.id} sector={t.sector} customization={customization} fx={fx.rate ? { rate: fx.rate, step: fx.roundTo } : null} />
         </Card>
         {preset.features.variantMatrix && (
           <Card title={`توليد مصفوفة ${term.variantPlural}`}>

@@ -181,17 +181,17 @@ export function VoiceAssistant({ pages }: { pages: readonly AssistantPage[] }) {
             <div className="max-h-[60vh] overflow-y-auto p-2">
               {calc && calc.expression.includes(" ") ? (
                 <div className="m-1 rounded-2xl bg-gold p-4 text-night">
-                  <p className="ltr-value text-xs text-white/70">{calc.expression}</p>
+                  <p className="ltr-value text-xs text-night/75">{calc.expression}</p>
                   <p className="ltr-value mt-1 text-3xl font-bold tabular-nums">
                     {calc.currency === "USD" ? "$" : ""}
                     {calc.display}
                     {calc.currency === "BASE" ? ` ${data?.currency ?? ""}` : ""}
                   </p>
                   <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={() => speak(spokenResult(calc, data?.currency === "SYP" ? "ليرة" : (data?.currency ?? "")))} className="rounded-lg bg-white/15 px-2.5 py-1 text-xs hover:bg-white/25">
+                    <button type="button" onClick={() => speak(spokenResult(calc, data?.currency === "SYP" ? "ليرة" : (data?.currency ?? "")))} className="rounded-lg bg-night/10 px-2.5 py-1 text-xs hover:bg-night/20">
                       اقرأ النتيجة
                     </button>
-                    <button type="button" onClick={() => navigator.clipboard?.writeText(String(Math.round(calc.value * 10000) / 10000))} className="rounded-lg bg-white/15 px-2.5 py-1 text-xs hover:bg-white/25">
+                    <button type="button" onClick={() => navigator.clipboard?.writeText(String(Math.round(calc.value * 10000) / 10000))} className="rounded-lg bg-night/10 px-2.5 py-1 text-xs hover:bg-night/20">
                       نسخ
                     </button>
                   </div>

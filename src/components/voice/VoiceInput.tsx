@@ -41,11 +41,14 @@ export function VoiceInput({
   onConfirm,
   label = "إدخال صوتي",
   hint,
+  unknown = "لم أتعرف على صنف أو كمية أو موقع في هذه الجملة.",
 }: {
   describe: (transcript: string) => ReactNode | null;
   onConfirm: (transcript: string) => void;
   label?: string;
   hint?: string;
+  /** ما يُقال حين لا تُفهم الجملة. */
+  unknown?: string | ((transcript: string) => string);
 }) {
   const supported = useSpeechSupported();
   const speech = useSpeechRecognition();
@@ -81,7 +84,7 @@ export function VoiceInput({
             <span className="text-ink-500">سمعت: </span>
             <q className="font-medium text-ink-900">{speech.transcript}</q>
           </p>
-          {summary ? <div className="text-ink-700">{summary}</div> : <p className="text-rose-700">لم أتعرف على صنف أو كمية أو موقع في هذه الجملة.</p>}
+          {summary ? <div className="text-ink-700">{summary}</div> : <p className="text-rose-700">{typeof unknown === "function" ? unknown(speech.transcript) : unknown}</p>}
           <div className="flex flex-wrap gap-2">
             {summary ? (
               <button

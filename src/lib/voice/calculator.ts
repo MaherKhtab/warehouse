@@ -188,6 +188,11 @@ function tokenize(input: string): Token[] {
   return tokens;
 }
 
+/** الأعداد المذكورة في جملة، بالترتيب («خمسين ألف» = 50000، «مليون ونص» = 1500000). */
+export function readNumbers(input: string): number[] {
+  return tokenize(input).flatMap((t) => (t.t === "num" ? [t.v] : []));
+}
+
 type Operand = number | { pct: number };
 const isPct = (v: Operand): v is { pct: number } => typeof v === "object";
 const plain = (v: Operand) => (isPct(v) ? v.pct / 100 : v);

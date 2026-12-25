@@ -1,3 +1,4 @@
+import { SectionSwitch } from "@/components/shell/SectionSwitch";
 import { EDITION, TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -112,6 +113,7 @@ export default function StoresPage() {
         title={TERMS.myPlaces}
         description={`${TERMS.thePlace} النشط محفوظ في جلستك على الخادم، ويُتحقق من عضويتك فيه داخل قاعدة البيانات مع كل عملية.`}
       />
+      <SectionSwitch />
       <Suspense fallback={null}>
         <FirstRun />
       </Suspense>

@@ -41,6 +41,7 @@ export async function createStoreAction(_prev: ActionState, fd: FormData): Promi
       sectors: [EDITION.sector],
       primarySector: EDITION.sector,
       ownerUserId: session.user.id,
+      section: EDITION.id,
     });
     await setActiveStore(tenant.id);
     if (withDemo) await seedDemo(memberDatabase(db, session.user.id, tenant.id), tenant.id);

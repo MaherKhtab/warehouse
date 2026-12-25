@@ -1,7 +1,7 @@
 // خدمات المستأجر (المتجر).
 import { DomainError } from "../db/errors";
 import { withTenant, withUser, withoutTenant } from "../db/tenant-context";
-import type { Database } from "../db/types";
+import type { Database, SqlClient } from "../db/types";
 import { isPlan, type Plan } from "../plans";
 import { isSectorId, type SectorId } from "../presets";
 
@@ -49,6 +49,13 @@ export interface CreateTenantInput {
   primarySector?: SectorId;
   /** المستخدم الموثّق الذي يصبح مالك المتجر (membership بدور owner في نفس المعاملة). */
   ownerUserId?: string;
+  /** قسم المتجر حين تعمل الأقسام على خدمة واحدة (settings.section)، ليُفصل لاحقاً إلى موقعه. */
+  section?: string;
+}
+
+async function markSection(tx: SqlClient, id: string, section: string): Promise<{ rowCount: number }> {
+  const { rows } = await tx.query("UPDATE tenants SET settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('section', $2::text) WHERE id = $1 RETURNING id", [id, section]);
+  return { rowCount: rows.length };
 }
 
 /** ينشئ متجراً مع مواقعه الافتراضية (موردون/عملاء/تسويات/عبور)، ومالكه إن مُرّر. */
@@ -65,6 +72,10 @@ export async function createTenant(db: Database, input: CreateTenantInput): Prom
     const id = rows[0]?.id;
     if (!id) throw new DomainError("NOT_FOUND", "تعذر إنشاء المتجر");
     // سياق المستأجر الجديد مضبوط داخل app.create_tenant لهذه المعاملة.
+    if (input.section) {
+      const { rowCount } = await markSection(tx, id, input.section);
+      if (rowCount !== 1) throw new DomainError("NOT_FOUND", "تعذر حفظ قسم المتجر");
+    }
     const res = await tx.query<TenantRow>(
       "SELECT id, slug, name, sectors, primary_sector, plan FROM tenants WHERE id = $1",
       [id],

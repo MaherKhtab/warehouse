@@ -179,6 +179,8 @@ export async function latestRates(db: Database, tenantId: string): Promise<Recor
       `SELECT DISTINCT ON (currency) currency, trim_scale(rate)::text AS rate FROM (
          SELECT currency, rate, posted_at FROM acc_revaluations
          UNION ALL
+         SELECT currency, rate, set_at FROM fx_rates -- سعر صرف التسعير (0040)
+         UNION ALL
          SELECT currency, exchange_rate, posted_at FROM acc_vouchers WHERE currency IS NOT NULL
          UNION ALL
          SELECT currency, exchange_rate, posted_at FROM acc_journal_entries WHERE currency IS NOT NULL

@@ -1,6 +1,6 @@
 // الإصدار التجاري الجاري تشغيله. النواة تخدم كل القطاعات، لكن كل إصدار يُباع منفصلاً كموقع مستقل:
 // يُختار بالمتغير NEXT_PUBLIC_APP_EDITION عند البناء (انظر editions.ts وDEPLOY.md) — بلا تغيير في النواة.
-import { editionDefaultOn, editionHasFeature, resolveEdition } from "./editions";
+import { editionDefaultOn, editionHasFeature, isEditionId, resolveEdition, type EditionId } from "./editions";
 import type { FeatureId } from "./features";
 import type { SectorId } from "./presets/types";
 
@@ -8,6 +8,20 @@ export type { EditionDef, EditionId, EditionTerms } from "./editions";
 
 // الوصول بالاسم الكامل ضروري: Next يستبدل process.env.NEXT_PUBLIC_* حرفياً في حزمة المتصفح.
 export const EDITION = resolveEdition(process.env.NEXT_PUBLIC_APP_EDITION);
+
+/** الأقسام الثلاثة على خدمة وقاعدة بيانات واحدة (scripts/sections.mjs)؛ في المواقع المنفصلة = false. */
+export const COMBINED = process.env.NEXT_PUBLIC_COMBINED === "1";
+
+/** قسم المتجر: ما كُتب له عند إنشائه، والمتاجر الأقدم بحسب قطاعها. */
+export function storeSection(section: string | null | undefined, primarySector: string): EditionId {
+  if (isEditionId(section)) return section;
+  return primarySector === "homeware" ? "homeware" : "warehouse";
+}
+
+/** على الخدمة المشتركة: كل قسم يرى متاجره وحدها ولا يفتح متجر قسم آخر. */
+export function inThisSection(section: EditionId, combined = COMBINED, current: EditionId = EDITION.id): boolean {
+  return !combined || section === current;
+}
 
 /** كلمات المكان للإصدار الجاري (مستودع / متجر). */
 export const TERMS = EDITION.terms;

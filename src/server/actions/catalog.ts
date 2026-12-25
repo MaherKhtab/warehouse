@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { normalizeCategory } from "@/core/catalog-board";
 import { isSectorId } from "@/core/presets";
 import { createProductTemplate, createProductVariant, createVariantMatrix, setReorderPoint } from "@/core/services/catalog";
+import { parseAmount } from "@/core/usd-pricing";
 import type { ActionState } from "@/lib/action-state";
 import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireStore } from "../auth/session";
@@ -54,6 +55,7 @@ export async function createVariantAction(_prev: ActionState, fd: FormData): Pro
       barcode: optionalText(fd, "barcode"),
       name: optionalText(fd, "name"),
       price: optionalText(fd, "price"),
+      priceUsd: optionalText(fd, "priceUsd") ? (parseAmount(text(fd, "priceUsd")) ?? NaN) : undefined,
       cost: optionalText(fd, "cost"),
       reorderPoint: optionalText(fd, "reorderPoint"),
       attributes: jsonObject(fd, "attributes"),

@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
+import { VoiceParty } from "@/components/voice/VoiceParties";
 import { AccountingTabs, Amount, GateNotice, PartyBalance } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "العملاء والموردون" };
@@ -21,6 +22,8 @@ async function PartiesContent() {
   const { ctx, settings, isOwner } = gate;
   const parties = await listParties(ctx.db, ctx.tenant.id);
   const d = settings.decimals;
+  // رمز مقترح للطرف التالي، فلا يحتاج من يضيف بالصوت أن يكتب شيئاً
+  const nextCode = `C-${String(Math.max(0, ...parties.map((p) => Number(/^C-(\d{1,9})$/.exec(p.code)?.[1] ?? 0))) + 1).padStart(3, "0")}`;
 
   return (
     <div className="space-y-6">
@@ -54,6 +57,7 @@ async function PartiesContent() {
 
         <Card title="طرف جديد" icon="plus" className="xl:sticky xl:top-20 xl:self-start">
           <ActionForm action={createPartyAction} submitLabel="إضافة">
+            <VoiceParty />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="النوع">
                 <select name="kind" defaultValue="customer" className={inputClass}>
@@ -63,7 +67,7 @@ async function PartiesContent() {
                 </select>
               </Field>
               <Field label="الرمز" hint="حروف لاتينية وأرقام">
-                <input name="code" required placeholder="C-001" className={`${inputClass} ltr-value`} />
+                <input name="code" required defaultValue={nextCode} className={`${inputClass} ltr-value`} />
               </Field>
             </div>
             <Field label="الاسم">
