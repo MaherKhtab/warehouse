@@ -42,26 +42,6 @@
 - **Neon** عندما تقترب من 100 ساعة حوسبة (تظهر في لوحة Neon ← Usage)، تقريباً عند 20–30 عميلاً يستخدمون النظام يومياً.
 - الترقية لا تتطلب أي تغيير في الكود.
 
-## الأقسام الثلاثة على خدمة واحدة (الوضع الحالي، حتى يُستأجر سيرفر)
-
-«المستودع» و«منزلي» و«كايروس للمحاسبة» تعمل على خدمة `warehouse` نفسها وقاعدتها. كل قسم بهويته وجلسته ومتاجره:
-
-| القسم | رابطه للزبون |
-| --- | --- |
-| المستودع | `/almustawda` (وهو الافتراضي على `/`) |
-| منزلي | `/manzili` |
-| كايروس للمحاسبة | `/kairos-accounting` |
-
-في إعدادات خدمة Render (إن لم تكن تُدار من `render.yaml`):
-
-- Build Command: `npm ci && npm run build:all`
-- Start Command: `npm run db:migrate && npm run start:all`
-
-«المستودع» يعمل دائماً، والقسمان الآخران يبدآن عند أول زيارة وينامان بعد 15 دقيقة خمول. على خدمة بذاكرة 512MB يعمل قسم إضافي واحد في الوقت نفسه (التنقل بين قسمين إضافيين يكلّف إقلاعاً لثوانٍ). حد ذاكرة كل قسم `SECTION_HEAP_MB` (الافتراضي 160).
-
-**الفصل بعد استئجار السيرفر:** يُبنى كل إصدار وحده بـ `NEXT_PUBLIC_APP_EDITION` (انظر `render.separate.yaml`). قسم كل متجر محفوظ في
-`tenants.settings->>'section'`، فيُعرف أي متاجر تنتقل إلى أي موقع.
-
 ## موقع «منزلي» (القطع والأدوات المنزلية) — موقع مستقل من نفس الكود
 
 «منزلي» إصدار يُباع منفصلاً: اسمه وشعاره وألوانه وصفحته العامة وبياناته التجريبية خاصة به، وأدوات المستودعات
@@ -90,9 +70,9 @@ npm run db:cloud-setup
 
 ### 2) الموقع على Render
 
-ملف `render.yaml` يعرّف الخدمتين. من لوحة Render: **Blueprint** ← **Sync** فتظهر خدمة `manzili`، واملأ متغيراتها
-من `.env.cloud.homeware.local` (`DATABASE_URL`، `MIGRATION_DATABASE_URL`، `BETTER_AUTH_SECRET`)، و`BETTER_AUTH_URL`
-برابطها (مثل `https://manzili-xxxx.onrender.com`)، و`PLATFORM_ADMIN_EMAILS` ببريدك. لوحة الإدارة `/admin` في كل موقع
+ملف `render.yaml` يعرّف الخدمات الثلاث. من لوحة Render: **Blueprint** ← **Sync** فتظهر خدمة `manzili`، واملأ متغيراتها
+من `.env.cloud.homeware.local` (`DATABASE_URL` و`MIGRATION_DATABASE_URL`)، و`PLATFORM_ADMIN_EMAILS` ببريدك. سر الجلسات
+والرابط يُضبطان تلقائياً. لوحة الإدارة `/admin` في كل موقع
 تخص زبائنه وحده.
 
 ### التشغيل المحلي
@@ -104,3 +84,15 @@ npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .
 
 يعملان معاً بجلسات منفصلة، ويُبنى كل منهما في مجلده (`.next` و`.next-homeware`).
 أيقونات الإصدارات الثلاثة وصور المشاركة تُولَّد كلها من `src/core/brand-marks.json` بـ `node scripts/brand.mjs`.
+
+## موقع «كايروس للمحاسبة» — موقع مستقل من نفس الكود
+
+الخطوات نفسها كـ«منزلي» بمشروع Neon ثالث: `$env:NEXT_PUBLIC_APP_EDITION="accounting"` ثم `npm run db:cloud-setup`، فتُكتب القيم في
+`.env.cloud.accounting.local`، وتُملأ بها خدمة `kairos-accounting` على Render.
+
+**ساعات Render المجانية** (750 شهرياً) مشتركة بين كل الخدمات. تُحسب وقت اليقظة فقط، فراقبها من لوحة Render ← Billing حين تكثر الزيارات.
+
+## خيار آخر: الأقسام الثلاثة على خدمة واحدة
+
+`scripts/sections.mjs` يشغّلها كلها على خدمة وقاعدة واحدة (`render.combined.yaml`): مفيد على سيرفر واحد بذاكرة 2GB أو أكثر.
+على 512MB يعمل قسم إضافي واحد في الوقت نفسه، فيتأخر التنقل بين قسمين إضافيين ثواني. الروابط: `/almustawda` و`/manzili` و`/kairos-accounting`.

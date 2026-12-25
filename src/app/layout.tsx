@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/server/site-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -31,7 +32,7 @@ const SHARE_TITLE = EDITION.shareTitle;
 const SHARE_DESCRIPTION = EDITION.shareDescription;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3100"),
+  metadataBase: new URL(process.env.APP_URL || SITE_URL || "http://localhost:3100"),
   title: { default: EDITION.fullName, template: `%s · ${EDITION.name}` },
   description: SHARE_DESCRIPTION,
   applicationName: EDITION.name,
