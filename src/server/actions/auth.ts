@@ -1,12 +1,12 @@
 "use server";
 // تسجيل الدخول/الحساب الجديد/الخروج عبر Better Auth من Server Actions (nextCookies يضبط الكوكي).
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { listUserStores } from "@/core/services/memberships";
 import type { ActionState } from "@/lib/action-state";
 import { fail, text, toErrorState } from "../action-utils";
 import { getAuth } from "../auth";
-import { isPlatformAdminEmail } from "../auth/session";
+import { VIEW_COOKIE, isPlatformAdminEmail } from "../auth/session";
 import { getDatabase } from "../db";
 
 /** يمنع إعادة التوجيه المفتوح: مسار داخلي فقط. */
@@ -64,6 +64,7 @@ export async function signUpAction(_prev: ActionState, fd: FormData): Promise<Ac
 }
 
 export async function signOutAction(): Promise<void> {
+  (await cookies()).delete(VIEW_COOKIE);
   const auth = await getAuth();
   await auth.api.signOut({ headers: await headers() });
   redirect("/login");

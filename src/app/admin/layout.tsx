@@ -18,7 +18,7 @@ async function RailData() {
   const now = new Date(requestTime());
   return (
     <Rail
-      store={store?.tenant.name ?? null}
+      store={store && !store.viewing ? store.tenant.name : null}
       sites={sites}
       customers={customers.map((c) => {
         const urgent = c.tone === "bad" || (c.daysLeft !== null && c.daysLeft <= 5);

@@ -79,3 +79,26 @@ export function memberDatabase(base: Database, userId: string, tenantId: string)
     },
   };
 }
+
+/**
+ * قاعدة مالك المنصة لمشاهدة متجر زبون: كل معاملة READ ONLY، فترفض PostgreSQL نفسها أي كتابة
+ * (ولو من دالة SECURITY DEFINER)، ومربوطة بهذا المتجر وحده تحت RLS. يتحقق المستدعي أن المستخدم مالك المنصة.
+ */
+export function viewerDatabase(base: Database, tenantId: string): Database {
+  assertUuid(tenantId, "tenantId");
+  return {
+    boundTenantId: tenantId,
+    transaction<T>(fn: (tx: SqlClient) => Promise<T>): Promise<T> {
+      return base.transaction(async (tx) => {
+        await tx.query("SET TRANSACTION READ ONLY");
+        await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
+        // هوية صاحب المتجر: بعض القراءات (قائمة الفريق) محصورة بأعضائه
+        await tx.query(
+          "SELECT set_config('app.current_user_id', coalesce((SELECT user_id FROM memberships WHERE tenant_id = $1::uuid AND role = 'owner' ORDER BY created_at LIMIT 1), ''), true)",
+          [tenantId],
+        );
+        return fn(tx);
+      });
+    },
+  };
+}

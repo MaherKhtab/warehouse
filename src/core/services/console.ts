@@ -908,6 +908,11 @@ export async function featureTimers(site: ConsoleSite, tenantId: string): Promis
 
 // ── دفتر الطلبات ──
 
+/** فتح متجر الزبون للقراءة يُسجَّل في محادثته: يبقى أثر لكل مرة رأى فيها المالك بياناته. */
+export async function logStoreView(site: ConsoleSite, tenantId: string, actor?: AdminActor): Promise<void> {
+  await site.admin.transaction((tx) => logCustomer(tx, tenantId, { kind: "note", summary: "فتحت متجره للقراءة فقط" }, actor));
+}
+
 export type RequestStatus = "open" | "planned" | "done" | "declined";
 export const REQUEST_STATUS_LABELS: Readonly<Record<RequestStatus, string>> = { open: "مفتوح", planned: "قيد التنفيذ", done: "أُنجز", declined: "مرفوض" };
 

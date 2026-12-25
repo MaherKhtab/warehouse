@@ -3,9 +3,11 @@
 import { getTrialState } from "@/core/services/trial";
 import { getStoreContext, getTrialLock } from "@/server/auth/session";
 import { Icon } from "./icons";
+import { ViewingBanner } from "./ViewingBanner";
 
 export async function TrialBanner() {
   const ctx = await getStoreContext();
+  if (ctx?.viewing) return <ViewingBanner store={ctx.tenant.name} />;
   if (!ctx || (await getTrialLock())) return null; // المقفل يرى شاشة الإغلاق بدلاً من الشريط
   const st = await getTrialState(ctx.db, ctx.tenant.id);
   if (!st || st.plan !== "trial" || !st.enforced) return null;

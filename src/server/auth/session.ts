@@ -5,14 +5,14 @@ import { getEnabledFeatures, assertFeature } from "@/core/services/features";
 import { getTrialState } from "@/core/services/trial";
 import { getLicenseState } from "@/core/services/license";
 import type { FeatureId } from "@/core/features";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { DomainError } from "@/core/db/errors";
-import { memberDatabase } from "@/core/db/tenant-context";
+import { memberDatabase, viewerDatabase } from "@/core/db/tenant-context";
 import type { Database } from "@/core/db/types";
-import { enterStore, hasRole, type MemberRole } from "@/core/services/memberships";
+import { enterStore, viewStore, hasRole, type MemberRole } from "@/core/services/memberships";
 import type { Tenant } from "@/core/services/tenants";
 import { getDatabase } from "../db";
 import { getAuth, type Auth } from "./index";
@@ -26,7 +26,12 @@ export interface StoreContext {
   role: MemberRole;
   /** قاعدة مربوطة بالعضوية: كل معاملة تتحقق منها في قاعدة البيانات، ولا تقبل متجراً آخر. */
   db: Database;
+  /** مالك المنصة يشاهد متجر زبون للقراءة فقط (من غرفة التحكم). */
+  viewing: boolean;
 }
+
+/** كوكي المشاهدة: معرّف المتجر فقط. لا قيمة له إلا مع جلسة مالك المنصة (يُتحقق منها في كل طلب). */
+export const VIEW_COOKIE = "kx_view";
 
 /** الجلسة الحالية أو null (مرة واحدة لكل طلب). */
 export const getSession = cache(async (): Promise<AuthSession | null> => {
@@ -39,6 +44,16 @@ export const getSession = cache(async (): Promise<AuthSession | null> => {
 /** المتجر النشط بعد التحقق من العضوية، أو null. */
 export const getStoreContext = cache(async (): Promise<StoreContext | null> => {
   const session = await getSession();
+  const viewed = session ? (await cookies()).get(VIEW_COOKIE)?.value : undefined;
+  if (session && viewed && (await isPlatformAdmin())) {
+    try {
+      const db = viewerDatabase(await getDatabase(), viewed);
+      const tenant = await viewStore(db, viewed);
+      if (tenant) return { user: session.user, tenant, role: "owner", db, viewing: true };
+    } catch (error) {
+      if (!(error instanceof DomainError && error.code === "VALIDATION")) throw error; // كوكي تالف: كأنه غير موجود
+    }
+  }
   const tenantId = session?.session.activeTenantId;
   if (!session || !tenantId) return null;
   const base = await getDatabase();
@@ -55,6 +70,7 @@ export const getStoreContext = cache(async (): Promise<StoreContext | null> => {
     tenant: membership.tenant,
     role: membership.role,
     db: memberDatabase(base, session.user.id, membership.tenant.id),
+    viewing: false,
   };
 });
 

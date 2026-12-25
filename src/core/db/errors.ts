@@ -32,6 +32,7 @@ export type DomainErrorCode =
   | "JOURNAL_IMMUTABLE"
   | "ACCOUNT_BALANCE_WRITE"
   | "CUSTOM_FIELD_RULE"
+  | "READ_ONLY_VIEW"
   | "VALIDATION";
 
 export class DomainError extends Error {
@@ -75,6 +76,7 @@ const SQLSTATE_MAP: Readonly<Record<string, DomainErrorCode>> = {
   W0025: "JOURNAL_IMMUTABLE",
   W0026: "ACCOUNT_BALANCE_WRITE",
   W0027: "CUSTOM_FIELD_RULE",
+  "25006": "READ_ONLY_VIEW", // كتابة داخل معاملة READ ONLY (viewerDatabase)
   "23505": "ALREADY_EXISTS",
   "23503": "NOT_FOUND",
   "42501": "PERMISSION_DENIED",

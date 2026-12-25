@@ -6,8 +6,10 @@ import { Suspense } from "react";
 import { dayMonth, featureOn, siteFeatures } from "@/core/customization-snapshot";
 import { customerTips } from "@/core/console/tips";
 import { clock, dayLabel } from "@/core/console/when";
+import { EDITION } from "@/core/edition";
 import { FEATURES } from "@/core/features";
 import { customerThread, featureTimers, type ThreadEntry } from "@/core/services/console";
+import { openStoreAction } from "@/server/actions/view-store";
 import { requestTime } from "@/server/clock";
 import { findCustomer, getConsole } from "@/server/console-page";
 import { Conversation } from "@/components/console/Conversation";
@@ -70,7 +72,20 @@ async function Talk({ params }: { params: Promise<{ ref: string }> }) {
           </div>
         </>
       }
-      actions={card.draft ? <Link className="kx-btn sm gold" href={edit}>مسودة لم تُنشر</Link> : null}
+      actions={
+        <>
+          {card.draft ? <Link className="kx-btn sm gold" href={edit}>مسودة لم تُنشر</Link> : null}
+          {card.site === EDITION.id ? (
+            <form action={openStoreAction}>
+              <input type="hidden" name="ref" value={card.ref} />
+              <button className="kx-btn sm" title="كما يراه صاحبه، للقراءة فقط" aria-label="افتح متجره للقراءة">
+                <KxIcon name="store" />
+                <span className="kx-hide-sm">افتح متجره للقراءة</span>
+              </button>
+            </form>
+          ) : null}
+        </>
+      }
       lines={threadLines(entries, now)}
       tips={customerTips({ status: card.status, changed: entries.some((e) => e.latest), noAccounting: mine.has("accounting") && !on("accounting"), hasPhone: Boolean(card.whatsapp) })}
       groups={groups}
