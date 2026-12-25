@@ -52,7 +52,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
+      <section className="rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="font-bold text-ink-900">1. اختر الملف</h2>
@@ -87,7 +87,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
       </section>
 
       {parsed ? (
-        <section className="space-y-4 rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
+        <section className="space-y-4 rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
           <h2 className="font-bold text-ink-900">2. راجع المعاينة</h2>
           <div className="flex flex-wrap gap-2 text-xs">
             {mappedFields.map((f) => (
@@ -165,7 +165,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
       ) : null}
 
       {parsed && parsed.rows.length > 0 && parsed.issues.length === 0 && !done ? (
-        <form onSubmit={form.onSubmit} className="space-y-4 rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
+        <form onSubmit={form.onSubmit} className="space-y-4 rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
           <h2 className="font-bold text-ink-900">3. استورد</h2>
           <input type="hidden" name="grid" value={JSON.stringify(grid)} />
           {totalQty > 0 ? (
@@ -213,7 +213,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
       ) : null}
 
       {done ? (
-        <div className="space-y-3 rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
+        <div className="space-y-3 rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
           <FormStatus state={form.state} />
           <div className="flex flex-wrap gap-2">
             <Link href="/catalog" className={btn("primary", "sm")}>
