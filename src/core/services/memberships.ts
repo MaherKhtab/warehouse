@@ -86,8 +86,8 @@ export async function enterStore(db: Database, userId: string, tenantId: string)
 /** المتجر كما يراه مالك المنصة على قاعدة مشاهدة (viewerDatabase): بلا عضوية، وبرؤية المالك. null = لا متجر بهذا المعرّف. */
 export async function viewStore(viewer: Database, tenantId: string): Promise<Tenant | null> {
   return withTenant(viewer, tenantId, async (tx) => {
-    const { rows } = await tx.query<StoreRow>("SELECT id, slug, name, sectors, primary_sector, plan, 'owner' AS role FROM tenants WHERE id = app.current_tenant_id()");
-    return rows[0] ? toMembership(rows[0]).tenant : null;
+    const { rows } = await tx.query<StoreRow>("SELECT id, slug, name, sectors, primary_sector, plan, settings->>'section' AS section, 'owner' AS role FROM tenants WHERE id = app.current_tenant_id()");
+    return rows[0] && visible(rows[0]) ? toMembership(rows[0]).tenant : null;
   });
 }
 

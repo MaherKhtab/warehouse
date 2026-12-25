@@ -1,7 +1,7 @@
 // مواقع غرفة التحكم: الموقع الجاري دائماً، ومعه أي موقع آخر من مواقع كايروس أُضيف رابط قاعدته في البيئة.
 //   ADMIN_DB_WAREHOUSE / ADMIN_DB_HOMEWARE / ADMIN_DB_ACCOUNTING = رابط مالك جداول ذلك الموقع
 // بلا أي متغير تعمل الغرفة على زبائن هذا الموقع وحده كما كانت. للخادم فقط، ولمالك المنصة فقط (تتحقق كل صفحة وإجراء).
-import { EDITION } from "@/core/edition";
+import { COMBINED, EDITION } from "@/core/edition";
 import { EDITIONS, type EditionId } from "@/core/editions";
 import { createPgDatabase } from "@/core/db/pg-adapter";
 import type { Database } from "@/core/db/types";
@@ -33,6 +33,11 @@ async function remote(url: string): Promise<Database> {
 /** المواقع الموصولة: الجاري أولاً ثم البقية بترتيب ثابت. فارغة إن لم يكن اتصال الإدارة مهيأً. */
 export async function getConsoleSites(): Promise<ConsoleSite[]> {
   const { admin } = await getRuntime();
+  // الخدمة المشتركة: الأقسام الثلاثة في هذه القاعدة نفسها، فكلها موصولة بلا إعداد
+  if (admin && COMBINED) {
+    const ids = [EDITION.id, ...(Object.keys(EDITIONS) as EditionId[]).filter((id) => id !== EDITION.id)];
+    return ids.map((id) => ({ id, edition: EDITIONS[id], admin, shared: true }));
+  }
   const sites: ConsoleSite[] = admin ? [{ id: EDITION.id, edition: EDITION, admin }] : [];
   for (const id of Object.keys(ENV_NAMES) as EditionId[]) {
     const url = process.env[ENV_NAMES[id]]?.trim();

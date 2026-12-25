@@ -13,7 +13,7 @@ import { adminStartDraft, getTenantCustomization } from "../src/core/services/cu
 import { adminSaveTemplate } from "../src/core/services/customization-templates";
 import { adminSetFeature, getEnabledFeatures } from "../src/core/services/features";
 import { createTenant } from "../src/core/services/tenants";
-import { createTestDb, type TestDb } from "./helpers/db";
+import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
 import { toolTemplate } from "./helpers/fixtures";
 
 let wh: TestDb;
@@ -339,4 +339,26 @@ describe("isolation", () => {
 
 it("treats accounting as on by default only in the accounting site", () => {
   expect([featureDefault("accounting", EDITIONS.warehouse), featureDefault("accounting", EDITIONS.accounting), featureDefault("shipping", EDITIONS.warehouse)]).toEqual([false, true, true]);
+});
+
+describe("three sections on one database", () => {
+  it("shows each store once, under its own section and features, and keeps commands inside it", async () => {
+    const db = await createTestDb();
+    const user = await createTestUser(db, "owner");
+    const make = (slug: string, name: string, sector: "tools" | "homeware", section?: string) => createTenant(db.app, { slug, name, sectors: [sector], section, ownerUserId: user.id });
+    const ids3 = [(await make("s-1", "مستودع قديم", "tools")).id, (await make("s-2", "بيت قديم", "homeware")).id, (await make("s-3", "دكان محاسبة", "tools", "accounting")).id];
+    const shared: ConsoleSite[] = (["warehouse", "homeware", "accounting"] as const).map((id) => ({ id, edition: EDITIONS[id], admin: db.owner, shared: true }));
+    const { customers } = await listCustomers(shared);
+    expect(customers.map((c) => [c.no, c.site])).toEqual([[1, "warehouse"], [2, "homeware"], [3, "accounting"]]);
+    // الأرقام لا تتكرر بين الأقسام: لا سؤال «أي موقع؟»
+    const p = await previewCommand(shared, "ضيف المحاسبة لزبون 1 واقفل الجرد عند زبون 2");
+    expect(p).toMatchObject({ kind: "plan", customers: [{ no: 1, siteName: "المستودع" }, { no: 2, siteName: "منزلي" }] });
+    expect(await previewCommand(shared, "ضيف المحاسبة لزبون 3")).toMatchObject({ kind: "nothing" }); // مفتوحة أصلاً في المحاسبة
+    await recordRequest(shared, [refOf("accounting", ids3[2]!)], "طابعة", null);
+    expect((await listRequests(shared))[0]!.customers.map((c) => c.siteName)).toEqual(["كايروس للمحاسبة"]);
+    await adminSaveTemplate(db.owner, { tenantId: ids3[0]!, name: "أساسي" });
+    const applied = await previewCommand(shared, "طبّق قالب أساسي على زبون 2");
+    expect([applied.kind, "doubts" in applied ? applied.doubts.map((d) => d.text) : []]).toEqual(["nothing", []]); // قالب واحد لا ثلاث نسخ منه
+    await db.close();
+  }, 90_000);
 });

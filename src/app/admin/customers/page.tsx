@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { dayMonth } from "@/core/customization-snapshot";
 import { ago } from "@/core/console/when";
 import { ROLE_LABELS, isMemberRole } from "@/core/roles";
+import { perDatabase } from "@/core/services/console";
 import { adminListCustomers } from "@/core/services/features";
 import { requestTime } from "@/server/clock";
 import { getConsole } from "@/server/console-page";
@@ -15,7 +16,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 async function Accounts({ searchParams }: { searchParams: Search }) {
   const access = await getConsole();
   if (!access.ok) return <Denied reason={access.reason} />;
-  const lists = await Promise.all(access.sites.map(async (site) => (await adminListCustomers(site.admin).catch(() => [])).map((c) => ({ ...c, site }))));
+  const lists = await Promise.all(perDatabase(access.sites).map(async (site) => (await adminListCustomers(site.admin).catch(() => [])).map((c) => ({ ...c, site }))));
   const all = lists.flat().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const raw = (await searchParams).q;
   const q = typeof raw === "string" ? raw.trim().toLowerCase() : "";

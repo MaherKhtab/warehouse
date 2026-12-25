@@ -40,6 +40,18 @@ export interface ConsoleSite {
   readonly id: EditionId;
   readonly edition: EditionDef;
   readonly admin: Database;
+  /** الأقسام الثلاثة على قاعدة واحدة (scripts/sections.mjs): هذا الموقع يخص متاجر قسمه منها فقط. */
+  readonly shared?: boolean;
+}
+
+/** متاجر قسم واحد من قاعدة مشتركة ($1). القاعدة نفسها في storeSection: ما كُتب للمتجر، وإلا بحسب قطاعه. */
+const IN_SECTION = `($1::text IS NULL OR $1 = CASE WHEN t.settings->>'section' IN ('warehouse', 'homeware', 'accounting') THEN t.settings->>'section'
+                                                   WHEN t.primary_sector = 'homeware' THEN 'homeware' ELSE 'warehouse' END)`;
+const sectionOf = (site: ConsoleSite): string | null => (site.shared ? site.id : null);
+
+/** موقع واحد لكل قاعدة بيانات: ما ليس لمتجر بعينه (القوالب، الحسابات، إعدادات التجربة) يُقرأ مرة. */
+export function perDatabase(sites: readonly ConsoleSite[]): ConsoleSite[] {
+  return sites.filter((s, i) => sites.findIndex((x) => x.admin === s.admin) === i);
 }
 
 /** مرجع زبون فريد عبر المواقع: «warehouse:<uuid>». */
@@ -146,7 +158,9 @@ export async function listSiteCustomers(site: ConsoleSite, now = new Date()): Pr
          LEFT JOIN LATERAL (SELECT u.name, u.email FROM memberships m JOIN auth."user" u ON u.id = m.user_id
                              WHERE m.tenant_id = t.id AND m.role = 'owner' ORDER BY m.created_at LIMIT 1) o ON true
          LEFT JOIN customer_contacts c ON c.tenant_id = t.id
+        WHERE ${IN_SECTION}
         ORDER BY t.customer_no`,
+      [sectionOf(site)],
     );
     return rows.map((r): CustomerCard => {
       const features = r.features ?? {};
@@ -247,7 +261,7 @@ interface SiteTemplate {
 
 async function listTemplates(sites: readonly ConsoleSite[]): Promise<SiteTemplate[]> {
   const all = await Promise.all(
-    sites.map((s) =>
+    perDatabase(sites).map((s) =>
       s.admin
         .transaction((tx) => tx.query<{ id: string; name: string; snapshot: unknown }>("SELECT id, name, snapshot FROM customization_templates ORDER BY name"))
         .then((r) => r.rows.map((t) => ({ id: `${s.id}:${t.id}`, name: t.name, snapshot: parseSnapshot(t.snapshot) })))
@@ -494,6 +508,7 @@ async function buildSteps(
     const split = splitChanges(changes, after, site.edition);
     const settingsChanged = !sameSnapshot(before, after) && changes.length > 0;
     if (settingsChanged) items.push(...settingItems(split, after));
+    if (settings.length && !restoreOf && !settingsChanged && already.length === 0 && refused.length === 0) already.push("إعداداته كذلك أصلاً");
     if (restoreOf && !settingsChanged) already.push("إعداداته مطابقة لما قبل آخر تغيير");
 
     const billing: Step["billing"] = [];
@@ -962,7 +977,8 @@ export async function listRequests(sites: readonly ConsoleSite[]): Promise<Reque
       .transaction((tx) =>
         tx.query<{ id: string; tenant_id: string; title: string; topic: string; status: RequestStatus; created_at: Date | string; customer_no: number; name: string }>(
           `SELECT q.id, q.tenant_id, q.title, q.topic, q.status, q.created_at, t.customer_no, t.name
-             FROM customer_requests q JOIN tenants t ON t.id = q.tenant_id ORDER BY q.created_at DESC LIMIT 500`,
+             FROM customer_requests q JOIN tenants t ON t.id = q.tenant_id WHERE ${IN_SECTION} ORDER BY q.created_at DESC LIMIT 500`,
+          [sectionOf(s)],
         ),
       )
       .then((r) => r.rows)
@@ -981,7 +997,7 @@ export async function listRequests(sites: readonly ConsoleSite[]): Promise<Reque
 
 /** يغيّر حالة موضوع كامل (عند كل من طلبه). */
 export async function setRequestStatus(sites: readonly ConsoleSite[], topic: string, status: RequestStatus): Promise<void> {
-  for (const s of sites) {
+  for (const s of perDatabase(sites)) {
     await s.admin.transaction((tx) =>
       tx.query("UPDATE customer_requests SET status = $2 WHERE topic = $1 AND status <> $2 AND status IN ('open', 'planned')", [topic, status]),
     );
@@ -1055,7 +1071,8 @@ export async function sweepExpiredFeatures(site: ConsoleSite): Promise<number> {
   return site.admin.transaction(async (tx) => {
     const { rows } = await tx.query<{ tenant_id: string; feature: FeatureId; enabled: boolean; revert_to: boolean | null }>(
       `SELECT f.tenant_id, f.feature, f.enabled, f.revert_to FROM tenant_features f JOIN tenants t ON t.id = f.tenant_id
-        WHERE f.expires_at <= now() FOR UPDATE OF f SKIP LOCKED`,
+        WHERE f.expires_at <= now() AND ${IN_SECTION} FOR UPDATE OF f SKIP LOCKED`,
+      [sectionOf(site)],
     );
     const tenants = [...new Set(rows.map((r) => r.tenant_id))];
     for (const id of tenants) {

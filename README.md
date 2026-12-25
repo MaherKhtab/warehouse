@@ -79,7 +79,7 @@ npm run build
 - **ميزة لفترة محدودة**: «ضيف المحاسبة لزبون 2 لمدة أسبوع». تُقفل وحدها في موعدها داخل قاعدة البيانات (عرض `tenant_features_now`).
 - **الصفحات**: `/admin` (من يحتاجك اليوم)، `/admin/c/warehouse-1` (محادثة زبون)، `…/edit` (تعديل يدوي)، `/admin/billing`، `/admin/templates`،
   `/admin/requests`، `/admin/customers` (الحسابات). الروابط القديمة `/admin/tenants` تحوّل إليها.
-- **المواقع الثلاثة من غرفة واحدة** (اختياري): أضف `ADMIN_DB_HOMEWARE` و`ADMIN_DB_ACCOUNTING` (انظر `.env.example`). لكل موقع قاعدته،
+- **الأقسام الثلاثة من غرفة واحدة**: على الخدمة المشتركة (`NEXT_PUBLIC_COMBINED=1`) كلها موصولة تلقائياً من القاعدة نفسها، كل متجر تحت قسمه. حين تُفصل إلى مواقع: أضف `ADMIN_DB_HOMEWARE` و`ADMIN_DB_ACCOUNTING` (انظر `.env.example`). لكل موقع قاعدته،
   وموقع متعطل لا يوقف غيره.
 - الاختبارات: `test/console-understand.test.ts`، `test/console-service.test.ts`، `test/console-dial.test.ts`.
 

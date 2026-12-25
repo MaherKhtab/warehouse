@@ -32,7 +32,8 @@ export async function findCustomer(slug: string): Promise<{ card: CustomerCard; 
   const want = parseSlug(slug, EDITION.id);
   if (!access.ok || !want) return null;
   const { customers } = await getConsoleCustomers();
-  const card = customers.find((c) => c.site === want.site && c.no === want.no);
-  const site = access.sites.find((s) => s.id === want.site);
+  // رقم بلا موقع: زبون القسم الجاري، وإلا أي قسم (الأرقام لا تتكرر في القاعدة المشتركة)
+  const card = customers.find((c) => c.site === want.site && c.no === want.no) ?? (/^\d+$/.test(slug) ? customers.find((c) => c.no === want.no) : undefined);
+  const site = access.sites.find((s) => s.id === card?.site);
   return card && site ? { card, site, customers } : null;
 }

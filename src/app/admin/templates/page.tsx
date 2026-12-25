@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { diffSnapshots, EMPTY_SNAPSHOT } from "@/core/customization-snapshot";
 import { getPreset, isSectorId } from "@/core/presets";
+import { perDatabase } from "@/core/services/console";
 import { adminListTemplates } from "@/core/services/customization-templates";
 import { deleteTemplateAction, updateTemplateAction } from "@/server/actions/customization";
 import { getConsole, getConsoleCustomers } from "@/server/console-page";
@@ -19,7 +20,7 @@ async function Templates() {
   if (!access.ok) return <Denied reason={access.reason} />;
   const [{ customers }, lists] = await Promise.all([
     getConsoleCustomers(),
-    Promise.all(access.sites.map(async (site) => ({ site, templates: await adminListTemplates(site.admin).catch(() => []) }))),
+    Promise.all(perDatabase(access.sites).map(async (site) => ({ site, templates: await adminListTemplates(site.admin).catch(() => []) }))),
   ]);
   const many = lists.length > 1;
   return (
@@ -45,7 +46,7 @@ async function Templates() {
                       <div className="body">
                         {t.description ? <p>{t.description}</p> : null}
                         <ul className="kx-changes">{contents.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
-                        <ApplyTemplate name={t.name} many={many} customers={customers.filter((c) => c.site === site.id).map(({ ref, no, name }) => ({ ref, no, name }))} />
+                        <ApplyTemplate name={t.name} many={access.sites.length > 1} customers={customers.filter((c) => c.site === site.id || (site.shared && access.sites.some((s) => s.id === c.site))).map(({ ref, no, name }) => ({ ref, no, name }))} />
                         <ActionForm action={updateTemplateAction} submitLabel="احفظ" resetOnSuccess={false} className="flex flex-wrap items-end gap-3">
                           <input type="hidden" name="site" value={site.id} />
                           <input type="hidden" name="templateId" value={t.id} />

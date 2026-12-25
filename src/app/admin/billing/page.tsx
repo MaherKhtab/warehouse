@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { dayMonth } from "@/core/customization-snapshot";
 import { ago } from "@/core/console/when";
-import type { CustomerCard } from "@/core/services/console";
+import { perDatabase, type CustomerCard } from "@/core/services/console";
 import { adminGetTrialSettings } from "@/core/services/trial";
 import { trialAction, trialSettingsAction } from "@/server/actions/platform";
 import { requestTime } from "@/server/clock";
@@ -39,7 +39,7 @@ async function Billing() {
   if (!access.ok) return <Denied reason={access.reason} />;
   const [{ customers }, trials] = await Promise.all([
     getConsoleCustomers(),
-    Promise.all(access.sites.map(async (s) => ({ site: s, trial: await adminGetTrialSettings(s.admin).catch(() => null) }))),
+    Promise.all(perDatabase(access.sites).map(async (s) => ({ site: s, trial: await adminGetTrialSettings(s.admin).catch(() => null) }))),
   ]);
   const now = new Date(requestTime());
   const many = access.sites.length > 1;
@@ -71,7 +71,7 @@ async function Billing() {
       </section>
       {trials.map(({ site, trial }) => trial ? (
         <section key={site.id} className="kx-panel">
-          <h2>التجربة المجانية{many ? ` في ${site.edition.name}` : ""}</h2>
+          <h2>التجربة المجانية{trials.length > 1 ? ` في ${site.edition.name}` : ""}</h2>
           <div className="in">
             <p className="kx-dim">كل متجر جديد يبدأ بتجربة كاملة. حين تنتهي يُغلق عليه الموقع حتى تفعّله، وبياناته محفوظة.</p>
             <ActionForm action={trialSettingsAction} submitLabel="احفظ" resetOnSuccess={false} className="mt-3 flex flex-wrap items-end gap-4">
