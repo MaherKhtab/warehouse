@@ -203,6 +203,12 @@ export function CatalogBoard({
               تعديل الأسعار جماعياً
             </button>
           ) : null}
+          {canManage ? (
+            <Link href="/catalog/import" className={btn("secondary", "sm")}>
+              <Icon name="download" className="size-4" />
+              استيراد وتصدير Excel
+            </Link>
+          ) : null}
           <Link href={labelsHref(chosenIds)} className={btn("secondary", "sm")}>
             <Icon name="printer" className="size-4" />
             طباعة ملصقات

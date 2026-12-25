@@ -1,10 +1,12 @@
 // تصدير CSV: الرصيد الحالي وسجل الحركات، عبر سياق المتجر الموثّق (RLS) فقط.
 import { TERMS } from "@/core/edition";
+import { exportProductsCsv } from "@/core/services/catalog-import";
 import { exportMovementsCsv, exportStockCsv } from "@/core/services/export";
 import { getTrialLock, requireStore } from "@/server/auth/session";
 
 const FILES = {
   "stock.csv": { build: exportStockCsv, name: "stock" },
+  "products.csv": { build: exportProductsCsv, name: "products" },
   "movements.csv": { build: exportMovementsCsv, name: "movements" },
 } as const;
 

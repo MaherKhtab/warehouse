@@ -12,6 +12,7 @@ import { TemplateForm } from "@/components/catalog/TemplateForm";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { Avatar, Badge, formatQty } from "@/components/ui/kit";
 import { Icon } from "@/components/shell/icons";
+import { btn } from "@/components/ui/styles";
 import { requireStore } from "@/server/auth/session";
 import { hasRole } from "@/core/services/memberships";
 
@@ -109,7 +110,17 @@ export default function CatalogPage({ searchParams }: { searchParams: Promise<{ 
   }
   return (
     <div className="space-y-6">
-      <PageHeader icon="catalog" title="الكتالوج" description="الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب." />
+      <PageHeader
+        icon="catalog"
+        title="الكتالوج"
+        description="الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب."
+        actions={
+          <Link href="/catalog/import" className={btn("secondary", "sm")}>
+            <Icon name="download" className="size-4" />
+            استيراد وتصدير Excel
+          </Link>
+        }
+      />
       <Suspense fallback={null}>
         <SimpleGuide page="catalog" />
       </Suspense>
