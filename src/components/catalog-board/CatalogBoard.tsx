@@ -414,6 +414,7 @@ export function CatalogBoard({
                                 {price.format(r.price)}
                               </span>
                             </span>
+                            {r.priceUsd !== null ? <span className="ltr-value block text-[11px] text-gold">${r.priceUsd}</span> : null}
                           </td>
                           <td className="py-3 pe-4 text-end">
                             <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS[r.status]}`}>

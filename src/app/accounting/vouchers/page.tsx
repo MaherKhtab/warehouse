@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
+import { VoiceVoucher } from "@/components/voice/VoiceParties";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "القبض والدفع" };
@@ -67,6 +68,13 @@ async function VouchersContent() {
         <Card title="سند جديد" icon="plus" description="قبض من عميل أو صرف لمورد، أو مصروف وإيراد مباشر. خصّصه لفاتورة لتُعرف المتبقيات." className="xl:sticky xl:top-20 xl:self-start">
           <ActionForm action={postVoucherAction} submitLabel="ترحيل السند">
             <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
+            <VoiceVoucher
+              parties={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }))}
+              accounts={counters.map((a) => ({ id: a.id, name: a.name }))}
+              expenseAccountId={counters.find((a) => a.systemKey === "general_expense")?.id}
+              cash={cashAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency }))}
+              currency={settings.baseCurrency}
+            />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="النوع">
                 <select name="kind" defaultValue="receipt" className={inputClass}>

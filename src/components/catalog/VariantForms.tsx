@@ -7,6 +7,7 @@ import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/for
 import { useFormAction } from "@/components/ui/use-form-action";
 import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
 import { MatrixEditor } from "./MatrixEditor";
+import { PriceFields, type Fx } from "@/components/pricing/PriceFields";
 import { btn } from "@/components/ui/styles";
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   customization?: TenantCustomization;
 }
 
-export function VariantForm({ templateId, sector, customization = EMPTY_CUSTOMIZATION }: Props) {
+export function VariantForm({ templateId, sector, customization = EMPTY_CUSTOMIZATION, fx = null }: Props & { fx?: Fx | null }) {
   const { state, pending, onSubmit } = useFormAction(createVariantAction);
   const preset = PRESETS[sector];
   const core: CoreRenderers = {
@@ -29,11 +30,14 @@ export function VariantForm({ templateId, sector, customization = EMPTY_CUSTOMIZ
         <input name="barcode" required={f.required} className={`${inputClass} ltr-value`} />
       </Field>
     ),
-    price: (f) => (
-      <Field label={fieldLabel(f)} hint={f.required ? undefined : "فارغ = يرث السعر الأساسي"}>
-        <input name="price" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />
-      </Field>
-    ),
+    price: (f) =>
+      fx ? (
+        <PriceFields label={fieldLabel(f)} required={f.required} fx={fx} />
+      ) : (
+        <Field label={fieldLabel(f)} hint={f.required ? undefined : "فارغ = يرث السعر الأساسي"}>
+          <input name="price" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />
+        </Field>
+      ),
     cost: (f) => (
       <Field label={fieldLabel(f)}>
         <input name="cost" required={f.required} inputMode="decimal" className={`${inputClass} ltr-value`} />

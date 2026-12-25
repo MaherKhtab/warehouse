@@ -17,6 +17,7 @@ import { getFeatures, getSession, getStoreContext, getTrialLock, isPlatformAdmin
 import type { FeatureId } from "@/core/features";
 import { displayArabic, displayLatin, plexArabic, plexLatin } from "./fonts";
 import { MotionRuntime } from "@/components/motion/MotionRuntime";
+import { SectionSwitch } from "@/components/shell/SectionSwitch";
 import { BottomTabs } from "@/components/shell/BottomTabs";
 import { TrialBanner } from "@/components/shell/TrialBanner";
 import { TrialGate } from "@/components/shell/TrialGate";
@@ -72,6 +73,7 @@ const NAV: readonly { href: string; label: string; icon: IconName; min: MemberRo
   { section: "الصادر", href: "/packing", label: "محطة التغليف", icon: "package", min: "staff", feature: "packing" },
   { section: "الصادر", href: "/shipping", label: "الشحن والنقل", icon: "truck", min: "staff", feature: "shipping" },
   { section: "الأصناف", href: "/catalog", label: "الكتالوج", icon: "catalog", min: "staff" },
+  { section: "الأصناف", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
   { section: "الأصناف", href: "/labels", label: "الملصقات", icon: "labels", min: "staff", feature: "labels" },
   { section: "التحليل", href: "/reports", label: "التقارير", icon: "report", min: "staff" },
   { section: "التحليل", href: "/slotting", label: "تحسين المواقع", icon: "locations", min: "manager", feature: "slotting" },
@@ -92,6 +94,7 @@ const SIMPLE_NAV: readonly { href: string; label: string; icon: IconName; min: M
   { section: "الرئيسية", href: "/", label: "ماذا أفعل الآن؟", icon: "dashboard", min: "staff" },
   { section: "العمل اليومي", href: "/stock", label: "سجّل دخول أو خروج بضاعة", icon: "scan", min: "staff" },
   { section: "العمل اليومي", href: "/catalog", label: "الأصناف", icon: "catalog", min: "staff" },
+  { section: "العمل اليومي", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
   { section: "العمل اليومي", href: "/locations", label: "أماكن التخزين", icon: "locations", min: "staff" },
   { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "labels", min: "staff", feature: "labels" },
   { section: "المتابعة", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
@@ -110,6 +113,7 @@ const HOME_NAV: readonly NavDef[] = [
   { section: "المخزون", href: "/catalog", label: "الأصناف", icon: "box", min: "staff", count: true },
   { section: "المخزون", href: "/labels", label: "الباركود والملصقات", icon: "barcode", min: "staff", feature: "labels" },
   { section: "المخزون", href: "/catalog#prices", label: "تعديل الأسعار", icon: "percent", min: "manager" },
+  { section: "المخزون", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
   { section: "المخزون", href: "/counts", label: "الجرد", icon: "clipboard", min: "staff", feature: "cycle_counts" },
   { section: "المخزون", href: "/locations", label: "صالة العرض والمخازن", icon: "locations", min: "staff" },
   { section: "المخزون", href: "/transfers", label: "التحويل بين الفروع", icon: "truck", min: "staff", feature: "transfers" },
@@ -128,6 +132,7 @@ const HOME_SIMPLE_NAV: readonly NavDef[] = [
   { section: "الرئيسية", href: "/", label: "ماذا أفعل الآن؟", icon: "home", min: "staff" },
   { section: "العمل اليومي", href: "/stock", label: "سجّل بيعاً أو استلاماً", icon: "cart", min: "staff" },
   { section: "العمل اليومي", href: "/catalog", label: "الأصناف", icon: "box", min: "staff", count: true },
+  { section: "العمل اليومي", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
   { section: "العمل اليومي", href: "/labels", label: "طباعة ملصقات", icon: "barcode", min: "staff", feature: "labels" },
   { section: "العمل اليومي", href: "/counts", label: "الجرد", icon: "clipboard", min: "staff", feature: "cycle_counts" },
   { section: "المتابعة", href: "/accounting", label: "المحاسبة", icon: "receipt", min: "manager", feature: "accounting" },
@@ -152,6 +157,7 @@ const ACC_NAV: readonly NavDef[] = [
   { section: "المال", href: "/accounting/quotes", label: "عروض الأسعار", icon: "tag", min: "manager", feature: "accounting" },
   { section: "الناس والبضاعة", href: "/accounting/parties", label: "العملاء والموردون", icon: "members", min: "manager", feature: "accounting" },
   { section: "الناس والبضاعة", href: "/catalog", label: "الأصناف والأسعار", icon: "catalog", min: "staff" },
+  { section: "الناس والبضاعة", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
   { section: "الناس والبضاعة", href: "/stock", label: "المخزون", icon: "stock", min: "staff" },
   { section: "النتائج", href: "/accounting/reports", label: "الأرباح والتقارير", icon: "report", min: "manager", feature: "accounting" },
   { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
@@ -353,6 +359,7 @@ async function TopBar() {
             </Link>
           </span>
         </div>
+        <SectionSwitch className="mx-auto max-w-6xl px-4 pb-2.5 sm:px-6" />
       </header>
     );
   }

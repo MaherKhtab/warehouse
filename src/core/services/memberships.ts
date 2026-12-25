@@ -4,6 +4,7 @@
 import { DomainError } from "../db/errors";
 import { assertUserId, assertUuid, withTenant, withUser } from "../db/tenant-context";
 import type { Database } from "../db/types";
+import { inThisSection, storeSection } from "../edition";
 import { isPlan } from "../plans";
 import { isSectorId, type SectorId } from "../presets";
 import type { Tenant } from "./tenants";
@@ -18,8 +19,11 @@ interface StoreRow {
   sectors: string[];
   primary_sector: string;
   plan: string;
+  section: string | null;
   role: string;
 }
+
+const visible = (r: StoreRow) => inThisSection(storeSection(r.section, r.primary_sector));
 
 export interface Membership {
   tenant: Tenant;
@@ -41,7 +45,7 @@ function toMembership(r: StoreRow): Membership {
   };
 }
 
-const STORE_COLUMNS = "t.id, t.slug, t.name, t.sectors, t.primary_sector, t.plan, m.role";
+const STORE_COLUMNS = "t.id, t.slug, t.name, t.sectors, t.primary_sector, t.plan, t.settings->>'section' AS section, m.role";
 
 /** متاجر المستخدم (RLS: عضوياته فقط). */
 export async function listUserStores(db: Database, userId: string): Promise<Membership[]> {
@@ -52,7 +56,7 @@ export async function listUserStores(db: Database, userId: string): Promise<Memb
         WHERE m.user_id = app.current_user_id()
         ORDER BY t.name`,
     );
-    return rows.map(toMembership);
+    return rows.filter(visible).map(toMembership);
   });
 }
 
@@ -71,7 +75,7 @@ export async function enterStore(db: Database, userId: string, tenantId: string)
            FROM tenants t JOIN memberships m ON m.tenant_id = t.id AND m.user_id = app.current_user_id()
           WHERE t.id = app.current_tenant_id()`,
       );
-      return rows[0] ? toMembership(rows[0]) : null;
+      return rows[0] && visible(rows[0]) ? toMembership(rows[0]) : null;
     });
   } catch (error) {
     if (error instanceof DomainError && error.code === "NOT_A_MEMBER") return null;

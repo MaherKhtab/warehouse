@@ -1,4 +1,6 @@
 // خدمات الكتالوج: قوالب ونسخ بخصائص JSONB يتحقق منها preset القطاع قبل الكتابة.
+import { convertedPrice } from "../usd-pricing";
+import { currentUsdRate } from "./usd-pricing";
 import { validateBarcode } from "../barcode/gtin";
 import { DomainError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
@@ -40,6 +42,8 @@ export interface ProductVariant {
   barcode: string | null;
   name: string | null;
   price: string | null;
+  /** السعر بالدولار إن كان الصنف يتبع سعر الصرف. */
+  priceUsd: string | null;
   cost: string | null;
   /** حد إعادة الطلب (null = بلا تنبيه). */
   reorderPoint: string | null;
@@ -69,6 +73,7 @@ interface VariantRow {
   barcode: string | null;
   name: string | null;
   price: string | null;
+  price_usd: string | null;
   cost: string | null;
   reorder_point: string | null;
   attributes: Attributes;
@@ -80,7 +85,7 @@ function templateColumns(alias = ""): string {
   ${a}base_cost::text AS base_cost, ${a}allow_fractional, ${a}track_serial, ${a}track_lot, ${a}is_kit, ${a}attributes`;
 }
 const TEMPLATE_COLUMNS = templateColumns();
-const VARIANT_COLUMNS = `id, template_id, sku, barcode, name, price::text AS price, cost::text AS cost,
+const VARIANT_COLUMNS = `id, template_id, sku, barcode, name, price::text AS price, trim_scale(price_usd)::text AS price_usd, cost::text AS cost,
   reorder_point::text AS reorder_point, attributes`;
 
 function toTemplate(r: TemplateRow): ProductTemplate {
@@ -110,6 +115,7 @@ function toVariant(r: VariantRow): ProductVariant {
     barcode: r.barcode,
     name: r.name,
     price: r.price,
+    priceUsd: r.price_usd,
     cost: r.cost,
     reorderPoint: r.reorder_point,
     attributes: r.attributes,
@@ -207,6 +213,8 @@ export interface CreateVariantInput {
   barcode?: string;
   name?: string;
   price?: number | string;
+  /** سعر بالدولار يتبع سعر الصرف (يغني عن price). */
+  priceUsd?: number;
   cost?: number | string;
   reorderPoint?: number | string;
   attributes?: Record<string, unknown>;
@@ -222,9 +230,16 @@ async function insertVariant(
   c: TenantCustomization,
 ): Promise<ProductVariant> {
   const preset = getPreset(template.sector);
+  let price = input.price;
+  if (input.priceUsd !== undefined) {
+    if (!Number.isFinite(input.priceUsd) || input.priceUsd < 0) throw new DomainError("VALIDATION", "السعر بالدولار رقم موجب", [{ key: "priceUsd", message: "رقم موجب" }]);
+    const fx = await currentUsdRate(tx);
+    if (!fx) throw new DomainError("VALIDATION", "حدّد سعر صرف الدولار أولاً");
+    price = convertedPrice(input.priceUsd, fx.rate, fx.step);
+  }
   const core = enforceCoreFields(resolveForm("variant", [preset], c), {
     barcode: input.barcode,
-    price: input.price,
+    price,
     cost: input.cost,
     reorder_point: input.reorderPoint,
   });
@@ -236,8 +251,8 @@ async function insertVariant(
     barcode = check.value;
   }
   const { rows } = await tx.query<VariantRow>(
-    `INSERT INTO product_variants (tenant_id, template_id, sku, barcode, name, price, cost, attributes, reorder_point)
-     VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8::jsonb, $9::numeric)
+    `INSERT INTO product_variants (tenant_id, template_id, sku, barcode, name, price, cost, attributes, reorder_point, price_usd)
+     VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8::jsonb, $9::numeric, $10::numeric)
      RETURNING ${VARIANT_COLUMNS}`,
     [
       tenantId,
@@ -249,6 +264,7 @@ async function insertVariant(
       core.cost === undefined || core.cost === "" ? null : String(core.cost),
       JSON.stringify(attributes),
       core.reorder_point === undefined || core.reorder_point === "" ? null : String(core.reorder_point),
+      input.priceUsd === undefined ? null : String(input.priceUsd),
     ],
   );
   const variant = toVariant(rows[0] as VariantRow);

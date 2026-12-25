@@ -550,7 +550,7 @@ export async function assistantSearchAction(query: string): Promise<AssistantRes
         day: storeToday(settings?.timezone),
         currency: settings?.baseCurrency ?? "",
       }),
-      features.has("accounting") ? latestRates(ctx.db, ctx.tenant.id).catch(() => ({}) as Record<string, string>) : Promise.resolve({} as Record<string, string>),
+      latestRates(ctx.db, ctx.tenant.id).catch(() => ({}) as Record<string, string>),
     ]);
     return { ok: true, result, usdRate: rates.USD ? Number(rates.USD) : null, currency: settings?.baseCurrency };
   } catch (error) {

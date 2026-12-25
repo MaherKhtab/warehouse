@@ -9,6 +9,7 @@ import { postInvoice, postVoucher } from "./accounting/documents";
 import { createInstallmentPlan } from "./accounting/installments";
 import { createParty, getParty } from "./accounting/parties";
 import { createCashAccount, postCashTransfer } from "./accounting/treasury";
+import { setUsdRate } from "./usd-pricing";
 import { seedDemoWarehouse, type DemoSeedResult } from "./demo-seed";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -116,6 +117,9 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
     if (sales) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: sales.id, cashAccountId: cash, amount: String(takings), date, memo: "غلّة البيع النقدي" }));
     if (running) await safe(() => postVoucher(db, tenantId, { kind: "payment", counterAccountId: running.id, cashAccountId: cash, amount: String(costs), date, memo: "إيجار وكهرباء وأجور" }));
   }
+
+  // سعر صرف جاهز في خانة التسعير (نفس سعر شراء الدولار أدناه)
+  await safe(() => setUsdRate(db, tenantId, { rate: 140, roundTo: 1 }));
 
   // صندوق دولار (للمالك): شراء دولارات من الصندوق
   const usd = await safe(() => createCashAccount(db, tenantId, { name: "صندوق الدولار", kind: "cash", currency: "USD" }));

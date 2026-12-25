@@ -9,6 +9,7 @@ import { getTenantCustomization } from "@/core/services/customization";
 import { CatalogSearch } from "@/components/catalog/CatalogSearch";
 import { HomewareCatalog } from "@/components/catalog-board/HomewareCatalog";
 import { TemplateForm } from "@/components/catalog/TemplateForm";
+import { FxRateBar } from "@/components/pricing/FxRateBar";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { Avatar, Badge, formatQty } from "@/components/ui/kit";
 import { Icon } from "@/components/shell/icons";
@@ -103,9 +104,14 @@ export default function CatalogPage({ searchParams }: { searchParams: Promise<{ 
   // «منزلي»: لوحة الأصناف بشجرة التصنيفات والباركود والوحدات والتعديل الجماعي
   if (EDITION.id === "homeware") {
     return (
-      <Suspense fallback={<Loading variant="table" />}>
-        <HomewareCatalog searchParams={searchParams as Promise<Record<string, string | string[] | undefined>>} />
-      </Suspense>
+      <div className="space-y-5">
+        <Suspense fallback={null}>
+          <FxRateBar />
+        </Suspense>
+        <Suspense fallback={<Loading variant="table" />}>
+          <HomewareCatalog searchParams={searchParams as Promise<Record<string, string | string[] | undefined>>} />
+        </Suspense>
+      </div>
     );
   }
   return (
@@ -123,6 +129,9 @@ export default function CatalogPage({ searchParams }: { searchParams: Promise<{ 
       />
       <Suspense fallback={null}>
         <SimpleGuide page="catalog" />
+      </Suspense>
+      <Suspense fallback={null}>
+        <FxRateBar />
       </Suspense>
       <Suspense fallback={<Loading />}>
         <CatalogContent searchParams={searchParams} />
