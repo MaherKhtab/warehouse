@@ -92,7 +92,8 @@ npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .
 
 **ساعات Render المجانية** (750 شهرياً) مشتركة بين كل الخدمات. تُحسب وقت اليقظة فقط، فراقبها من لوحة Render ← Billing حين تكثر الزيارات.
 
-## خيار آخر: الأقسام الثلاثة على خدمة واحدة
+## الأقسام الثلاثة على خدمة واحدة (الإعداد الحالي في render.yaml)
 
-`scripts/sections.mjs` يشغّلها كلها على خدمة وقاعدة واحدة (`render.combined.yaml`): مفيد على سيرفر واحد بذاكرة 2GB أو أكثر.
+`scripts/sections.mjs` يشغّلها كلها على خدمة وقاعدة واحدة وتبقى الخدمات المنفصلة في `render.separate.yaml`.
+أوامر الخدمة على Render: البناء `npm ci && npm run build:all`، والتشغيل `npm run db:migrate && npm run start:all`.
 على 512MB يعمل قسم إضافي واحد في الوقت نفسه، فيتأخر التنقل بين قسمين إضافيين ثواني. الروابط: `/almustawda` و`/manzili` و`/kairos-accounting`.

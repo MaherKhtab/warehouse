@@ -1,0 +1,76 @@
+# استضافة مجانية على Render (Blueprint). قاعدة البيانات على Neon المجانية (انظر DEPLOY.md).
+# للاستعمال لاحقاً (انسخه إلى render.yaml): ثلاث خدمات من نفس الكود: «المستودع» و«منزلي» و«كايروس للمحاسبة» — لكل منها رابطها وقاعدتها المستقلة وذاكرتها.
+# الخطة المجانية تنام بعد 15 دقيقة بلا زيارات، وأول زيارة بعدها تستغرق قرابة دقيقة.
+# رابط الموقع يُؤخذ تلقائياً من Render (RENDER_EXTERNAL_URL)؛ يُضبط BETTER_AUTH_URL فقط عند ربط نطاق خاص.
+services:
+  - type: web
+    name: warehouse
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    # الترحيلات الجديدة تُطبَّق تلقائياً عند كل تشغيل (لا شيء إن كانت القاعدة محدّثة)
+    startCommand: npm run db:migrate && npx next start
+    # فحص لا يلمس قاعدة البيانات (لا يمنع Neon من النوم)
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: warehouse
+
+  # «منزلي» — متاجر القطع والأدوات المنزلية. نفس الكود بإصدار homeware، وقاعدة Neon مستقلة (مشروع Neon آخر).
+  - type: web
+    name: manzili
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:migrate && npx next start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: homeware
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
+
+  # «كايروس للمحاسبة» — المحاسبة موقعاً مستقلاً للعميل الذي يطلبها وحدها. نفس الكود بإصدار accounting، وقاعدة Neon مستقلة.
+  - type: web
+    name: kairos-accounting
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:migrate && npx next start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_APP_EDITION
+        value: accounting
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
