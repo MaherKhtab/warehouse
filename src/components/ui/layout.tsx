@@ -21,7 +21,7 @@ export function PageHeader({
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 items-start gap-4">
         {icon ? (
-          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-ink-900 text-brand-300 sm:flex">
+          <span className="ph-tile hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-night text-brand-300 sm:flex">
             <Icon name={icon} className="size-6" />
           </span>
         ) : null}
@@ -54,7 +54,7 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} className={`spot scroll-mt-20 space-y-4 rounded-4xl bg-white p-5 shadow-card ring-1 ring-ink-900/[0.04] ${className}`}>
+    <section id={id} className={`spot scroll-mt-20 space-y-4 rounded-4xl bg-paper p-5 shadow-card ring-1 ring-ink-900/[0.04] ${className}`}>
       {title ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -78,7 +78,7 @@ export function Card({
 
 export function NoStoreNotice() {
   return (
-    <div className="rounded-2xl border border-dashed border-ink-300 bg-white p-8 text-center">
+    <div className="rounded-2xl border border-dashed border-ink-300 bg-paper p-8 text-center">
       <p className="text-ink-600">لا يوجد {TERMS.place} نشط.</p>
       <Link href="/stores" className="mt-3 inline-block text-sm font-medium text-ink-900 underline">
         أنشئ {TERMS.placeAcc} أو اختر واحداً
@@ -91,7 +91,7 @@ export function EmptyState({ children, icon }: { children: ReactNode; icon?: Ico
   return (
     <div className="empty-state flex flex-col items-center gap-3 rounded-xl border border-dashed border-ink-300/70 p-7 text-center text-sm text-ink-600">
       {icon ? (
-        <span className="empty-icon relative flex size-12 items-center justify-center rounded-2xl bg-ink-950 text-brand-300 shadow-lift">
+        <span className="empty-icon relative flex size-12 items-center justify-center rounded-2xl bg-night text-brand-300 shadow-lift">
           {/* هالة ثابتة حول الأيقونة (لا حركة دائمة) */}
           <span aria-hidden="true" className="absolute -inset-2 rounded-[1.25rem] ring-1 ring-brand-400/25" />
           <span aria-hidden="true" className="absolute -inset-4 rounded-4xl ring-1 ring-brand-400/10" />
@@ -144,7 +144,7 @@ function Bone({ className = "" }: { className?: string }) {
 
 function CardBones({ rows = 6, className = "" }: { rows?: number; className?: string }) {
   return (
-    <div className={`space-y-4 rounded-2xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 ${className}`}>
+    <div className={`space-y-4 rounded-2xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 ${className}`}>
       <div className="flex items-center gap-3">
         <Bone className="size-8 rounded-lg" />
         <div className="flex-1 space-y-2">
@@ -182,7 +182,7 @@ export function Loading({ variant = "split" }: { variant?: "split" | "stock" | "
       {variant === "stats" || variant === "stock" ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink-900/5">
+            <div key={i} className="flex items-center gap-3 rounded-2xl bg-paper p-4 shadow-card ring-1 ring-ink-900/5">
               <Bone className="size-9" />
               <div className="flex-1 space-y-2">
                 <Bone className="h-2.5 w-20" />

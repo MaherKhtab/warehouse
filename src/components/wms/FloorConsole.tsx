@@ -211,9 +211,9 @@ export function FloorConsole({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-ink-950 text-white">
+    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-night text-white">
       <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-        <Link href="/" className="rounded-xl px-3 py-2 text-sm text-ink-300 ring-1 ring-white/15 hover:bg-white/5">
+        <Link href="/" className="rounded-xl px-3 py-2 text-sm text-ink-600 ring-1 ring-white/15 hover:bg-white/5">
           خروج
         </Link>
         <div className="min-w-0">
@@ -238,7 +238,7 @@ export function FloorConsole({
                 setToLocationId(null);
               }}
               className={`rounded-2xl py-4 text-base font-bold transition-[transform,background-color] duration-150 active:scale-95 motion-reduce:active:scale-100 ${
-                kind === k.value ? `${k.tone} text-white shadow-lift` : "bg-white/5 text-ink-300 ring-1 ring-white/10"
+                kind === k.value ? `${k.tone} text-night shadow-lift` : "bg-white/5 text-ink-600 ring-1 ring-white/10"
               }`}
             >
               {k.label}
@@ -260,7 +260,7 @@ export function FloorConsole({
           </span>
           <CameraScanner onCode={applyScan} />
         </div>
-        <div className="rounded-2xl bg-white p-3 text-ink-900 [&_p]:text-ink-600">
+        <div className="rounded-2xl bg-paper p-3 text-ink-900 [&_p]:text-ink-600">
           <VoiceInput label="قل الحركة" hint="«استلام عشرين شريط تغليف في منطقة الاستلام»" describe={(t) => (t.trim() ? <p>{t}</p> : null)} onConfirm={applyVoice} />
         </div>
         <p role="status" aria-live="polite" className={`min-h-6 text-center text-sm ${message?.ok === false ? "text-rose-300" : "text-emerald-300"}`}>
@@ -302,7 +302,7 @@ export function FloorConsole({
                   role="radio"
                   aria-checked={on}
                   onClick={() => setUom(u.factor === 1 ? null : u)}
-                  className={`rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${on ? "bg-brand-400 text-ink-950" : "bg-white/5 text-ink-300 ring-1 ring-white/15"}`}
+                  className={`rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${on ? "bg-brand-400 text-night" : "bg-white/5 text-ink-600 ring-1 ring-white/15"}`}
                 >
                   {u.label}
                   {u.factor > 1 ? <span className="ltr-value ms-1 text-xs opacity-80">×{u.factor}</span> : null}
@@ -332,7 +332,7 @@ export function FloorConsole({
         </div>
 
         {factor > 1 ? (
-          <p className="text-center text-sm text-ink-300" aria-live="polite">
+          <p className="text-center text-sm text-ink-600" aria-live="polite">
             <span className="ltr-value">{qty} × {factor} = {baseQty}</span> حبة في الدفتر
           </p>
         ) : null}
@@ -341,7 +341,7 @@ export function FloorConsole({
           type="button"
           disabled={!ready || busy}
           onClick={() => void confirm()}
-          className="w-full rounded-2xl bg-brand-400 py-5 text-xl font-bold text-ink-950 shadow-glow transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-30 disabled:shadow-none motion-reduce:active:scale-100"
+          className="w-full rounded-2xl bg-brand-400 py-5 text-xl font-bold text-night shadow-glow transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-30 disabled:shadow-none motion-reduce:active:scale-100"
         >
           {busy ? "جارٍ التسجيل…" : kind === "count" ? "تأكيد العدد" : "تأكيد"}
         </button>

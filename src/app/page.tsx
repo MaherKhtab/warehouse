@@ -15,12 +15,11 @@ import { Stat, StatStrip } from "@/components/ui/kit";
 import { listLocations } from "@/core/services/locations";
 import { SeedDemo } from "@/components/dashboard/SeedDemo";
 
-/** أرقام المسرح من نفس لقطة الدفتر، دون أي رقم مختلق. */
 import { LowStockAlert } from "@/components/stock/LowStockAlert";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { Loading, PageHeader } from "@/components/ui/layout";
-import { Exploded } from "@/components/schematic/Exploded";
-import { stockLayers } from "@/core/schematic/dashboard";
+import { LiveFlow } from "@/components/flow/LiveFlow";
+import { stockFlow, stockStamp } from "@/core/flow/models";
 import { getSession, getStoreContext, isPlatformAdmin } from "@/server/auth/session";
 import { getUiMode } from "@/server/ui-mode";
 
@@ -35,8 +34,8 @@ const ACTIONS: readonly { href: string; title: string; text: string; icon: IconN
 
 // الوضع البسيط: المهام اليومية بكلمات يقولها صاحب المخزن نفسه، كل زر يفتح النموذج الصحيح جاهزاً.
 const TASKS: readonly { href: string; title: string; text: string; icon: IconName; tone: string }[] = [
-  { href: "/stock?kind=receipt#movement-form", title: "وصلتني بضاعة", text: "سجّل ما استلمته من المورد", icon: "box", tone: "bg-brand-500 text-white" },
-  { href: "/stock?kind=issue#movement-form", title: "بعت أو صرفت", text: "سجّل ما خرج من المخزن", icon: "truck", tone: "bg-ink-900 text-white" },
+  { href: "/stock?kind=receipt#movement-form", title: "وصلتني بضاعة", text: "سجّل ما استلمته من المورد", icon: "box", tone: "bg-gold text-night" },
+  { href: "/stock?kind=issue#movement-form", title: "بعت أو صرفت", text: "سجّل ما خرج من المخزن", icon: "truck", tone: "bg-night text-white" },
   { href: "/stock?kind=transfer#movement-form", title: "نقلت بضاعة لمكان آخر", text: "من رف إلى رف أو لمستودع آخر", icon: "arrow", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
   { href: "/stock?kind=count#movement-form", title: "عددت المخزون", text: "اكتب ما وجدته، والفرق يُحسب وحده", icon: "tasks", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
   { href: "/catalog", title: "أضف صنفاً أو ابحث عنه", text: "اسمه وسعره وباركوده", icon: "catalog", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
@@ -45,8 +44,8 @@ const TASKS: readonly { href: string; title: string; text: string; icon: IconNam
 
 // «منزلي»: نفس المهام بلغة متجر الأدوات المنزلية.
 const HOME_TASKS: readonly (typeof TASKS)[number][] = [
-  { href: "/stock?kind=receipt#movement-form", title: "وصلتني بضاعة", text: "سجّل ما استلمته من المورد", icon: "box", tone: "bg-brand-500 text-white" },
-  { href: "/stock?kind=issue#movement-form", title: "بعت لزبون", text: "طنجرة، طقم، أو جهاز برقمه", icon: "tag", tone: "bg-ink-900 text-white" },
+  { href: "/stock?kind=receipt#movement-form", title: "وصلتني بضاعة", text: "سجّل ما استلمته من المورد", icon: "box", tone: "bg-gold text-night" },
+  { href: "/stock?kind=issue#movement-form", title: "بعت لزبون", text: "طنجرة، طقم، أو جهاز برقمه", icon: "tag", tone: "bg-night text-white" },
   { href: "/stock?kind=transfer#movement-form", title: "نقلت لصالة العرض أو لفرع", text: "من مخزن الكراتين إلى الرف أو الفرع", icon: "arrow", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
   { href: "/stock?kind=count#movement-form", title: "عددت رفاً", text: "اكتب ما وجدته، والفرق يُحسب وحده", icon: "tasks", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
   { href: "/catalog", title: "أضف صنفاً أو طقماً", text: "بألوانه وسعاته وباركوده", icon: "catalog", tone: "bg-canvas text-ink-900 ring-1 ring-ink-900/10" },
@@ -57,7 +56,7 @@ function TaskCard({ href, title, text, icon, tone }: (typeof TASKS)[number]) {
   return (
     <Link
       href={href}
-      className="spot spot-lift group flex items-center gap-4 rounded-2xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 hover:ring-brand-400/60"
+      className="spot spot-lift group flex items-center gap-4 rounded-2xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 hover:ring-brand-400/60"
     >
       <span className={`flex size-14 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105 motion-reduce:group-hover:scale-100 ${tone}`}>
         <Icon name={icon} className="size-7" />
@@ -74,16 +73,16 @@ function ActionCard({ href, title, text, icon }: { href: string; title: string; 
   return (
     <Link
       href={href}
-      className="group relative flex flex-col gap-3 rounded-2xl bg-white p-5 shadow-card ring-1 ring-ink-900/5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group relative flex flex-col gap-3 rounded-2xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <span className="flex size-10 items-center justify-center rounded-xl bg-ink-900 text-brand-300 transition-colors duration-300 group-hover:bg-brand-400 group-hover:text-ink-950">
+      <span className="flex size-10 items-center justify-center rounded-xl bg-night text-brand-300 transition-colors duration-300 group-hover:bg-brand-400 group-hover:text-night">
         <Icon name={icon} />
       </span>
       <span className="font-semibold text-ink-900">{title}</span>
       <span className="text-sm leading-relaxed text-ink-600">{text}</span>
       <Icon
         name="arrow"
-        className="absolute end-5 top-6 size-4 text-ink-300 transition-[translate,color] duration-300 group-hover:text-ink-700 rtl:group-hover:-translate-x-1 ltr:rotate-180 ltr:group-hover:translate-x-1 motion-reduce:transition-none"
+        className="absolute end-5 top-6 size-4 text-ink-400 transition-[translate,color] duration-300 group-hover:text-ink-700 rtl:group-hover:-translate-x-1 ltr:rotate-180 ltr:group-hover:translate-x-1 motion-reduce:transition-none"
       />
     </Link>
   );
@@ -153,10 +152,10 @@ async function Dashboard() {
           <Stat icon="box" tone={lowStock.length ? "amber" : "emerald"} label="تحت حد إعادة الطلب" value={lowStock.length} hint={lowStock.length ? "تحتاج توريداً" : "كل الأرصدة فوق حدها"} />
         </StatStrip>
       ) : null}
-      {/* المخطط المفكَّك: مواقعك، حركتك، دفترك — بأرقام اليوم */}
+      {/* «التدفّق الحيّ»: من أين دخلت البضاعة وإلى أين خرجت — بأرقام الدفتر */}
       {!empty ? (
-        <section aria-label={`مخطط ${TERMS.yourPlace}`} className="sheet rounded-[var(--radius-4xl)] p-4 sm:p-8">
-          <Exploded layers={stockLayers(data, lowStock.length, home ? "المتجر" : "المستودع")} caption={`مخطط ${TERMS.yourPlace}: المواقع والحركة والدفتر`} stamp="من دفتر اليوم" />
+        <section aria-label={`تدفّق ${TERMS.yourPlace}`} className="rounded-[var(--radius-4xl)] bg-night p-4 shadow-card sm:p-8">
+          <LiveFlow model={stockFlow(data, home)} caption={`تدفّق ${TERMS.yourPlace}: ما دخل وما خرج وما بقي`} stamp={stockStamp(data)} className="mx-auto max-w-[46rem]" />
         </section>
       ) : null}
       {!simple ? <LowStockAlert rows={lowStock} compact /> : null}

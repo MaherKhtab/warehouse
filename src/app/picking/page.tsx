@@ -53,10 +53,10 @@ async function PickingContent() {
                       <li
                         key={l.id}
                         className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ring-1 transition-colors ${
-                          l.pickedAt ? "bg-emerald-50/60 ring-emerald-600/10" : "bg-white ring-ink-900/10"
+                          l.pickedAt ? "bg-emerald-50/60 ring-emerald-600/10" : "bg-paper ring-ink-900/10"
                         }`}
                       >
-                        <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${l.pickedAt ? "bg-emerald-600 text-white" : "bg-ink-900 text-brand-300"}`}>
+                        <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${l.pickedAt ? "bg-emerald-600 text-night" : "bg-night text-brand-300"}`}>
                           {l.pickedAt ? "✓" : l.sequence}
                         </span>
                         <Code>{l.path}</Code>

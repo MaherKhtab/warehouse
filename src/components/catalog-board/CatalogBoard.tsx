@@ -41,8 +41,8 @@ const TONES: Record<CategoryTone, string> = {
   emerald: "bg-emerald-500/10 text-emerald-600",
   violet: "bg-violet-500/10 text-violet-600",
   rose: "bg-rose-500/10 text-rose-600",
-  teal: "bg-teal-500/10 text-teal-600",
-  orange: "bg-orange-500/10 text-orange-600",
+  teal: "bg-teal-500/10 text-teal-300",
+  orange: "bg-orange-500/10 text-orange-300",
   slate: "bg-ink-900/5 text-ink-600",
 };
 
@@ -216,9 +216,9 @@ export function CatalogBoard({
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)] [&>*]:min-w-0">
+      <div className="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:grid-cols-[16.5rem_minmax(0,1fr)] [&>*]:min-w-0">
         {/* ── شجرة التصنيفات ── */}
-        <nav aria-label="التصنيفات" className="self-start rounded-3xl bg-white p-3 shadow-card ring-1 ring-ink-900/5 lg:sticky lg:top-20">
+        <nav aria-label="التصنيفات" className="self-start rounded-3xl bg-paper p-3 shadow-card ring-1 ring-ink-900/5 lg:sticky lg:top-20">
           <p className="px-2 pb-2 pt-1 text-xs font-semibold text-ink-400">التصنيفات</p>
           <ul className="space-y-0.5">
             <li>
@@ -277,7 +277,7 @@ export function CatalogBoard({
 
         <div className="space-y-5">
           {/* ── الجدول ── */}
-          <section aria-label="قائمة الأصناف" className="overflow-hidden rounded-3xl bg-white shadow-card ring-1 ring-ink-900/5">
+          <section aria-label="قائمة الأصناف" className="overflow-hidden rounded-3xl bg-paper shadow-card ring-1 ring-ink-900/5">
             <div className="flex flex-wrap items-center gap-2 border-b border-ink-900/5 px-4 py-3">
               {activeCat ? (
                 <Link href={hrefFor(filter, { category: "" })} className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-500/20 hover:bg-brand-500/15">
@@ -335,7 +335,7 @@ export function CatalogBoard({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-sm">
+                <table className="w-full min-w-[36rem] text-sm">
                   <thead>
                     <tr className="text-start text-xs text-ink-400">
                       <th className="w-9 py-2.5 ps-4">
@@ -352,7 +352,7 @@ export function CatalogBoard({
                       </th>
                       <th className="py-2.5 text-start font-medium">الصنف</th>
                       <th className="py-2.5 text-start font-medium">الباركود</th>
-                      <th className="py-2.5 text-start font-medium">الوحدات</th>
+                      <th className="hidden py-2.5 text-start font-medium 2xl:table-cell">الوحدات</th>
                       <th className="py-2.5 text-end font-medium">الكمية</th>
                       <th className="py-2.5 text-end font-medium">سعر البيع</th>
                       <th className="py-2.5 pe-4 text-end font-medium">الحالة</th>
@@ -390,7 +390,7 @@ export function CatalogBoard({
                             ) : null}
                             <span className="ltr-value block font-mono text-[10px] tracking-wider text-ink-400">{r.barcode ?? r.sku}</span>
                           </td>
-                          <td className="py-3">
+                          <td className="hidden 2xl:table-cell py-3">
                             <span className="flex min-w-[7.5rem] flex-wrap gap-1">
                               <span className="whitespace-nowrap rounded-md bg-ink-900/[0.05] px-1.5 py-0.5 text-[11px] text-ink-700">{r.unitLabel}</span>
                               {r.uoms.map((u) => (
@@ -433,7 +433,7 @@ export function CatalogBoard({
 
           <div className="grid gap-5 xl:grid-cols-2">
             {/* ── معاينة ملصقات الباركود ── */}
-            <section aria-labelledby="labels-preview" className="rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5">
+            <section aria-labelledby="labels-preview" className="rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 id="labels-preview" className="font-bold text-ink-900">
                   معاينة ملصقات الباركود
@@ -448,7 +448,7 @@ export function CatalogBoard({
               {previewLabels.length ? (
                 <div className="grid grid-cols-3 gap-3">
                   {previewLabels.map((r) => (
-                    <figure key={r.variantId} className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-ink-900/15 bg-white px-2 py-2.5 text-center">
+                    <figure key={r.variantId} className="flex flex-col items-center gap-1 label-paper rounded-xl border border-dashed border-ink-900/15 bg-paper px-2 py-2.5 text-center">
                       <figcaption className="line-clamp-2 min-h-[2.2em] text-[11px] font-semibold leading-tight text-ink-900">{r.name}</figcaption>
                       {r.svg ? <div className="hw-label-code" aria-hidden="true" dangerouslySetInnerHTML={{ __html: r.svg }} /> : null}
                       <span className="ltr-value font-mono text-[9px] tracking-wider text-ink-500">{r.barcode ?? r.sku}</span>
@@ -466,7 +466,7 @@ export function CatalogBoard({
             </section>
 
             {/* ── تعديل الأسعار جماعياً ── */}
-            <section id="prices" aria-labelledby="prices-title" className="scroll-mt-24 rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-900/5">
+            <section id="prices" aria-labelledby="prices-title" className="scroll-mt-24 rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 id="prices-title" className="font-bold text-ink-900">
                   تعديل الأسعار جماعياً
@@ -488,7 +488,7 @@ export function CatalogBoard({
                       value={percent}
                       onChange={(e) => setPercent(e.target.value)}
                       aria-label="النسبة المئوية (سالبة للخصم)"
-                      className="ltr-value w-16 rounded-lg border border-ink-900/10 bg-white px-2 py-1 text-center font-bold text-brand-600 focus:border-brand-500 focus:outline-none"
+                      className="ltr-value w-16 rounded-lg border border-ink-900/10 bg-paper px-2 py-1 text-center font-bold text-brand-600 focus:border-brand-500 focus:outline-none"
                     />
                     <span>% مع التقريب لأقرب</span>
                     <select
@@ -496,7 +496,7 @@ export function CatalogBoard({
                       value={String(roundTo)}
                       onChange={(e) => setRoundTo(Number(e.target.value) as RoundingStep)}
                       aria-label="خطوة التقريب"
-                      className="ltr-value rounded-lg border border-ink-900/10 bg-white px-2 py-1 font-bold text-brand-600 focus:border-brand-500 focus:outline-none"
+                      className="ltr-value rounded-lg border border-ink-900/10 bg-paper px-2 py-1 font-bold text-brand-600 focus:border-brand-500 focus:outline-none"
                     >
                       {ROUNDING_STEPS.map((s) => (
                         <option key={s} value={s}>
@@ -542,7 +542,7 @@ export function CatalogBoard({
       {/* ── شريط الإجراءات العائم ── */}
       {chosen.length > 0 ? (
         <div className="hw-bulkbar fixed inset-x-0 bottom-20 z-30 flex justify-center px-3 lg:bottom-6" role="toolbar" aria-label="إجراءات الأصناف المحددة">
-          <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl bg-[var(--hw-navy-900,#0a1a35)] p-1.5 text-sm text-white shadow-lift ring-1 ring-white/10">
+          <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl bg-night p-1.5 text-sm text-white shadow-lift ring-1 ring-white/10">
             <span className="flex items-center gap-2 px-2">
               <span className="ltr-value flex size-7 items-center justify-center rounded-lg bg-brand-500 font-bold">{chosen.length}</span>
               <span className="whitespace-nowrap text-white/80">أصناف محددة</span>
@@ -559,7 +559,7 @@ export function CatalogBoard({
                 </button>
               </>
             ) : null}
-            <Link href={labelsHref(chosenIds)} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-400 px-3.5 py-2 font-semibold text-ink-950 hover:bg-brand-300">
+            <Link href={labelsHref(chosenIds)} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-400 px-3.5 py-2 font-semibold text-night hover:bg-brand-300">
               <Icon name="printer" className="size-4" />
               طباعة {chosen.length} ملصقات باركود
             </Link>
@@ -572,7 +572,7 @@ export function CatalogBoard({
 
       {/* ── نافذة صنف جديد ── */}
       {canManage && newItemForm ? (
-        <dialog ref={newDialog} className="hw-dialog m-auto w-[min(34rem,calc(100vw-2rem))] rounded-3xl bg-white p-0 shadow-lift backdrop:bg-ink-950/50" aria-labelledby="new-item-title">
+        <dialog ref={newDialog} className="hw-dialog m-auto w-[min(34rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 shadow-lift backdrop:bg-black/50" aria-labelledby="new-item-title">
           <div className="flex items-center justify-between border-b border-ink-900/5 px-5 py-4">
             <h2 id="new-item-title" className="font-bold text-ink-900">
               صنف جديد
@@ -592,7 +592,7 @@ export function CatalogBoard({
 
       {/* ── نافذة النقل لتصنيف آخر ── */}
       {canManage ? (
-        <dialog ref={moveDialog} className="hw-dialog m-auto w-[min(28rem,calc(100vw-2rem))] rounded-3xl bg-white p-0 shadow-lift backdrop:bg-ink-950/50" aria-labelledby="move-title">
+        <dialog ref={moveDialog} className="hw-dialog m-auto w-[min(28rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 shadow-lift backdrop:bg-black/50" aria-labelledby="move-title">
           <form onSubmit={moveForm.onSubmit} className="space-y-4 p-5">
             <div className="flex items-center justify-between">
               <h2 id="move-title" className="font-bold text-ink-900">

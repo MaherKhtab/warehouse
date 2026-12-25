@@ -12,7 +12,7 @@ export function PresetSummary({ preset }: { preset: SectorPreset }) {
   const t = preset.terminology;
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <section className="rounded-xl border border-ink-200 bg-white p-4">
+      <section className="rounded-xl border border-ink-200 bg-paper p-4">
         <h3 className="mb-3 font-semibold">الميزات</h3>
         <ul className="space-y-1.5 text-sm">
           {features.map(([key, on]) => (
@@ -24,7 +24,7 @@ export function PresetSummary({ preset }: { preset: SectorPreset }) {
         </ul>
       </section>
 
-      <section className="rounded-xl border border-ink-200 bg-white p-4">
+      <section className="rounded-xl border border-ink-200 bg-paper p-4">
         <h3 className="mb-3 font-semibold">المصطلحات</h3>
         <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
           <dt className="text-ink-500">قالب المنتج</dt>
@@ -47,7 +47,7 @@ export function PresetSummary({ preset }: { preset: SectorPreset }) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-ink-200 bg-white p-4">
+      <section className="rounded-xl border border-ink-200 bg-paper p-4">
         <h3 className="mb-3 font-semibold">الحقول التخصصية (JSONB)</h3>
         <ul className="space-y-1 text-sm">
           {getActiveFields(preset).map((f) => (

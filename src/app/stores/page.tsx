@@ -71,9 +71,7 @@ async function FirstRun() {
   const stores = await listUserStores(await getDatabase(), session.user.id);
   if (stores.length > 0) return null;
   return (
-    <section aria-label="ابدأ في ثلاث خطوات" className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift ring-1 ring-white/5 sm:p-7">
-      <div aria-hidden="true" className="dock-floor pointer-events-none absolute inset-0 opacity-50" />
-      <div aria-hidden="true" className="pointer-events-none absolute -top-24 end-[-4rem] size-72 rounded-full bg-brand-400/20 blur-3xl" />
+    <section aria-label="ابدأ في ثلاث خطوات" className="relative overflow-hidden rounded-3xl bg-night p-6 text-white shadow-lift ring-1 ring-white/5 sm:p-7">
       <div className="relative space-y-5">
         <p className="headline text-xl font-bold">
           <span>أهلاً {session.user.name.trim().split(/\s+/)[0]}،</span> <span className="text-brand-300">{TERMS.yourPlace} جاهز خلال ثوانٍ.</span>
@@ -81,13 +79,13 @@ async function FirstRun() {
         <ol className="stagger grid gap-3 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="flex gap-3 rounded-2xl bg-white/[0.05] p-4 ring-1 ring-white/10">
-              <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-ink-950">
+              <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-night">
                 <Icon name={s.icon} className="size-5" />
-                <span className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-ink-950">{i + 1}</span>
+                <span className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-paper text-[10px] font-bold text-ink-950">{i + 1}</span>
               </span>
               <span>
                 <span className="block text-sm font-semibold">{s.title}</span>
-                <span className="block text-xs leading-relaxed text-ink-300">{s.text}</span>
+                <span className="block text-xs leading-relaxed text-ink-600">{s.text}</span>
               </span>
             </li>
           ))}

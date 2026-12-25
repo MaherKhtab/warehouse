@@ -45,7 +45,7 @@ async function LpnContent() {
             ) : (
               <ul className="stagger grid gap-3 md:grid-cols-2">
                 {lpns.map((l) => (
-                  <li key={l.id} className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-ink-900/10">
+                  <li key={l.id} className="space-y-2 rounded-2xl bg-paper p-3 ring-1 ring-ink-900/10">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="ltr-value truncate font-mono text-sm font-semibold">{l.code}</p>

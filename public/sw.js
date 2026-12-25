@@ -20,7 +20,7 @@
 // الترويسة X-App-Origin (next.config.ts)؛ صفحة HTML بلا هذه العلامة لا تُخزن أبداً، وإن كانت للصفحة
 // نسخة محفوظة تُعرض النسخة فوراً بدلها.
 
-const VERSION = "v3"; // v3: لا يُخزَّن ولا يُقدَّم إلا ما جاء من التطبيق نفسه (لا صفحة إيقاظ الاستضافة)
+const VERSION = "v4"; // v4: الهوية الليلية (تُمسح الصفحات المخزّنة بالشكل القديم). منذ v3 لا يُخزَّن إلا ما جاء من التطبيق نفسه
 const STATIC_CACHE = `wh-static-${VERSION}`;
 const PAGES_CACHE = `wh-pages-${VERSION}`;
 const META_CACHE = `wh-meta-${VERSION}`;

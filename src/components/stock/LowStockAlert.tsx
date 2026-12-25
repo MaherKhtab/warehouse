@@ -22,7 +22,7 @@ export function LowStockAlert({ rows, compact = false }: { rows: readonly LowSto
       className="rounded-2xl border border-amber-300/70 bg-amber-50 p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="low-stock-title" className="flex items-center gap-2 font-semibold text-amber-950">
+        <h2 id="low-stock-title" className="flex items-center gap-2 font-semibold text-amber-900">
           <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-amber-400 text-sm text-amber-950">
             !
           </span>

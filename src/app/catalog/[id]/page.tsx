@@ -72,24 +72,22 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> الكتالوج
       </Link>
 
-      <header className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift sm:p-8">
-        <div className="dock-floor pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
-        <div aria-hidden="true" className="pointer-events-none absolute -top-24 end-[-5rem] size-72 rounded-full bg-brand-400/15 blur-3xl" />
+      <header className="relative overflow-hidden rounded-3xl bg-night p-6 text-white shadow-lift sm:p-8">
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {t.category ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-300">{t.category}</span> : null}
-              {t.brand ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-300">{t.brand}</span> : null}
+              {t.category ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-600">{t.category}</span> : null}
+              {t.brand ? <span className="rounded-full bg-white/10 px-2.5 py-1 text-ink-600">{t.brand}</span> : null}
               {t.trackLot ? <span className="rounded-full bg-violet-400/15 px-2.5 py-1 text-violet-200">تشغيلة وصلاحية</span> : null}
               {t.trackSerial ? <span className="rounded-full bg-sky-400/15 px-2.5 py-1 text-sky-200">رقم تسلسلي</span> : null}
               {t.isKit ? <span className="rounded-full bg-brand-400/15 px-2.5 py-1 text-brand-300">طقم</span> : null}
             </div>
             <h1 className="text-2xl font-bold sm:text-3xl">{t.name}</h1>
-            <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-300">
+            <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-600">
               <AttributeList preset={preset} attributes={t.attributes} level="template" />
             </div>
             {templateValues.has(t.id) ? (
-              <CustomValueList form="template" fields={customization.customFields} values={templateValues.get(t.id)} className="bg-white/10 text-ink-200" />
+              <CustomValueList form="template" fields={customization.customFields} values={templateValues.get(t.id)} className="bg-white/10 text-ink-800" />
             ) : null}
           </div>
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10">
@@ -98,7 +96,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
               { k: term.variantPlural, v: String(variants.length), s: "نسخة" },
               { k: tBasePrice && tBasePrice.label !== tBasePrice.defaultLabel ? tBasePrice.label : "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
             ].map((x) => (
-              <div key={x.k} className="bg-ink-950/80 px-4 py-3">
+              <div key={x.k} className="bg-night/85 px-4 py-3">
                 <dt className="text-[11px] text-ink-400">{x.k}</dt>
                 <dd className="ltr-value text-xl font-bold tabular-nums">{x.v}</dd>
                 <dd className="text-[11px] text-ink-400">{x.s}</dd>

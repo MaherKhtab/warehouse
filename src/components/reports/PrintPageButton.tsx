@@ -5,7 +5,7 @@ export function PrintPageButton({ label = "طباعة التقرير" }: { label
     <button
       type="button"
       onClick={() => window.print()}
-      className="rounded-xl bg-ink-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-ink-800"
+      className="rounded-xl bg-night px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-ink-100"
     >
       {label}
     </button>

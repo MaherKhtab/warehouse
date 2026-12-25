@@ -124,7 +124,7 @@ export function CameraScanner({ onCode, label = "مسح بالكاميرا" }: {
         }}
         aria-label={label}
         title={label}
-        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-ink-700 ring-1 ring-ink-900/10 transition-colors hover:ring-ink-900/25"
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-paper text-ink-700 ring-1 ring-ink-900/10 transition-colors hover:ring-ink-900/25"
       >
         <CameraIcon />
       </button>
@@ -137,7 +137,7 @@ export function CameraScanner({ onCode, label = "مسح بالكاميرا" }: {
         ref={dialogRef}
         onClose={() => setOpen(false)}
         aria-label="المسح بالكاميرا"
-        className="dialog-pop m-auto w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-3xl bg-ink-950 p-0 text-white shadow-2xl backdrop:bg-ink-950/60"
+        className="dialog-pop m-auto w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-3xl bg-night p-0 text-white shadow-2xl backdrop:bg-black/60"
       >
         <div className="space-y-3 p-4">
           <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-black">
@@ -145,7 +145,7 @@ export function CameraScanner({ onCode, label = "مسح بالكاميرا" }: {
             {/* إطار التصويب */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-[12%] top-1/2 h-1/3 -translate-y-1/2 rounded-xl ring-2 ring-brand-400/80" />
           </div>
-          <p className="text-sm text-ink-300" role="status">
+          <p className="text-sm text-ink-600" role="status">
             {message}
           </p>
           <button

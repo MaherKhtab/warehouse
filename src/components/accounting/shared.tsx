@@ -37,7 +37,7 @@ export function AccountingTabs({ level, isOwner, current }: { level: UiLevel; is
             href={t.href}
             aria-current={active ? "page" : undefined}
             className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-sm transition-colors ${
-              active ? "bg-brand-600 font-semibold text-white" : "text-ink-600 hover:bg-ink-900/5 hover:text-ink-900"
+              active ? "bg-gold font-semibold text-night" : "text-ink-600 hover:bg-ink-900/5 hover:text-ink-900"
             }`}
           >
             {t.label}
@@ -105,7 +105,7 @@ export function WhatsAppLink({ href, label = "واتساب", size = "sm" }: { hr
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center gap-1.5 rounded-xl bg-[#25D366]/10 font-medium text-[#0b7a3b] ring-1 ring-[#25D366]/30 transition-colors hover:bg-[#25D366]/20 ${
+      className={`inline-flex items-center gap-1.5 rounded-xl bg-[#25D366]/10 font-medium text-[#7be8a6] ring-1 ring-[#25D366]/30 transition-colors hover:bg-[#25D366]/20 ${
         size === "xs" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"
       }`}
     >
@@ -127,5 +127,5 @@ export function StatusPill({ tone, children }: { tone: "emerald" | "amber" | "ro
     brand: "bg-brand-500/10 text-brand-700 ring-brand-600/20",
     neutral: "bg-ink-900/5 text-ink-700 ring-ink-900/10",
   } as const;
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${tones[tone]}`}>{children}</span>;
 }

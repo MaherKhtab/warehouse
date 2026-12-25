@@ -156,7 +156,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
                           {u.cards} صنف · <Qty value={u.units} className="font-medium text-ink-700" /> وحدة
                         </span>
                       ) : (
-                        <span className="text-xs text-ink-300">فارغ</span>
+                        <span className="text-xs text-ink-400">فارغ</span>
                       )}
                     </Link>
                   </li>

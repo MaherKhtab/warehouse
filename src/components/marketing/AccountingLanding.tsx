@@ -1,46 +1,22 @@
-// الصفحة العامة لـ«كايروس للمحاسبة»: يوم محل مرسوماً مفكَّكاً (الفاتورة ← الصناديق ← الدفتر).
-// الأرقام مثال توضيحي مكتوب عليه ذلك صراحة.
-import type { SchematicLayer } from "@/components/schematic/Exploded";
+// الصفحة العامة لـ«كايروس للمحاسبة»: شهر محل كتدفّق نقدي. الأرقام مثال توضيحي مكتوب عليه ذلك صراحة،
+// ومتوازنة: 3,110,000 داخل − 1,960,000 خارج = 1,150,000 في الصندوق.
+import type { FlowModel } from "@/core/flow/geometry";
 import { LandingFrame } from "./LandingFrame";
 
-const LAYERS: readonly SchematicLayer[] = [
-  {
-    id: "invoice",
-    title: "فاتورة البيع",
-    figure: "65,000",
-    note: "تُطبع أو تُرسل بواتساب؛ قطعتان من صنف وإبريق وخصم.",
-    shapes: [
-      { kind: "line", weight: 0.95, accent: true },
-      { kind: "line", weight: 0.55 },
-      { kind: "line", weight: 0.3 },
-      { kind: "line", weight: 1, accent: true },
-    ],
-  },
-  {
-    id: "cash",
-    title: "الصناديق بالعملتين",
-    figure: "$1,250",
-    note: "الليرة والدولار كلٌّ في صندوقه، وقيمة الدولار تُحدَّث بسعر اليوم.",
-    shapes: [
-      { kind: "coins", count: 8 },
-      { kind: "coins", count: 5 },
-      { kind: "coins", count: 3 },
-      { kind: "box", h: 34, tag: "شيك", accent: true },
-    ],
-  },
-  {
-    id: "books",
-    title: "الدفاتر",
-    figure: "+12,400",
-    note: "كل عملية قيد متوازن، والأرباح وفرق الصرف تُحسب وحدها.",
-    shapes: [
-      { kind: "line", weight: 0.8 },
-      { kind: "line", weight: 0.8, accent: true },
-      { kind: "line", weight: 0.45 },
-      { kind: "line", weight: 0.45, accent: true },
-    ],
-  },
-];
+const FLOW: FlowModel = {
+  inputs: [
+    { label: "مبيعات نقدية", value: 1_850_000 },
+    { label: "تحصيل ديون", value: 940_000 },
+    { label: "أقساط", value: 320_000 },
+  ],
+  outputs: [
+    { label: "موردون", value: 1_200_000 },
+    { label: "رواتب", value: 350_000 },
+    { label: "مصاريف", value: 410_000 },
+  ],
+  center: { value: "1,150,000", label: "ل.س باقية في الصندوق" },
+  bars: [42, 55, 48, 61, 58, 73, 69, 80, 76, 91, 84, 100],
+};
 
 export function AccountingLanding() {
   return (
@@ -51,8 +27,8 @@ export function AccountingLanding() {
         accent: "بالليرة والدولار.",
         lead: "بِع بالباركود أو بصوتك، واعرف كم في صندوقك وكم لك على الزبائن، وذكّرهم بالأقساط والشيكات بواتساب.",
         stamp: "أرقام مثال توضيحي",
-        caption: "يوم محل مفكَّكاً: الفاتورة ثم الصناديق ثم الدفاتر",
-        layers: LAYERS,
+        caption: "شهر محل: ما دخل الصندوق وما خرج منه وما بقي",
+        flow: FLOW,
         specsTitle: "بُني لمحلات تعمل بالعملتين",
         specs: [
           { title: "الليرة والدولار معاً", text: "لكل عملة صندوقها، والصرافة بينهما، وإعادة التقييم بسعر اليوم." },

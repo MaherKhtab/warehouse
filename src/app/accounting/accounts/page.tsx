@@ -46,7 +46,7 @@ async function AccountsContent() {
                 </td>
                 <td className={`${table.td} text-ink-500`}>{ACCOUNT_TYPE_LABELS[a.type]}</td>
                 <td className={`${table.td} ${a.isGroup ? "font-semibold" : ""}`}>
-                  {Number(a.balance) ? <Amount value={a.balance} decimals={d} tone="auto" /> : <span className="text-ink-300">—</span>}
+                  {Number(a.balance) ? <Amount value={a.balance} decimals={d} tone="auto" /> : <span className="text-ink-400">—</span>}
                 </td>
                 <td className={table.td}>
                   {isOwner && !a.systemKey ? (

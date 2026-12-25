@@ -57,7 +57,7 @@ async function ShippingContent() {
                     </p>
                     <ul className="grid gap-2 sm:grid-cols-2">
                       {q.map((r, i) => (
-                        <li key={r.carrierId} className={`pop-in flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ring-1 ${i === 0 ? "bg-emerald-50 ring-emerald-600/20" : "bg-white ring-ink-900/10"}`} style={{ animationDelay: `${i * 60}ms` }}>
+                        <li key={r.carrierId} className={`pop-in flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ring-1 ${i === 0 ? "bg-emerald-50 ring-emerald-600/20" : "bg-paper ring-ink-900/10"}`} style={{ animationDelay: `${i * 60}ms` }}>
                           <span className="min-w-0">
                             <span className="block truncate font-medium">{r.name}</span>
                             <span className="text-xs text-ink-500">

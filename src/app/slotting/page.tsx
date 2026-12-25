@@ -33,7 +33,7 @@ async function SlottingContent() {
         ) : (
           <ul className="stagger space-y-3">
             {plan.moves.map((m) => (
-              <li key={`${m.variantId}-${m.fromLocationId}`} className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-ink-900/10">
+              <li key={`${m.variantId}-${m.fromLocationId}`} className="space-y-2 rounded-2xl bg-paper p-3 ring-1 ring-ink-900/10">
                 <div className="flex flex-wrap items-center gap-2">
                   <Code muted>{m.sku}</Code>
                   <span className="min-w-0 flex-1 truncate text-sm">{m.name}</span>
@@ -53,7 +53,7 @@ async function SlottingContent() {
                   <span className="absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-ink-300 text-[10px] font-bold text-white rtl:translate-x-1/2 ltr:-translate-x-1/2" style={{ insetInlineStart: `${((m.fromRank - 1) / Math.max(plan.slots - 1, 1)) * 100}%` }} aria-hidden="true">
                     {m.fromRank}
                   </span>
-                  <span className="pop-in absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-brand-400 text-[11px] font-bold text-ink-950 shadow-glow rtl:translate-x-1/2 ltr:-translate-x-1/2" style={{ insetInlineStart: `${((m.toRank - 1) / Math.max(plan.slots - 1, 1)) * 100}%` }} aria-hidden="true">
+                  <span className="pop-in absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-brand-400 text-[11px] font-bold text-night shadow-glow rtl:translate-x-1/2 ltr:-translate-x-1/2" style={{ insetInlineStart: `${((m.toRank - 1) / Math.max(plan.slots - 1, 1)) * 100}%` }} aria-hidden="true">
                     {m.toRank}
                   </span>
                 </div>

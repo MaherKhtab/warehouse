@@ -60,9 +60,9 @@ export async function SimpleGuide({ page }: { page: GuidePage }) {
   if ((await getUiMode()) !== "simple") return null;
   const g = GUIDES[page];
   return (
-    <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-white p-4 ring-1 ring-ink-900/10 sm:p-5">
+    <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-paper p-4 ring-1 ring-ink-900/10 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-ink-950">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-night">
           <Icon name={g.icon} className="size-5" />
         </span>
         <div className="min-w-0 space-y-3">
@@ -70,7 +70,7 @@ export async function SimpleGuide({ page }: { page: GuidePage }) {
           <ol className="grid gap-2 md:grid-cols-3">
             {g.steps.map((step, i) => (
               <li key={i} className="flex gap-2 text-sm leading-relaxed text-ink-700">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-ink-900 text-xs font-bold text-brand-300">{i + 1}</span>
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-night text-xs font-bold text-brand-300">{i + 1}</span>
                 <span>{step}</span>
               </li>
             ))}

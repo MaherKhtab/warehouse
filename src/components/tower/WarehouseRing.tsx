@@ -72,7 +72,7 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
               aria-hidden="true"
             >
               <span
-                className="absolute rounded-[2px] bg-brand-300 shadow-[0_0_0.6cqw_rgb(45_212_191/0.55)]"
+                className="absolute rounded-[2px] bg-brand-300 shadow-[0_0_0.6cqw_rgb(var(--brand-glow-rgb)/0.55)]"
                 style={{
                   width: `${layout.parcel}cqw`,
                   height: `${layout.parcel}cqw`,
@@ -86,7 +86,7 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
 
         {/* المركز: الطلبات قيد التنفيذ وحالة الدفتر */}
         <div
-          className="absolute flex flex-col items-center justify-center rounded-full bg-ink-900/80 text-center ring-1 ring-white/10"
+          className="absolute flex flex-col items-center justify-center rounded-full bg-night/85 text-center ring-1 ring-white/10"
           style={{
             width: `${layout.coreRadius * 2}cqw`,
             height: `${layout.coreRadius * 2}cqw`,
@@ -94,7 +94,7 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
             top: `${50 - layout.coreRadius}cqw`,
           }}
         >
-          <span className="text-[max(10px,2.2cqw)] text-ink-300">طلبات قيد التنفيذ</span>
+          <span className="text-[max(10px,2.2cqw)] text-ink-600">طلبات قيد التنفيذ</span>
           <span className="ltr-value text-[max(22px,8.5cqw)] font-bold leading-none tabular-nums text-white">{fmt(figures.ordersInFlight)}</span>
           <span
             className={`mt-[1.4cqw] rounded-full px-[1.6cqw] py-[0.5cqw] text-[max(9px,1.9cqw)] font-medium ${
@@ -117,10 +117,10 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
               href={t.href}
               className={`ring-station group absolute flex flex-col items-center justify-center rounded-full text-center transition-[box-shadow,background-color] duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-400/60 ${
                 hub
-                  ? "bg-ink-800 shadow-glow ring-2 ring-brand-400/70 hover:bg-ink-700"
+                  ? "bg-paper shadow-glow ring-2 ring-brand-400/70 hover:bg-ink-100"
                   : s.stalled
-                    ? "bg-ink-850 ring-2 ring-amber-400/70 hover:bg-ink-800"
-                    : "bg-ink-850 ring-1 ring-white/15 hover:bg-ink-800 hover:ring-brand-400/60"
+                    ? "bg-paper ring-2 ring-amber-400/70 hover:bg-ink-100"
+                    : "bg-paper ring-1 ring-white/15 hover:bg-ink-100 hover:ring-brand-400/60"
               }`}
               style={
                 {
@@ -133,10 +133,10 @@ export function WarehouseRing({ layout, figures }: { layout: TowerLayout; figure
               }
               aria-label={`${t.label}: ${s.value} ${t.unit}${s.stalled ? " — متوقفة: طابور بلا تدفق" : ""}`}
             >
-              <span dir="rtl" className={`max-w-[86%] truncate text-[max(9px,1.9cqw)] font-semibold ${hub ? "text-brand-300" : "text-ink-200"}`}>{t.label}</span>
+              <span dir="rtl" className={`max-w-[86%] truncate text-[max(9px,1.9cqw)] font-semibold ${hub ? "text-brand-300" : "text-ink-800"}`}>{t.label}</span>
               <span className="ltr-value text-[max(11px,3.1cqw)] font-bold leading-tight tabular-nums text-white">{fmt(s.value)}</span>
               {s.stalled ? (
-                <span className="absolute -top-[0.4cqw] end-[12%] size-[max(8px,1.8cqw)] rounded-full bg-amber-400 ring-2 ring-ink-950" aria-hidden="true">
+                <span className="absolute -top-[0.4cqw] end-[12%] size-[max(8px,1.8cqw)] rounded-full bg-amber-400 ring-2 ring-night" aria-hidden="true">
                   <span className="ring-ping absolute inset-0 rounded-full bg-amber-400" />
                 </span>
               ) : null}

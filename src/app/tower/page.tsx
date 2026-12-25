@@ -38,17 +38,17 @@ async function TowerContent() {
   return (
     <div className="space-y-6">
       <AutoRefresh seconds={20} />
-      <section aria-labelledby="ring-title" className="overflow-hidden rounded-3xl bg-ink-950 text-white shadow-lift ring-1 ring-white/5">
+      <section aria-labelledby="ring-title" className="overflow-hidden rounded-3xl bg-night text-white shadow-lift ring-1 ring-white/5">
         <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 sm:px-7 sm:pt-6">
           <div>
             <h2 id="ring-title" className="text-lg font-semibold">
               حلقة المستودع
             </h2>
-            <p className="text-sm text-ink-300">
+            <p className="text-sm text-ink-600">
               البضاعة تدخل من الأرصفة وتخرج منها: حجم المحطة طابورها الآن، والطرود تدفق آخر {DAYS} أيام — يتحدث تلقائياً.
             </p>
           </div>
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-300" aria-label="مفتاح الرسم">
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-600" aria-label="مفتاح الرسم">
             <li className="flex items-center gap-1.5">
               <span className="inline-block size-2.5 rounded-[2px] bg-brand-300" aria-hidden="true" /> طرد = حركة حقيقية (حتى 7 لكل قوس)
             </li>
@@ -79,7 +79,7 @@ async function TowerContent() {
                       </Link>
                     </td>
                     <td className="ltr-value py-2 text-end tabular-nums">{fmt(s.value)}</td>
-                    <td className="py-2 text-end text-ink-300">
+                    <td className="py-2 text-end text-ink-600">
                       <span className="ltr-value tabular-nums">{fmt(layout.arcs[i]?.flow ?? 0)}</span>
                     </td>
                   </tr>
@@ -93,7 +93,7 @@ async function TowerContent() {
                 { label: `شحنات غادرت (${DAYS} أيام)`, value: figures.dispatched },
                 { label: "شاحنات متأخرة", value: figures.lateTrucks },
               ].map((f) => (
-                <div key={f.label} className="bg-ink-950 px-4 py-3">
+                <div key={f.label} className="bg-night px-4 py-3">
                   <dt className="truncate text-[11px] text-ink-400">{f.label}</dt>
                   <dd className="ltr-value mt-0.5 text-xl font-semibold tabular-nums">{fmt(f.value)}</dd>
                 </div>

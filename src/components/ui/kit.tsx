@@ -1,5 +1,5 @@
 // مكونات عرض موحّدة بهوية "المستودع" (Server-safe): شارات، أرقام، جداول، صور رمزية، وبطاقات مؤشرات.
-// قاعدة الألوان (DESIGN.md): الكهرماني للعلامة فقط؛ بقية الألوان دلالية (وارد/صادر/جرد/تجميع/خطأ).
+// قاعدة الألوان (DESIGN.md): الذهبي للفعل ولون الموقع للتمييز؛ بقية الألوان دلالية (وارد/صادر/جرد/تجميع/خطأ).
 import type { ReactNode } from "react";
 import { CountUp } from "@/components/motion/CountUp";
 import { Icon, type IconName } from "@/components/shell/icons";
@@ -55,7 +55,7 @@ export function Qty({ value, signed = false, className = "" }: { value: string |
 
 /** صورة رمزية بالحرف الأول، بلون ثابت مشتق من النص (بلا عشوائية). */
 export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
-  const palette = ["bg-ink-900 text-brand-300", "bg-brand-400 text-ink-950", "bg-emerald-600 text-white", "bg-sky-700 text-white", "bg-violet-700 text-white"];
+  const palette = ["bg-night text-brand-300", "bg-brand-400 text-night", "bg-emerald-600 text-night", "bg-sky-700 text-night", "bg-violet-700 text-night"];
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const sizes = { sm: "size-7 text-xs", md: "size-9 text-sm", lg: "size-12 text-lg" } as const;
@@ -82,15 +82,15 @@ export function Stat({
 }) {
   const iconTone: Record<Tone, string> = {
     neutral: "bg-brand-500/10 text-brand-600",
-    brand: "bg-brand-400 text-ink-950",
-    emerald: "bg-emerald-600 text-white",
-    rose: "bg-rose-600 text-white",
-    sky: "bg-sky-600 text-white",
-    violet: "bg-violet-600 text-white",
-    amber: "bg-amber-500 text-ink-950",
+    brand: "bg-brand-400 text-night",
+    emerald: "bg-emerald-600 text-night",
+    rose: "bg-rose-600 text-night",
+    sky: "bg-sky-600 text-night",
+    violet: "bg-violet-600 text-night",
+    amber: "bg-amber-500 text-night",
   };
   return (
-    <div className="spot spot-lift flex items-start gap-3 rounded-4xl bg-white p-4 shadow-card ring-1 ring-ink-900/[0.04]">
+    <div className="spot spot-lift flex items-start gap-3 rounded-4xl bg-paper p-4 shadow-card ring-1 ring-ink-900/[0.04]">
       {icon ? (
         <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${iconTone[tone]}`}>
           <Icon name={icon} className="size-[1.1rem]" />

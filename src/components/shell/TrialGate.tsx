@@ -52,7 +52,7 @@ export async function TrialGate({ children }: { children: ReactNode }) {
             href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`}
             target="_blank"
             rel="noreferrer"
-            className="rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-500"
+            className="rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-night transition-colors hover:bg-emerald-500"
           >
             تواصل عبر واتساب
           </a>
@@ -60,7 +60,7 @@ export async function TrialGate({ children }: { children: ReactNode }) {
         {email ? (
           <a
             href={`mailto:${email}?subject=${encodeURIComponent(`تفعيل اشتراك ${EDITION.name}`)}&body=${encodeURIComponent(message)}`}
-            className="rounded-2xl bg-white px-6 py-3 text-sm font-semibold text-ink-800 shadow-card ring-1 ring-ink-900/10 transition-colors hover:ring-ink-900/20"
+            className="rounded-2xl bg-paper px-6 py-3 text-sm font-semibold text-ink-800 shadow-card ring-1 ring-ink-900/10 transition-colors hover:ring-ink-900/20"
           >
             راسلنا بالبريد <span dir="ltr" className="ltr-value font-normal text-ink-500">{email}</span>
           </a>

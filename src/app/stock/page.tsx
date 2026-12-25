@@ -145,7 +145,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                             </span>
                           </td>
                           <td className={`${table.td} text-xs`}>
-                            {r.serialNumber ? <Badge tone="sky">#{r.serialNumber}</Badge> : r.lotCode ? <Badge tone="violet">{r.lotCode}</Badge> : <span className="text-ink-300">—</span>}
+                            {r.serialNumber ? <Badge tone="sky">#{r.serialNumber}</Badge> : r.lotCode ? <Badge tone="violet">{r.lotCode}</Badge> : <span className="text-ink-400">—</span>}
                           </td>
                           <td className={`${table.td} text-xs text-ink-600`}>
                             <span className="ltr-value">{r.expiresOn ?? "—"}</span>
@@ -237,7 +237,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                       <td className={`${table.td} whitespace-nowrap text-xs`}>
                         <span className="inline-flex items-center gap-1.5">
                           <Code muted>{m.fromPath}</Code>
-                          <Icon name="arrow" className="size-3.5 text-ink-300 ltr:rotate-180" />
+                          <Icon name="arrow" className="size-3.5 text-ink-400 ltr:rotate-180" />
                           <Code>{m.toPath}</Code>
                         </span>
                       </td>

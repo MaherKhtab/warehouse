@@ -53,7 +53,7 @@ export function SyncIndicator({ userId, tenantId }: { userId: string; tenantId: 
       <Link
         href="/stock#outbox"
         className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 ring-1 transition-colors duration-200 ${
-          showDone ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20" : "bg-white text-ink-700 ring-ink-900/10 hover:ring-ink-900/20"
+          showDone ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20" : "bg-paper text-ink-700 ring-ink-900/10 hover:ring-ink-900/20"
         }`}
       >
         <span className="relative inline-flex size-2" aria-hidden="true">

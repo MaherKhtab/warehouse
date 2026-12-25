@@ -31,9 +31,11 @@ export function ActionForm({
     playCue(result.status === "ok" ? "success" : "error");
     return result;
   });
+  // نموذج عمودي: الغلاف يحمل المسافات نفسها (display:contents يلغي هوامش space-y). أفقي/شبكي: الغلاف شفاف للتخطيط.
+  const stack = /(?:^|\s)(space-y-\S+)/.exec(className)?.[1] ?? "contents";
   return (
     <form onSubmit={onSubmit} className={className}>
-      <div key={resetOnSuccess && state.status === "ok" ? state.at : "fields"} className="contents">
+      <div key={resetOnSuccess && state.status === "ok" ? state.at : "fields"} className={stack}>
         {children}
       </div>
       {/* تأكيد الأثر: إعادة الإرسال تحمل بصمة التحذيرات المعروضة (أي تعديل آخر يعيد التحذير) */}

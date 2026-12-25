@@ -232,7 +232,7 @@ function StoreCard({ name, role }: { name: string; role: string }) {
       href="/stores"
       className="group flex items-center gap-3 rounded-2xl bg-canvas p-3 transition-colors duration-200 hover:bg-brand-500/[0.08]"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold text-night">
         <Icon name="stores" className="size-5" />
       </span>
       <span className="min-w-0">
@@ -249,7 +249,7 @@ function OwnerCard({ user, role, store }: { user: string; role: MemberRole; stor
   const roleLabel = role === "owner" ? "صاحب المحل" : ROLE_LABELS[role];
   return (
     <Link href="/stores" className="flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-400 text-sm font-bold text-[var(--hw-navy-950)]">{initials}</span>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-400 text-sm font-bold text-night">{initials}</span>
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-white">{user}</span>
         <span className="block truncate text-xs text-white/50">
@@ -265,7 +265,7 @@ async function HomeSidebar({ items }: { items: NavItem[] }) {
   return (
     // شريط كحلي ليلي بطول الشاشة: العلامة في الأعلى، الأقسام، ثم بطاقة صاحب المحل
     <aside className="no-print sticky top-0 hidden h-screen w-[17rem] shrink-0 lg:flex">
-      <div className="flex w-full flex-col border-e border-white/5 bg-[var(--hw-navy-900)] px-3 py-5 text-white">
+      <div className="flex w-full flex-col border-e border-white/5 bg-night px-3 py-5 text-white">
         <Link href="/" className="flex items-center gap-3 px-2 pb-5">
           <BrandMark className="size-10" />
           <span>
@@ -294,9 +294,9 @@ async function Sidebar() {
   if (HOME) return <HomeSidebar items={items} />;
   const ctx = (await getTrialLock()) ? null : await getStoreContext();
   return (
-    // شريط جانبي فاتح عائم: لوحة بيضاء بحواف مستديرة تطفو فوق الخلفية الرملية
+    // شريط جانبي عائم: لوحة بحواف مستديرة تطفو فوق الخلفية
     <aside className="no-print sticky top-0 hidden h-screen w-[17.5rem] shrink-0 p-3 lg:flex">
-      <div className="flex w-full flex-col rounded-4xl bg-white px-3.5 py-5 shadow-card ring-1 ring-ink-900/[0.04]">
+      <div className="flex w-full flex-col rounded-4xl bg-paper px-3.5 py-5 shadow-card ring-1 ring-ink-900/[0.04]">
       <Link href="/" className="flex items-center gap-3 px-2">
         <BrandMark className="size-10" />
         <span>
@@ -348,7 +348,7 @@ async function TopBar() {
             <Link href="/login" className="rounded-xl px-3 py-2 text-ink-700 hover:bg-ink-900/5">
               تسجيل الدخول
             </Link>
-            <Link href="/signup" className="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-500">
+            <Link href="/signup" className="rounded-xl bg-gold px-4 py-2 font-semibold text-night hover:bg-gold-soft">
               حساب جديد
             </Link>
           </span>
@@ -396,14 +396,14 @@ async function TopBar() {
           {admin && !ctx ? (
             <Link
               href="/admin"
-              className="hidden rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-500 sm:inline-block"
+              className="hidden rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-night hover:bg-gold-soft sm:inline-block"
             >
               مدير المنصة
             </Link>
           ) : (
             <Link
               href="/stores"
-              className="hidden max-w-[14rem] truncate rounded-full bg-white px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
+              className="hidden max-w-[14rem] truncate rounded-full bg-paper px-3 py-1.5 text-xs text-ink-700 shadow-card ring-1 ring-ink-900/5 hover:ring-ink-900/15 sm:inline-block"
             >
               {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : `اختر ${TERMS.placeAcc}`}
             </Link>
@@ -420,7 +420,7 @@ async function TopBar() {
           <form action={signOutAction}>
             <button className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs text-ink-600 transition-colors hover:bg-rose-50 hover:text-rose-700">
               <Icon name="logout" className="size-4" />
-              <span>خروج</span>
+              <span className="max-sm:sr-only">خروج</span>
             </button>
           </form>
         </span>

@@ -9,7 +9,7 @@ interface Props {
 }
 
 const inputClass =
-  "w-full rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm focus:border-ink-900 focus:outline-none";
+  "w-full rounded-lg border border-ink-300 bg-paper px-3 py-1.5 text-sm focus:border-ink-900 focus:outline-none";
 
 type DimensionDraft = Partial<Record<"length" | "width" | "height", string>>;
 

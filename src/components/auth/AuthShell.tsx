@@ -33,7 +33,7 @@ const FEED = EDITION.id === "homeware" ? HOME_FEED : WAREHOUSE_FEED;
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl bg-white shadow-lift ring-1 ring-ink-900/5 lg:grid-cols-[1fr_1.05fr]">
+    <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl bg-paper shadow-lift ring-1 ring-ink-900/5 lg:grid-cols-[1fr_1.05fr]">
       <div className="page-enter flex flex-col justify-center gap-6 p-6 sm:p-10">
         <div className="space-y-1.5">
           <h1 className="ph-title text-2xl font-bold text-ink-900">{title}</h1>
@@ -49,9 +49,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           ))}
         </ul>
       </div>
-      <aside className={`relative hidden overflow-hidden p-10 text-white lg:block bg-ink-950`} aria-label={EDITION.fullName}>
-        <div className="dock-floor pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 end-[-6rem] size-80 rounded-full bg-brand-400/20 blur-3xl" />
+      <aside className={`relative hidden overflow-hidden p-10 text-white lg:block bg-night`} aria-label={EDITION.fullName}>
         <div className="relative flex h-full flex-col">
           <div className="flex items-center gap-3">
             <BrandMark className="size-10" />

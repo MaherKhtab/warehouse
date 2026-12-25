@@ -61,7 +61,7 @@ async function IntegrationsContent() {
           ) : (
             <ul className="space-y-2">
               {keys.map((k) => (
-                <li key={k.id} className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ring-1 ${k.revokedAt ? "bg-ink-50 opacity-60 ring-ink-900/5" : "bg-white ring-ink-900/10"}`}>
+                <li key={k.id} className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ring-1 ${k.revokedAt ? "bg-ink-50 opacity-60 ring-ink-900/5" : "bg-paper ring-ink-900/10"}`}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{k.name}</span>
                     <span className="ltr-value font-mono text-xs text-ink-500">wh_{k.prefix}_••••</span>
@@ -98,7 +98,7 @@ async function IntegrationsContent() {
           ) : (
             <ul className="space-y-2">
               {hooks.map((h) => (
-                <li key={h.id} className="space-y-1.5 rounded-xl bg-white px-3 py-2 ring-1 ring-ink-900/10">
+                <li key={h.id} className="space-y-1.5 rounded-xl bg-paper px-3 py-2 ring-1 ring-ink-900/10">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="ltr-value min-w-0 flex-1 truncate font-mono text-xs">{h.url}</span>
                     {owner ? <ActionButton action={toggleWebhookAction} fields={{ id: h.id, active: String(!h.isActive) }} label={h.isActive ? "إيقاف" : "تفعيل"} variant="ghost" size="xs" /> : null}
@@ -144,11 +144,11 @@ async function IntegrationsContent() {
                   <code className="ltr-value font-mono text-xs">{e.path}</code>
                 </p>
                 <p className="text-xs text-ink-600">{e.what}</p>
-                {e.body ? <pre className="overflow-x-auto rounded-lg bg-ink-950 p-2 text-start font-mono text-[11px] text-brand-200" dir="ltr">{e.body}</pre> : null}
+                {e.body ? <pre className="overflow-x-auto rounded-lg bg-night p-2 text-start font-mono text-[11px] text-brand-200" dir="ltr">{e.body}</pre> : null}
               </li>
             ))}
           </ul>
-          <pre className="overflow-x-auto rounded-xl bg-ink-950 p-3 text-start font-mono text-[11px] leading-relaxed text-ink-200" dir="ltr">
+          <pre className="overflow-x-auto rounded-xl bg-night p-3 text-start font-mono text-[11px] leading-relaxed text-ink-800" dir="ltr">
             {`curl -X POST https://<your-host>/api/v1/movements \\
   -H "Authorization: Bearer wh_xxxxxxxxxx_…" \\
   -H "Idempotency-Key: order-778-line-1" \\

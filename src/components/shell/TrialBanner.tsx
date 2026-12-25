@@ -23,7 +23,7 @@ export async function TrialBanner() {
             <b>انتهت فترتك التجريبية.</b> بياناتك محفوظة ويمكنك عرضها وطباعة تقاريرها، لكن تسجيل الجديد متوقف حتى تفعيل الاشتراك.
           </span>
           {contact ? (
-            <a href={contact} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">
+            <a href={contact} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-night hover:bg-emerald-500">
               فعّل الاشتراك عبر واتساب
             </a>
           ) : null}

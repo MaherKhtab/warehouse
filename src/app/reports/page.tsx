@@ -25,7 +25,7 @@ function Kpi({ label, value, n, icon, tone = "ink" }: { label: string; value: st
     emerald: "text-emerald-700",
   } as const;
   return (
-    <div className="report-kpi spot spot-lift rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink-900/5">
+    <div className="report-kpi spot spot-lift rounded-2xl bg-paper p-4 shadow-card ring-1 ring-ink-900/5">
       <p className="flex items-center gap-2 text-xs text-ink-500">
         <Icon name={icon} className="no-print size-4 text-ink-400" />
         {label}

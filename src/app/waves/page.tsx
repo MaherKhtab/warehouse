@@ -19,7 +19,7 @@ const STRATEGY: Record<Wave["strategy"], { label: string; hint: string }> = {
   zone: { label: "مناطق", hint: "كل عامل منطقته فقط" },
 };
 
-const TOTE_TONES = ["bg-brand-400 text-ink-950", "bg-sky-500 text-white", "bg-violet-500 text-white", "bg-emerald-500 text-white", "bg-rose-500 text-white", "bg-amber-500 text-ink-950"];
+const TOTE_TONES = ["bg-brand-400 text-night", "bg-sky-500 text-night", "bg-violet-500 text-night", "bg-emerald-500 text-night", "bg-rose-500 text-night", "bg-amber-500 text-night"];
 
 function WaveRoute({ w }: { w: Wave }) {
   const picked = w.stops.filter((s) => s.pickedAt).length;
@@ -60,10 +60,10 @@ function WaveRoute({ w }: { w: Wave }) {
               return (
                 <li
                   key={s.lineId}
-                  className={`pop-in relative flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ring-1 transition-colors ${s.pickedAt ? "bg-emerald-50/60 ring-emerald-600/10" : "bg-white ring-ink-900/10"}`}
+                  className={`pop-in relative flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ring-1 transition-colors ${s.pickedAt ? "bg-emerald-50/60 ring-emerald-600/10" : "bg-paper ring-ink-900/10"}`}
                   style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
                 >
-                  <span className={`absolute -start-[1.4rem] top-1/2 size-3 -translate-y-1/2 rounded-full ring-4 ring-white ${s.pickedAt ? "bg-emerald-500" : "bg-ink-300"}`} aria-hidden="true" />
+                  <span className={`absolute -start-[1.4rem] top-1/2 size-3 -translate-y-1/2 rounded-full ring-4 ring-paper ${s.pickedAt ? "bg-emerald-500" : "bg-ink-300"}`} aria-hidden="true" />
                   <Code>{s.path}</Code>
                   <span className="min-w-0 flex-1 truncate text-sm">
                     <Code muted>{s.sku}</Code> {s.name}

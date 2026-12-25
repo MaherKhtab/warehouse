@@ -23,7 +23,7 @@ export function MicButton({ listening, onClick, label }: { listening: boolean; o
       aria-pressed={listening}
       title={label}
       className={`relative flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 transition-colors ${
-        listening ? "bg-rose-600 text-white ring-rose-600" : "bg-white text-ink-700 ring-ink-900/10 hover:ring-ink-900/25"
+        listening ? "bg-rose-600 text-night ring-rose-600" : "bg-paper text-ink-700 ring-ink-900/10 hover:ring-ink-900/25"
       }`}
     >
       {listening ? <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-xl bg-rose-500/40 motion-reduce:animate-none" /> : null}

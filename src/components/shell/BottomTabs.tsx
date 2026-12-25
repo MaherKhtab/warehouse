@@ -33,7 +33,7 @@ export function BottomTabs() {
   return (
     <nav
       aria-label="التنقل السريع"
-      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-ink-900/5 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden"
+      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-ink-900/5 bg-paper/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5">
         {TABS.map((t) => {
