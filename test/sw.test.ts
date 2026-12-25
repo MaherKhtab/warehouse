@@ -152,7 +152,7 @@ function setup() {
     install: () => dispatch("install", {}),
     session: (payload: Record<string, unknown>, origin: string = ORIGIN) =>
       dispatch("message", { origin, data: { type: "SESSION", warm: [], assets: [], ...payload } }),
-    pages: async () => [...(await cacheStorage.open("wh-pages-v3")).store.keys()],
+    pages: async () => [...(await cacheStorage.open("wh-pages-v4")).store.keys()],
   };
 }
 
@@ -178,7 +178,7 @@ describe("Service Worker", () => {
     const online = await sw.fetchEvent(req("/floor", { mode: "navigate" }));
     expect(await online!.text()).toContain("FLOOR");
     expect(await sw.pages()).toEqual([`${ORIGIN}/floor`]);
-    const statics = (await sw.cacheStorage.open("wh-static-v3")).store;
+    const statics = (await sw.cacheStorage.open("wh-static-v4")).store;
     expect(statics.has(`${ORIGIN}/_next/static/chunks/floor-abc.js`)).toBe(true);
 
     sw.setFetch(async () => {
@@ -240,7 +240,7 @@ describe("Service Worker", () => {
     const unseen = await sw.fetchEvent(req("/reports", { mode: "navigate" }));
     expect(await unseen!.text()).toContain("APPLICATION LOADING");
     expect(await sw.pages()).toEqual([`${ORIGIN}/`]);
-    const cachedHome = await (await sw.cacheStorage.open("wh-pages-v3")).match(`${ORIGIN}/`);
+    const cachedHome = await (await sw.cacheStorage.open("wh-pages-v4")).match(`${ORIGIN}/`);
     expect(await cachedHome!.text()).toContain("HOME");
   });
 
@@ -248,7 +248,7 @@ describe("Service Worker", () => {
     sw.setFetch(async () => foreign("<p>waking up</p>"));
     await sw.fetchEvent(req("/_next/static/chunks/app.js"));
     await sw.fetchEvent(req("/icon-192.png"));
-    const statics = (await sw.cacheStorage.open("wh-static-v3")).store;
+    const statics = (await sw.cacheStorage.open("wh-static-v4")).store;
     expect(statics.has(`${ORIGIN}/_next/static/chunks/app.js`)).toBe(false);
     expect(statics.has(`${ORIGIN}/icon-192.png`)).toBe(false);
   });

@@ -144,14 +144,14 @@ export function MobileNav({ items, footer }: { items: readonly NavItem[]; footer
         ? createPortal(
             <>
       <div
-        className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none ${
+        className={`no-print fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={() => setOpen(false)}
         aria-hidden="true"
       />
       {/* حاوية قص ثابتة: الدرج المغلق (المزاح خارج الشاشة) لا يضيف تمريراً أفقياً للصفحة */}
-      <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+      <div className="no-print pointer-events-none fixed inset-0 z-50 overflow-hidden">
       <div
         id="mobile-nav"
         role="dialog"

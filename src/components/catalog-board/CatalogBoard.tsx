@@ -216,7 +216,7 @@ export function CatalogBoard({
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)] [&>*]:min-w-0">
+      <div className="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:grid-cols-[16.5rem_minmax(0,1fr)] [&>*]:min-w-0">
         {/* ── شجرة التصنيفات ── */}
         <nav aria-label="التصنيفات" className="self-start rounded-3xl bg-paper p-3 shadow-card ring-1 ring-ink-900/5 lg:sticky lg:top-20">
           <p className="px-2 pb-2 pt-1 text-xs font-semibold text-ink-400">التصنيفات</p>
@@ -335,7 +335,7 @@ export function CatalogBoard({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-sm">
+                <table className="w-full min-w-[36rem] text-sm">
                   <thead>
                     <tr className="text-start text-xs text-ink-400">
                       <th className="w-9 py-2.5 ps-4">
@@ -352,7 +352,7 @@ export function CatalogBoard({
                       </th>
                       <th className="py-2.5 text-start font-medium">الصنف</th>
                       <th className="py-2.5 text-start font-medium">الباركود</th>
-                      <th className="py-2.5 text-start font-medium">الوحدات</th>
+                      <th className="hidden py-2.5 text-start font-medium 2xl:table-cell">الوحدات</th>
                       <th className="py-2.5 text-end font-medium">الكمية</th>
                       <th className="py-2.5 text-end font-medium">سعر البيع</th>
                       <th className="py-2.5 pe-4 text-end font-medium">الحالة</th>
@@ -390,7 +390,7 @@ export function CatalogBoard({
                             ) : null}
                             <span className="ltr-value block font-mono text-[10px] tracking-wider text-ink-400">{r.barcode ?? r.sku}</span>
                           </td>
-                          <td className="py-3">
+                          <td className="hidden 2xl:table-cell py-3">
                             <span className="flex min-w-[7.5rem] flex-wrap gap-1">
                               <span className="whitespace-nowrap rounded-md bg-ink-900/[0.05] px-1.5 py-0.5 text-[11px] text-ink-700">{r.unitLabel}</span>
                               {r.uoms.map((u) => (

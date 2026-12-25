@@ -48,8 +48,8 @@
   --color-rose-700: #f9a3b4;
   --color-rose-800: #fbbcc8;
   --color-rose-900: #fdd4dc;
-  --color-amber-50: #2a2f3b;
-  --color-amber-100: #3c3a3a;
+  --color-amber-50: #352e26;
+  --color-amber-100: #473b2a;
   --color-amber-200: #5d4f3c;
   --color-amber-500: #eab04f;
   --color-amber-600: #f0bd66;
@@ -226,6 +226,9 @@ main table thead th {
 /* خلية رقم أو تاريخ (اتجاهها LTR) تحاذي عنوان عمودها في RTL */
 [dir="rtl"] :where(td, th).ltr-value {
   text-align: right;
+}
+[dir="rtl"] :where(td, th).ltr-value.text-end {
+  text-align: left;
 }
 /* الأرقام والتواريخ والرموز لا تنكسر على سطرين داخل الجداول (الجدول يتمرر أفقياً عند الضيق) */
 main table .ltr-value {
