@@ -45,7 +45,7 @@ describe("reorder point", () => {
     // حتى لو تجاوز أحد الخدمة: قيد CHECK في القاعدة
     await expect(
       withTenant(mdb, tenantId, (tx) => tx.query("UPDATE product_variants SET reorder_point = -3 WHERE id = $1", [helmet])),
-    ).rejects.toThrow(/reorder_point/);
+    ).rejects.toMatchObject({ code: "VALIDATION", details: { database: expect.stringMatching(/reorder_point/) } });
   });
 
   it("raises a low-stock alert from ledger balances only, across physical locations", async () => {

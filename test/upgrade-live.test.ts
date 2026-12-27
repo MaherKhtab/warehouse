@@ -35,6 +35,7 @@ it("upgrades a live database with stores, locked features and custom values", as
   const item = await withTenant(app, first, async (tx) => {
     const id = (await tx.query<{ id: string }>("INSERT INTO product_templates (tenant_id, sector, name, unit) VALUES ($1, 'tools', 'مثقب', 'piece') RETURNING id", [first])).rows[0]!.id;
     await tx.query("INSERT INTO custom_field_values (tenant_id, field_id, template_id, value) VALUES ($1, $2, $3, '\"سوريا\"')", [first, field, id]);
+    await tx.query("INSERT INTO product_variants (tenant_id, template_id, sku, attributes) VALUES ($1, $2, 'D-1', '{\"color\":\"أحمر\"}')", [first, id]);
     return id;
   });
 
@@ -48,6 +49,8 @@ it("upgrades a live database with stores, locked features and custom values", as
     shipping: (await tx.query<{ ok: boolean }>("SELECT app.feature_enabled('shipping') AS ok")).rows[0]!.ok,
   }));
   expect(now).toEqual({ features: [{ feature: "accounting", enabled: true }, { feature: "shipping", enabled: false }], values: [{ template_id: item, value: "سوريا" }], shipping: false });
+  // 0070: النسخة القديمة بلا اسم تأخذه من لونها، بدور مالك ليس Superuser
+  expect((await pg.query("SELECT name FROM product_variants WHERE sku = 'D-1'")).rows).toEqual([{ name: "أحمر" }]);
   expect((await pg.query<{ customer_no: number }>(`SELECT customer_no FROM tenants WHERE id = '${await make("new", "2026-12-25")}'`)).rows[0]!.customer_no).toBe(3);
   await pg.close();
 }, 90_000);

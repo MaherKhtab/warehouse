@@ -12,32 +12,17 @@ import { applyChequeAction, registerCheque, type ChequeAction } from "@/core/ser
 import { cancelInstallmentPlan, createInstallmentPlan } from "@/core/services/accounting/installments";
 import { convertQuote, saveQuote, setQuoteStatus } from "@/core/services/accounting/quotes";
 import { countCash } from "@/core/services/accounting/cash-count";
-import { createCashAccount, latestRates, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
-import { getAccountingSettings } from "@/core/services/accounting/settings";
-import { assistantQuery } from "@/core/services/assistant";
+import { createCashAccount, postCashTransfer, revalueCurrency } from "@/core/services/accounting/treasury";
 import { today as storeToday } from "@/core/services/accounting/shared";
 import { isUiLevel } from "@/core/accounting/types";
 import type { ActionState } from "@/lib/action-state";
-import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
-import { getFeatures, requireFeature, requireStore as requireStoreForAssistant } from "../auth/session";
-import { redirect, unstable_rethrow } from "next/navigation";
+import { fail, formRows as rows, ok, optionalText, text, toErrorState } from "../action-utils";
+import { requireFeature } from "../auth/session";
+import { redirect } from "next/navigation";
 
 function done(message: string): ActionState {
   revalidatePath("/accounting", "layout");
   return ok(message);
-}
-
-/** سطور متعددة: حقول بالاسم نفسه مكررة؛ يُتجاهل السطر إن كان حقله الأول فارغاً. */
-function rows(fd: FormData, ...names: string[]): Record<string, string>[] {
-  const cols = names.map((n) => fd.getAll(n).map((v) => (typeof v === "string" ? v.trim() : "")));
-  const count = Math.max(0, ...cols.map((c) => c.length));
-  const out: Record<string, string>[] = [];
-  for (let i = 0; i < count; i++) {
-    const row: Record<string, string> = {};
-    names.forEach((n, j) => (row[n] = cols[j]?.[i] ?? ""));
-    if (row[names[0] as string]) out.push(row);
-  }
-  return out;
 }
 
 const blank = (v: string | undefined) => (v === undefined || v === "" ? undefined : v);
@@ -116,7 +101,7 @@ export async function createPartyAction(_prev: ActionState, fd: FormData): Promi
 export async function postInvoiceAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const ctx = await requireFeature("accounting", "manager");
-    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "taxRuleId", "serialNumber");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "lineDiscount", "taxRuleId", "serialNumber");
     if (lines.length === 0) return fail("أضف صنفاً واحداً على الأقل");
     const inv = await postInvoice(ctx.db, ctx.tenant.id, {
       kind: text(fd, "kind") as InvoiceKind,
@@ -133,13 +118,13 @@ export async function postInvoiceAction(_prev: ActionState, fd: FormData): Promi
         variantId: l.variantId,
         quantity: l.quantity ?? "",
         unitPrice: l.unitPrice,
-        discount: blank(l.discount),
+        discount: blank(l.lineDiscount),
         taxRuleId: blank(l.taxRuleId),
         serialNumber: blank(l.serialNumber),
       })),
     });
     revalidatePath("/stock");
-    return done(`رُحّلت ${inv.displayNumber} بمبلغ ${inv.total}`);
+    return done(`حُفظت الفاتورة ${inv.displayNumber} بمبلغ ${Number(inv.total).toLocaleString("en-US")}`);
   } catch (error) {
     return toErrorState(error);
   }
@@ -285,33 +270,6 @@ export async function setCashierModeAction(_prev: ActionState, fd: FormData): Pr
   }
 }
 
-/** بيع سريع من نقطة البيع: سلة أصناف، نقداً أو آجلاً لعميل. متاح للموظف في وضع الكاشير. */
-export async function posSaleAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  let invoiceId: string;
-  try {
-    const ctx = await requireFeature("accounting", "staff");
-    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "serialNumber");
-    if (lines.length === 0) return fail("السلة فارغة");
-    const inv = await postInvoice(ctx.db, ctx.tenant.id, {
-      kind: "sale",
-      paymentMode: text(fd, "paymentMode") === "credit" ? "credit" : "cash",
-      partyId: optionalText(fd, "partyId"),
-      cashAccountId: optionalText(fd, "cashAccountId"),
-      locationId: text(fd, "locationId"),
-      discount: optionalText(fd, "discount"),
-      notes: optionalText(fd, "notes"),
-      idempotencyKey: optionalText(fd, "idempotencyKey"),
-      lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity ?? "", unitPrice: l.unitPrice, discount: blank(l.discount), serialNumber: blank(l.serialNumber) })),
-    });
-    invoiceId = inv.id;
-    revalidatePath("/stock");
-    revalidatePath("/accounting", "layout");
-  } catch (error) {
-    return toErrorState(error);
-  }
-  redirect(`/accounting/pos?last=${invoiceId}&loc=${encodeURIComponent(text(fd, "locationId"))}`);
-}
-
 // ═══════════════ الخزينة والعملات ═══════════════
 
 export async function createCashAccountAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -450,7 +408,7 @@ export async function saveQuoteAction(_prev: ActionState, fd: FormData): Promise
   let id: string;
   try {
     const ctx = await requireFeature("accounting", "manager");
-    const lines = rows(fd, "variantId", "quantity", "unitPrice", "discount", "taxRuleId");
+    const lines = rows(fd, "variantId", "quantity", "unitPrice", "lineDiscount", "taxRuleId");
     if (lines.length === 0) return fail("أضف صنفاً واحداً على الأقل");
     const q = await saveQuote(ctx.db, ctx.tenant.id, {
       id: optionalText(fd, "id"),
@@ -462,7 +420,7 @@ export async function saveQuoteAction(_prev: ActionState, fd: FormData): Promise
       locationId: optionalText(fd, "locationId"),
       discount: optionalText(fd, "discount"),
       notes: optionalText(fd, "notes"),
-      lines: lines.map((l) => ({ variantId: l.variantId ?? "", quantity: l.quantity ?? "", unitPrice: l.unitPrice ?? "0", discount: blank(l.discount), taxRuleId: blank(l.taxRuleId) })),
+      lines: lines.map((l) => ({ variantId: l.variantId ?? "", quantity: l.quantity ?? "", unitPrice: l.unitPrice ?? "0", discount: blank(l.lineDiscount), taxRuleId: blank(l.taxRuleId) })),
     });
     id = q.id;
     revalidatePath("/accounting", "layout");
@@ -524,37 +482,5 @@ export async function reopenFiscalYearAction(_prev: ActionState, fd: FormData): 
     return done(`أُلغي إقفال السنة المنتهية في ${yearEnd}`);
   } catch (error) {
     return toErrorState(error);
-  }
-}
-
-// ═══════════════ المساعد الصوتي والبحث الشامل ═══════════════
-
-export interface AssistantResponse {
-  ok: boolean;
-  result?: import("@/core/services/assistant").AssistantResult;
-  /** سعر الدولار الأخير (للحاسبة الصوتية). */
-  usdRate?: number | null;
-  currency?: string;
-}
-
-/** بحث المساعد: الأصناف لكل عضو؛ الأرصدة والمبيعات والفواتير للمدير فأعلى حين تكون المحاسبة مفتوحة. */
-export async function assistantSearchAction(query: string): Promise<AssistantResponse> {
-  try {
-    const ctx = await requireStoreForAssistant();
-    const features = await getFeatures();
-    const accounting = features.has("accounting") && (ctx.role === "owner" || ctx.role === "manager");
-    const settings = await getAccountingSettings(ctx.db, ctx.tenant.id).catch(() => null);
-    const [result, rates] = await Promise.all([
-      assistantQuery(ctx.db, ctx.tenant.id, String(query ?? ""), {
-        accounting,
-        day: storeToday(settings?.timezone),
-        currency: settings?.baseCurrency ?? "",
-      }),
-      latestRates(ctx.db, ctx.tenant.id).catch(() => ({}) as Record<string, string>),
-    ]);
-    return { ok: true, result, usdRate: rates.USD ? Number(rates.USD) : null, currency: settings?.baseCurrency };
-  } catch (error) {
-    unstable_rethrow(error);
-    return { ok: false };
   }
 }

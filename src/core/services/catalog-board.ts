@@ -7,13 +7,14 @@ import {
   UNCATEGORIZED,
   adjustedPrice,
   isRoundingStep,
-  normalizeArabic,
   normalizeCategory,
   splitCategory,
   stockStatus,
   type RoundingStep,
   type StockStatus,
 } from "../catalog-board";
+import { SearchIndex } from "../../lib/search/engine";
+import { applyFilter, hasFilter, understandQuery } from "../../lib/search/query";
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
@@ -56,6 +57,8 @@ export interface BoardFilter {
   q?: string;
   inStock?: boolean;
   brand?: string;
+  /** سعر الدولار، لمن يبحث «أقل من عشرة دولار». */
+  usdRate?: number | null;
 }
 
 /** كل نسخ المتجر النشطة بصف واحد لكل نسخة. */
@@ -149,20 +152,20 @@ export function buildCategoryTree(rows: readonly BoardRow[]): CategoryNode[] {
     .sort((a, b) => (a.name === UNCATEGORIZED ? 1 : b.name === UNCATEGORIZED ? -1 : b.count - a.count || a.name.localeCompare(b.name, "ar")));
 }
 
-/** تصفية الصفوف: تصنيف (رئيسي بكل فروعه أو فرعي بعينه)، بحث بالاسم/الرمز/الباركود، المتوفر فقط، والعلامة. */
+/** تصفية الصفوف: تصنيف (رئيسي بكل فروعه أو فرعي بعينه)، المتوفر فقط، العلامة، والبحث (الأقرب أولاً) بما فيه من حدود سعر وكمية. */
 export function filterBoardRows(rows: readonly BoardRow[], filter: BoardFilter): BoardRow[] {
   const cat = filter.category ? splitCategory(filter.category) : null;
-  const needle = filter.q ? normalizeArabic(filter.q.slice(0, 80)) : "";
-  return rows.filter((r) => {
+  const pool = rows.filter((r) => {
     if (cat && (r.parent !== cat.parent || (cat.child !== null && r.child !== cat.child))) return false;
     if (filter.inStock && r.onHand <= 0) return false;
     if (filter.brand && r.brand !== filter.brand) return false;
-    if (needle) {
-      const hay = normalizeArabic(`${r.name} ${r.sku} ${r.barcode ?? ""} ${r.category} ${r.brand ?? ""}`);
-      if (!hay.includes(needle)) return false;
-    }
     return true;
   });
+  const q = filter.q?.trim().slice(0, 80);
+  if (!q) return pool;
+  const asked = understandQuery(q);
+  const found = asked.text || !hasFilter(asked.filter) ? new SearchIndex(pool, (r) => ({ name: r.name, codes: [r.sku, r.barcode], extra: [r.category, r.brand ?? ""] })).search(asked.text || q, 1000).map((h) => h.item) : pool;
+  return applyFilter(found, asked.filter, (r) => ({ price: r.price, onHand: r.onHand, low: r.status === "low", priceUsd: r.priceUsd }), filter.usdRate);
 }
 
 const MAX_BATCH = 500;

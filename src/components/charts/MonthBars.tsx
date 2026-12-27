@@ -1,6 +1,7 @@
 "use client";
 // سنة المحل: لكل شهر عمود مبيعات (لون الإصدار) وعمود مصروفات (رمادي مساند) على محور واحد خطي يبدأ من الصفر.
 // المرور أو اللمس أو لوحة المفاتيح يختار الشهر، وأرقامه تظهر فوق المخطط؛ والجدول الكامل لقارئ الشاشة.
+import { currencyShort } from "@/core/accounting/currency";
 import { useState } from "react";
 
 export interface MonthColumn {
@@ -47,7 +48,7 @@ export function MonthBars({ months, currency }: { months: readonly MonthColumn[]
             {[
               { k: `مبيعات ${label(f.month)}`, v: fmt(f.sales) },
               { k: "مصروفات", v: fmt(f.expenses) },
-              { k: `${f.profit >= 0 ? "ربح" : "خسارة"} (${currency})`, v: fmt(Math.abs(f.profit)), bad: f.profit < 0 },
+              { k: `${f.profit >= 0 ? "ربح" : "خسارة"} (${currencyShort(currency)})`, v: fmt(Math.abs(f.profit)), bad: f.profit < 0 },
             ].map((x) => (
               <div key={x.k}>
                 <dt className="text-ink-500">{x.k}</dt>
@@ -97,7 +98,7 @@ export function MonthBars({ months, currency }: { months: readonly MonthColumn[]
         ))}
       </div>
       <table className="sr-only">
-        <caption>المبيعات والمصروفات والربح لكل شهر ({currency})</caption>
+        <caption>المبيعات والمصروفات والربح لكل شهر ({currencyShort(currency)})</caption>
         <thead>
           <tr>
             <th scope="col">الشهر</th>

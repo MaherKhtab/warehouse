@@ -1,3 +1,6 @@
+import { formatQty, stackRows } from "@/components/ui/kit";
+import { WAREHOUSE_TZ } from "@/core/time";
+import { formatDateTime } from "@/lib/format";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { CountUp } from "@/components/motion/CountUp";
@@ -14,8 +17,7 @@ import { SmartReports } from "@/components/wms/SmartReports";
 
 export const metadata: Metadata = { title: "تقرير المخزون" };
 
-const num = (v: string | number) => Number(v).toLocaleString("ar", { maximumFractionDigits: 4 });
-const dateFmt = new Intl.DateTimeFormat("ar", { dateStyle: "long", timeStyle: "short" });
+const num = (v: string | number) => formatQty(v);
 
 function Kpi({ label, value, n, icon, tone = "ink" }: { label: string; value: string; n: number; icon: IconName; tone?: "ink" | "amber" | "rose" | "emerald" }) {
   const tones = {
@@ -65,7 +67,7 @@ async function ReportContent() {
         <div>
           <p className="text-sm text-ink-500">{tenant.name}</p>
           <h2 className="text-xl font-bold text-ink-900">تقرير المخزون</h2>
-          <p className="text-xs text-ink-500">أُعدّ في {dateFmt.format(new Date())} · الأرصدة محسوبة من دفتر الحركات</p>
+          <p className="text-xs text-ink-500">أُعدّ في {formatDateTime(new Date(), WAREHOUSE_TZ)} · الأرصدة محسوبة من دفتر الحركات</p>
         </div>
         <div className="no-print">
           <PrintPageButton />
@@ -89,7 +91,7 @@ async function ReportContent() {
           <p className="text-sm text-ink-500">لا توجد أصناف تحت حد إعادة الطلب.</p>
         ) : (
           <div className="-mx-1 overflow-x-auto px-1">
-          <table className="report-table w-full text-sm">
+          <table className="report-table stack-table w-full text-sm">
             <thead>
               <tr className="border-b border-ink-900/10 text-ink-500">
                 <th className="py-2 text-start font-medium">الصنف</th>
@@ -99,7 +101,7 @@ async function ReportContent() {
               </tr>
             </thead>
             <tbody>
-              {lowStock.map((r) => (
+              {stackRows(lowStock.map((r) => (
                 <tr key={r.variantId} className="border-b border-ink-900/5">
                   <td className="py-1.5">
                     <span className="ltr-value font-mono text-xs">{r.sku}</span> {r.label}
@@ -108,7 +110,7 @@ async function ReportContent() {
                   <td className="py-1.5 tabular-nums">{num(r.reorderPoint)}</td>
                   <td className="py-1.5 tabular-nums font-medium">{num(r.suggested)}</td>
                 </tr>
-              ))}
+              )), ["الصنف", "الرصيد", "حد الطلب", "الكمية المقترحة"])}
             </tbody>
           </table>
           </div>

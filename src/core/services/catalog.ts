@@ -1,8 +1,10 @@
 // خدمات الكتالوج: قوالب ونسخ بخصائص JSONB يتحقق منها preset القطاع قبل الكتابة.
+import { SearchIndex } from "../../lib/search/engine";
+import { understandQuery } from "../../lib/search/query";
 import { convertedPrice } from "../usd-pricing";
 import { currentUsdRate } from "./usd-pricing";
 import { validateBarcode } from "../barcode/gtin";
-import { DomainError } from "../db/errors";
+import { DomainError, translateDbError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
 import {
@@ -16,6 +18,7 @@ import {
   type SectorId,
   type SectorPreset,
 } from "../presets";
+import { variantNameFrom } from "../presets/variant-name";
 import { customizePreset, resolveForm, type TenantCustomization } from "../customization";
 import { applyCustomValuesOnCreate, enforceCoreFields, fieldsOfRecord, loadCustomization } from "./customization";
 
@@ -32,6 +35,8 @@ export interface ProductTemplate {
   trackSerial: boolean;
   trackLot: boolean;
   isKit: boolean;
+  /** أُوقف: لا يظهر في البيع والقوائم، ويبقى سجله. */
+  archived: boolean;
   attributes: Attributes;
 }
 
@@ -63,6 +68,7 @@ interface TemplateRow {
   track_serial: boolean;
   track_lot: boolean;
   is_kit: boolean;
+  status: string;
   attributes: Attributes;
 }
 
@@ -82,7 +88,7 @@ interface VariantRow {
 function templateColumns(alias = ""): string {
   const a = alias ? `${alias}.` : "";
   return `${a}id, ${a}sector, ${a}name, ${a}category, ${a}brand, ${a}unit, ${a}base_price::text AS base_price,
-  ${a}base_cost::text AS base_cost, ${a}allow_fractional, ${a}track_serial, ${a}track_lot, ${a}is_kit, ${a}attributes`;
+  ${a}base_cost::text AS base_cost, ${a}allow_fractional, ${a}track_serial, ${a}track_lot, ${a}is_kit, ${a}status, ${a}attributes`;
 }
 const TEMPLATE_COLUMNS = templateColumns();
 const VARIANT_COLUMNS = `id, template_id, sku, barcode, name, price::text AS price, trim_scale(price_usd)::text AS price_usd, cost::text AS cost,
@@ -103,6 +109,7 @@ function toTemplate(r: TemplateRow): ProductTemplate {
     trackSerial: r.track_serial,
     trackLot: r.track_lot,
     isKit: r.is_kit,
+    archived: r.status === "archived",
     attributes: r.attributes,
   };
 }
@@ -149,6 +156,54 @@ export async function createProductTemplate(
   tenantId: string,
   input: CreateTemplateInput,
 ): Promise<ProductTemplate> {
+  return withTenant(db, tenantId, (tx) => insertTemplate(tx, tenantId, input));
+}
+
+export interface FirstVariantInput {
+  /** فارغ = رمز تلقائي (P-0001). */
+  sku?: string;
+  barcode?: string;
+  attributes?: Record<string, unknown>;
+}
+
+/**
+ * صنف جاهز للبيع والاستلام فوراً: القالب ونسخته الأولى معاً أو لا شيء.
+ * إن كان المتجر يفرض خانات أخرى على النسخة لم تُملأ هنا، يُنشأ القالب وحده وتُكمَل نسخته من صفحته (variant = null).
+ */
+export async function createProduct(
+  db: Database,
+  tenantId: string,
+  input: CreateTemplateInput,
+  first: FirstVariantInput,
+): Promise<{ template: ProductTemplate; variant: ProductVariant | null }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const template = await insertTemplate(tx, tenantId, input);
+    const customization = await loadCustomization(tx, tenantId);
+    await tx.query("SAVEPOINT first_variant");
+    try {
+      const sku = first.sku?.trim() || (await nextSku(tx));
+      const variant = await insertVariant(tx, tenantId, template, { templateId: template.id, sku, barcode: first.barcode, attributes: first.attributes }, customization);
+      return { template, variant };
+    } catch (error) {
+      const e = translateDbError(error);
+      // خطأ فيما كتبه المستخدم هنا (باركود مكرر أو غير صالح، رمز مستخدم): يُرفض الكل ليصححه
+      const typed = e instanceof DomainError && (e.code !== "VALIDATION" || (Array.isArray(e.details) && e.details.some((i: { key?: string }) => i?.key === "barcode" || i?.key === "sku")));
+      if (!(e instanceof DomainError) || typed) throw e;
+      await tx.query("ROLLBACK TO SAVEPOINT first_variant");
+      return { template, variant: null };
+    }
+  });
+}
+
+/** الرمز التلقائي التالي: P-0001، P-0002… */
+async function nextSku(tx: SqlClient): Promise<string> {
+  const { rows } = await tx.query<{ n: number }>(
+    "SELECT coalesce(max(substring(sku from '^P-([0-9]{1,8})$')::int), 0) + 1 AS n FROM product_variants WHERE sku ~ '^P-[0-9]{1,8}$'",
+  );
+  return `P-${String(Number(rows[0]?.n ?? 1)).padStart(4, "0")}`;
+}
+
+async function insertTemplate(tx: SqlClient, tenantId: string, input: CreateTemplateInput): Promise<ProductTemplate> {
   if (!isSectorId(input.sector)) throw new DomainError("VALIDATION", "قطاع غير معروف");
   const preset = getPreset(input.sector);
   const flags = resolveTemplateFlags(preset, {
@@ -159,42 +214,155 @@ export async function createProductTemplate(
   });
   if (!flags.ok) throw new DomainError("VALIDATION", flags.errors.join("؛ "), flags.errors);
 
-  return withTenant(db, tenantId, async (tx) => {
-    // تخصيص هذا المتجر وحده (RLS): خانات مخفية/إلزامية، خصائص قطاع معدّلة، وخانات مخصصة
-    const c = await loadCustomization(tx, tenantId);
-    const core = enforceCoreFields(resolveForm("template", [preset], c), {
-      category: input.category,
-      brand: input.brand,
-      base_price: input.basePrice,
-      base_cost: input.baseCost,
-    });
-    const attributes = validateOrThrow(customizePreset(preset, "template", c), "template", input.attributes);
-    const { rows } = await tx.query<TemplateRow>(
-      `INSERT INTO product_templates
-         (tenant_id, sector, name, category, brand, unit, base_price, base_cost,
-          allow_fractional, track_serial, track_lot, is_kit, attributes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8::numeric, $9, $10, $11, $12, $13::jsonb)
-       RETURNING ${TEMPLATE_COLUMNS}`,
-      [
-        tenantId,
-        input.sector,
-        input.name,
-        core.category ?? null,
-        core.brand ?? null,
-        flags.flags.unit,
-        String(core.base_price ?? 0),
-        String(core.base_cost ?? 0),
-        flags.flags.allowFractional,
-        flags.flags.trackSerial,
-        flags.flags.trackLot,
-        flags.flags.isKit,
-        JSON.stringify(attributes),
-      ],
-    );
-    const template = toTemplate(rows[0] as TemplateRow);
-    await applyCustomValuesOnCreate(tx, tenantId, "template", template.id, c, input.custom, fieldsOfRecord(template));
-    return template;
+  // تخصيص هذا المتجر وحده (RLS): خانات مخفية/إلزامية، خصائص قطاع معدّلة، وخانات مخصصة
+  const c = await loadCustomization(tx, tenantId);
+  const core = enforceCoreFields(resolveForm("template", [preset], c), {
+    category: input.category,
+    brand: input.brand,
+    base_price: input.basePrice,
+    base_cost: input.baseCost,
   });
+  const attributes = validateOrThrow(customizePreset(preset, "template", c), "template", input.attributes);
+  const { rows } = await tx.query<TemplateRow>(
+    `INSERT INTO product_templates
+       (tenant_id, sector, name, category, brand, unit, base_price, base_cost,
+        allow_fractional, track_serial, track_lot, is_kit, attributes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8::numeric, $9, $10, $11, $12, $13::jsonb)
+     RETURNING ${TEMPLATE_COLUMNS}`,
+    [
+      tenantId,
+      input.sector,
+      input.name,
+      core.category ?? null,
+      core.brand ?? null,
+      flags.flags.unit,
+      String(core.base_price ?? 0),
+      String(core.base_cost ?? 0),
+      flags.flags.allowFractional,
+      flags.flags.trackSerial,
+      flags.flags.trackLot,
+      flags.flags.isKit,
+      JSON.stringify(attributes),
+    ],
+  );
+  const template = toTemplate(rows[0] as TemplateRow);
+  await applyCustomValuesOnCreate(tx, tenantId, "template", template.id, c, input.custom, fieldsOfRecord(template));
+  return template;
+}
+
+export interface TemplateEdit {
+  name: string;
+  category?: string | null;
+  brand?: string | null;
+  basePrice: number | string;
+  baseCost: number | string;
+}
+
+/** تعديل تعريف الصنف. الوحدة وأعلام التتبع ثابتة بعد الإنشاء: الحركات المسجّلة مبنية عليها. */
+export async function updateProductTemplate(db: Database, tenantId: string, templateId: string, edit: TemplateEdit): Promise<ProductTemplate> {
+  const name = edit.name.trim();
+  if (!name || name.length > 200) throw new DomainError("VALIDATION", "اكتب اسم الصنف (حتى 200 حرف)", [{ key: "name", message: "مطلوب" }]);
+  return withTenant(db, tenantId, async (tx) => {
+    const current = await loadTemplate(tx, templateId);
+    const core = enforceCoreFields(resolveForm("template", [getPreset(current.sector)], await loadCustomization(tx, tenantId)), {
+      category: edit.category ?? undefined,
+      brand: edit.brand ?? undefined,
+      base_price: edit.basePrice,
+      base_cost: edit.baseCost,
+    });
+    const { rows } = await tx.query<TemplateRow>(
+      `UPDATE product_templates SET name = $2, category = $3, brand = $4, base_price = $5::numeric, base_cost = $6::numeric, updated_at = now()
+        WHERE id = $1 RETURNING ${TEMPLATE_COLUMNS}`,
+      [templateId, name, core.category ?? null, core.brand ?? null, String(core.base_price || 0), String(core.base_cost || 0)],
+    );
+    return toTemplate(rows[0] as TemplateRow);
+  });
+}
+
+export interface VariantEdit {
+  sku: string;
+  /** فارغ = يعود للاسم المشتق من اللون والمقاس. */
+  name?: string | null;
+  barcode?: string | null;
+  /** فارغ = يرث السعر الأساسي. يُتجاهل للأصناف المسعَّرة بالدولار (سعرها من صفحة الأسعار). */
+  price?: number | string | null;
+  cost?: number | string | null;
+}
+
+/** تعديل نسخة: الرمز والاسم والباركود والسعر والتكلفة. الحركات مرتبطة بالمعرّف الداخلي فلا تتأثر بتغيير الرمز. */
+export async function updateProductVariant(db: Database, tenantId: string, variantId: string, edit: VariantEdit): Promise<ProductVariant> {
+  assertUuid(variantId, "variantId");
+  const sku = edit.sku.trim();
+  if (!sku) throw new DomainError("VALIDATION", "الرمز مطلوب", [{ key: "sku", message: "مطلوب" }]);
+  let barcode: string | null = null;
+  if (edit.barcode?.trim()) {
+    const check = validateBarcode(edit.barcode);
+    if (!check.ok) throw new DomainError("VALIDATION", check.message, [{ key: "barcode", message: check.message }]);
+    barcode = check.value;
+  }
+  const amount = (v: number | string | null | undefined, label: string): string | null => {
+    if (v === null || v === undefined || v === "") return null;
+    if (!(Number(v) >= 0)) throw new DomainError("VALIDATION", `${label} رقم موجب أو صفر`);
+    return String(v);
+  };
+  const price = amount(edit.price, "السعر");
+  const cost = amount(edit.cost, "التكلفة");
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows: found } = await tx.query<VariantRow>(`SELECT ${VARIANT_COLUMNS} FROM product_variants WHERE id = $1 FOR UPDATE`, [variantId]);
+    if (!found[0]) throw new DomainError("NOT_FOUND", "النسخة غير موجودة");
+    const template = await loadTemplate(tx, found[0].template_id);
+    const { rows } = await tx.query<VariantRow>(
+      `UPDATE product_variants SET sku = $2, name = $3, barcode = $4, cost = $6::numeric, updated_at = now(),
+              price = CASE WHEN price_usd IS NULL THEN $5::numeric ELSE price END
+        WHERE id = $1 RETURNING ${VARIANT_COLUMNS}`,
+      [variantId, sku, edit.name?.trim() || variantNameFrom(found[0].attributes, template.name), barcode, price, cost],
+    );
+    return toVariant(rows[0] as VariantRow);
+  });
+}
+
+/**
+ * حذف صنف: ما لم تُسجَّل عليه حركة أو فاتورة يُحذف نهائياً، وما له سجل يُوقَف (يختفي من البيع والقوائم ويبقى في الدفاتر).
+ * صنف له رصيد لا يُوقَف حتى لا تضيع بضاعة من الجرد.
+ */
+export async function removeProduct(db: Database, tenantId: string, templateId: string): Promise<"deleted" | "archived"> {
+  return withTenant(db, tenantId, async (tx) => {
+    await loadTemplate(tx, templateId);
+    const { rows: stock } = await tx.query<{ qty: string }>(
+      `SELECT coalesce(sum(s.quantity), 0)::text AS qty FROM stock_items s
+         JOIN stock_locations l ON l.tenant_id = s.tenant_id AND l.id = s.location_id
+         JOIN product_variants v ON v.tenant_id = s.tenant_id AND v.id = s.variant_id
+        WHERE v.template_id = $1 AND NOT l.is_virtual`,
+      [templateId],
+    );
+    const qty = Number(stock[0]?.qty ?? 0);
+    if (qty !== 0) throw new DomainError("VALIDATION", `في المخزون ${qty} من هذا الصنف. اصرفها أو صحّح رصيدها أولاً ثم احذفه`);
+    await tx.query("SAVEPOINT remove_product");
+    try {
+      await tx.query("DELETE FROM product_templates WHERE id = $1", [templateId]);
+      return "deleted";
+    } catch (error) {
+      const e = translateDbError(error);
+      if (!(e instanceof DomainError)) throw e;
+      await tx.query("ROLLBACK TO SAVEPOINT remove_product");
+    }
+    await setStatus(tx, templateId, "archived");
+    return "archived";
+  });
+}
+
+/** يعيد صنفاً أُوقف إلى البيع والقوائم. */
+export async function restoreProduct(db: Database, tenantId: string, templateId: string): Promise<void> {
+  await withTenant(db, tenantId, async (tx) => {
+    await loadTemplate(tx, templateId);
+    await setStatus(tx, templateId, "active");
+  });
+}
+
+/** القالب ونسخه معاً، فتستبعده كل القوائم سواء فحصت حالة الصنف أو النسخة. */
+async function setStatus(tx: SqlClient, templateId: string, status: "active" | "archived"): Promise<void> {
+  await tx.query("UPDATE product_templates SET status = $2, updated_at = now() WHERE id = $1", [templateId, status]);
+  await tx.query("UPDATE product_variants SET status = $2, updated_at = now() WHERE template_id = $1", [templateId, status]);
 }
 
 async function loadTemplate(tx: SqlClient, templateId: string): Promise<ProductTemplate> {
@@ -259,7 +427,7 @@ async function insertVariant(
       template.id,
       input.sku.trim(),
       barcode,
-      input.name ?? null,
+      input.name?.trim() || variantNameFrom(attributes, template.name),
       core.price === undefined || core.price === "" ? null : String(core.price),
       core.cost === undefined || core.cost === "" ? null : String(core.cost),
       JSON.stringify(attributes),
@@ -367,28 +535,25 @@ export interface TemplateSummary extends ProductTemplate {
 export async function listTemplates(
   db: Database,
   tenantId: string,
-  filter: { sector?: SectorId; q?: string } = {},
+  filter: { sector?: SectorId; q?: string; archived?: boolean } = {},
 ): Promise<TemplateSummary[]> {
-  // البحث: الاسم/الفئة/العلامة أو رمز/باركود أي نسخة، مع توحيد الهمزات والتاء المربوطة والألف المقصورة
-  const q = filter.q?.replace(/[\u064B-\u065F\u0670\u0640]/g, "").trim().slice(0, 80) || null;
+  const q = filter.q?.trim().slice(0, 80) || "";
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<TemplateRow & { variant_count: number | string }>(
-      `WITH needle AS (SELECT '%' || translate(lower($2::text), 'أإآةى', 'اااهي') || '%' AS n)
-       SELECT ${templateColumns("t")},
+    const { rows } = await tx.query<TemplateRow & { variant_count: number | string; words: string | null; codes: (string | null)[] | null }>(
+      `SELECT ${templateColumns("t")},
               (SELECT count(*) FROM product_variants v WHERE v.tenant_id = t.tenant_id AND v.template_id = t.id)
-                AS variant_count
-         FROM product_templates t, needle
+                AS variant_count,
+              CASE WHEN $3 THEN (SELECT string_agg(v.name, ' ') FROM product_variants v WHERE v.tenant_id = t.tenant_id AND v.template_id = t.id) END AS words,
+              CASE WHEN $3 THEN (SELECT array_agg(v.sku) || array_agg(v.barcode) FROM product_variants v WHERE v.tenant_id = t.tenant_id AND v.template_id = t.id) END AS codes
+         FROM product_templates t
         WHERE ($1::text IS NULL OR t.sector = $1)
-          AND ($2::text IS NULL
-               OR translate(lower(t.name || ' ' || coalesce(t.category, '') || ' ' || coalesce(t.brand, '')), 'أإآةى', 'اااهي') LIKE needle.n
-               OR EXISTS (SELECT 1 FROM product_variants v
-                           WHERE v.tenant_id = t.tenant_id AND v.template_id = t.id
-                             AND (lower(v.sku) LIKE needle.n OR v.barcode LIKE needle.n
-                                  OR translate(lower(coalesce(v.name, '')), 'أإآةى', 'اااهي') LIKE needle.n)))
+          AND (t.status = 'archived') = $2
         ORDER BY t.created_at DESC`,
-      [filter.sector ?? null, q],
+      [filter.sector ?? null, filter.archived === true, q !== ""],
     );
-    return rows.map((r) => ({ ...toTemplate(r), variantCount: Number(r.variant_count) }));
+    // البحث بمحرّك واحد للكتابة والصوت (lib/search): لهجة وجموع وأخطاء إملائية، والأقرب أولاً
+    const found = q ? new SearchIndex(rows, (r) => ({ name: r.name, codes: r.codes ?? [], extra: [r.words ?? "", r.category ?? "", r.brand ?? ""] })).search(understandQuery(q).text || q, 500).map((h) => h.item) : rows;
+    return found.map((r) => ({ ...toTemplate(r), variantCount: Number(r.variant_count) }));
   });
 }
 
@@ -439,7 +604,7 @@ export async function listStockableVariants(db: Database, tenantId: string): Pro
       track_serial: boolean;
       track_lot: boolean;
     }>(
-      `SELECT v.id, v.sku, v.barcode, coalesce(v.name, t.name) AS label,
+      `SELECT v.id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label,
               btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name, t.sector, t.unit,
               t.allow_fractional, t.track_serial, t.track_lot
          FROM product_variants v

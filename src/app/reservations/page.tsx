@@ -9,7 +9,7 @@ import { CustomValueList } from "@/components/customization/CustomValueList";
 import { DocumentFields } from "@/components/customization/DocumentFields";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
-import { Badge, Code, Qty, Stat, StatStrip, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, Stat, StatStrip, table, stackRows } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { FeatureLocked, VariantSelect, formatDate } from "@/components/wms/common";
@@ -48,7 +48,7 @@ async function ReservationsContent() {
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem] [&>*]:min-w-0">
         <Card title="المتاح لكل صنف" icon="stock" description="المتاح = الرصيد − المحجور − المحجوز. الصرف لغير الطلب المحجوز يُرفض في قاعدة البيانات">
           <div className={table.wrap}>
-            <table className={table.table}>
+            <table className={`stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th className={table.th}>الصنف</th>
@@ -59,7 +59,7 @@ async function ReservationsContent() {
                 </tr>
               </thead>
               <tbody>
-                {availability.map((a) => (
+                {stackRows(availability.map((a) => (
                   <tr key={a.variantId} className={table.row}>
                     <td className={table.td}>
                       <Code>{a.sku}</Code> <span className="text-ink-700">{a.name}</span>
@@ -71,7 +71,7 @@ async function ReservationsContent() {
                       <Qty value={a.atp} />
                     </td>
                   </tr>
-                ))}
+                )), ["الصنف", "الفعلي", "المحجور", "المحجوز", "المتاح"])}
               </tbody>
             </table>
           </div>
@@ -91,7 +91,7 @@ async function ReservationsContent() {
           <EmptyState icon="tag">لا توجد حجوزات.</EmptyState>
         ) : (
           <div className={table.wrap}>
-            <table className={table.table}>
+            <table className={`stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th className={table.th}>الطلب</th>
@@ -103,7 +103,7 @@ async function ReservationsContent() {
                 </tr>
               </thead>
               <tbody>
-                {reservations.map((r) => (
+                {stackRows(reservations.map((r) => (
                   <tr key={r.id} className={table.row}>
                     <td className={table.td}><Code>{r.orderRef}</Code></td>
                     <td className={table.td}><Code muted>{r.sku}</Code> {r.name}</td>
@@ -114,7 +114,7 @@ async function ReservationsContent() {
                       {r.status === "active" ? <ActionButton action={releaseReservationAction} fields={{ reservationId: r.id }} label="إلغاء" variant="danger" size="xs" confirm="إلغاء الحجز وإعادة الكمية للمتاح؟" /> : null}
                     </td>
                   </tr>
-                ))}
+                )), ["الطلب", "الصنف", "الكمية", "العميل", "الحالة", ""])}
               </tbody>
             </table>
           </div>

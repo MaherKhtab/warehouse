@@ -16,12 +16,25 @@ afterAll(async () => {
 
 describe("section routing", () => {
   it("enters a section by its link, then follows the cookie; unknown values fall back to the warehouse", () => {
-    expect(route("/manzili/?utm=1")).toEqual({ section: "homeware", entry: true });
-    expect(route("/kairos-accounting", "kairos_section=homeware")).toEqual({ section: "accounting", entry: true });
-    expect(route("/accounting", "a=1; kairos_section=accounting")).toEqual({ section: "accounting", entry: false });
-    expect(route("/", "kairos_section=constructor")).toEqual({ section: "warehouse", entry: false });
-    expect(route("/", "xkairos_section=homeware")).toEqual({ section: "warehouse", entry: false });
+    expect(route("/manzili/?utm=1")).toEqual({ section: "homeware", entry: true, to: "/" });
+    expect(route("/kairos-accounting", { cookie: "kairos_site=homeware" })).toMatchObject({ section: "accounting", entry: true });
+    expect(route("/accounting", { cookie: "a=1; kairos_site=accounting" })).toEqual({ section: "accounting", entry: false });
+    expect(route("/accounting", { cookie: "kairos_section=accounting" }).section).toBe("accounting"); // زائر قديم
+    expect(route("/", { cookie: "kairos_site=constructor" })).toEqual({ section: "warehouse", entry: false });
+    expect(route("/", { cookie: "xkairos_site=homeware" })).toEqual({ section: "warehouse", entry: false });
     expect(route("/manzilix")).toEqual({ section: "warehouse", entry: false });
+  });
+
+  it("an open page keeps its own section whatever another tab chose", () => {
+    const cookie = "kairos_site=warehouse";
+    expect(route("/accounting?_rsc=1", { cookie, "x-deployment-id": "accounting-abc123" }).section).toBe("accounting");
+    expect(route("/api/assist", { cookie, "x-kairos-section": "homeware" }).section).toBe("homeware");
+    expect(route("/stock", { cookie, "x-deployment-id": "evil-1" }).section).toBe("warehouse");
+  });
+
+  it("an entry link may name a page inside the site only", () => {
+    expect(route("/almustawda?to=/signup")).toMatchObject({ section: "warehouse", to: "/signup" });
+    for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:1"]) expect(route(`/almustawda?to=${encodeURIComponent(bad)}`)).toMatchObject({ to: "/" });
   });
 
   it("serves a build file from the section that owns it, and never leaves the build folder", () => {

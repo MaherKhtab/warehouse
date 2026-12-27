@@ -1,17 +1,29 @@
 "use client";
-// نقطة البيع: بحث فوري بالاسم أو الباركود (القارئ يكتب ثم Enter)، إضافة بالصوت («تنين طقم كاسات»)،
-// سلة بكميات وأسعار قابلة للتعديل، الباقي للزبون، والدفع نقداً أو آجلاً. الترحيل فاتورة بيع عادية.
+// نقطة البيع: بحث فوري بالاسم أو الباركود (القارئ يكتب ثم Enter)، وسلة كاملة بجملة واحدة («تنين طقم كاسات وتلات صحون»)،
+// وسلة بكميات وأسعار قابلة للتعديل، والباقي للزبون، والدفع نقداً أو آجلاً.
+// البيع يُحفظ على الجهاز أولاً ثم يُرحَّل فاتورة (طابور outbox بمفتاح ثابت): اتصال ضعيف لا يوقف الكاشير، ولا بيع يضيع أو يتكرر.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { interpretVoice, normalizeArabic } from "@/lib/voice/interpret";
-import { speak } from "@/lib/voice/speak";
-import { playCue } from "@/lib/sound";
-import { posSaleAction } from "@/server/actions/accounting";
-import { FormStatus } from "@/components/ui/form";
-import { useFormAction } from "@/components/ui/use-form-action";
-import { btn, inputClass } from "@/components/ui/styles";
-import { VoiceInput } from "@/components/voice/VoiceInput";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import type { PosItem } from "@/core/services/accounting/pos";
+import { count } from "@/lib/arabic";
+import { DEFAULT_TZ } from "@/lib/format";
+import { fixKeyboardLayout, parseNumber } from "@/lib/numbers";
+import { useOutbox } from "@/lib/offline/outbox-client";
+import { OutboxStorageError } from "@/lib/offline/outbox-store";
+import type { OutboxEntry, OutboxReceipt, SalePayload } from "@/lib/offline/types";
+import { bestBasket, posCommand, type BasketLine } from "@/lib/search/basket";
+import { SearchIndex } from "@/lib/search/engine";
+import { playCue } from "@/lib/sound";
+import type { Heard } from "@/lib/voice/recognizer";
+import { isSpeaking, speak } from "@/lib/voice/speak";
+import { useVoice } from "@/lib/voice/useVoice";
+import { Icon } from "@/components/shell/icons";
+import { NumberInput } from "@/components/ui/NumberInput";
+import { btn } from "@/components/ui/styles";
+import { MicToggle, VoiceFailureNote } from "@/components/voice/SearchBox";
+import { WhatsAppLink } from "./shared";
 
 interface Line {
   /** مفتاح السطر: الصنف، أو الصنف+الرقم التسلسلي. */
@@ -22,7 +34,18 @@ interface Line {
   price: number;
 }
 
+type Outcome = { tone: "ok" | "queued" | "error"; text: string; receipt?: OutboxReceipt; message?: string; key?: string };
+
 const fmt = (n: number, d: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+/** مبلغ يُقرأ: بلا أصفار عشرية زائدة. */
+const said = (n: number) => String(Math.round(n * 100) / 100);
+/** أقصى انتظار لرد الخادم قبل أن يكمل البيع في الخلفية. */
+const PATIENCE_MS = 6000;
+const SHOWN = 24;
+
+/** مفتاح جديد لكل رسالة، ليعاد تشغيل ومضتها. */
+const stamp = () => Date.now();
+const localDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_TZ }).format(new Date());
 
 export function PosTerminal({
   items,
@@ -31,160 +54,357 @@ export function PosTerminal({
   locations,
   defaultLocationId,
   currency,
+  currencyWord,
   decimals,
   usdRate,
+  userId,
+  tenantId,
+  storeName,
 }: {
   items: readonly PosItem[];
-  customers: readonly { id: string; name: string }[];
+  customers: readonly { id: string; name: string; phone: string | null }[];
   cashAccounts: readonly { id: string; name: string }[];
   locations: readonly { id: string; label: string }[];
   defaultLocationId: string;
   currency: string;
+  /** اسم العملة كما يُنطق. */
+  currencyWord: string;
   decimals: number;
   usdRate: number | null;
+  userId: string;
+  tenantId: string;
+  storeName: string;
 }) {
+  const router = useRouter();
+  const { snapshot: queue, manager } = useOutbox(userId, tenantId);
   const [cart, setCart] = useState<Line[]>([]);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"cash" | "credit">("cash");
   const [partyId, setPartyId] = useState("");
+  const [cashId, setCashId] = useState(cashAccounts[0]?.id ?? "");
   const [discount, setDiscount] = useState("");
   const [paid, setPaid] = useState("");
-  const [idem, setIdem] = useState(() => `pos:${crypto.randomUUID()}`);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [hint, setHint] = useState<{ ok: boolean; text: string; tick: number } | null>(null);
+  const [choices, setChoices] = useState<BasketLine<PosItem>[]>([]);
+  const [askPay, setAskPay] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const router = useRouter();
+  const cartRef = useRef<HTMLElement>(null);
+  const partyRef = useRef<HTMLSelectElement>(null);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const { state, pending, onSubmit } = useFormAction(posSaleAction);
+  const index = useMemo(() => new SearchIndex(items, (i) => ({ name: i.fullName, codes: [i.sku, i.barcode] })), [items]);
 
-  const results = useMemo(() => {
-    const q = normalizeArabic(query);
-    if (!q) return items.slice(0, 24);
-    return items.filter((i) => normalizeArabic(`${i.fullName} ${i.sku} ${i.barcode ?? ""}`).includes(q)).slice(0, 24);
-  }, [items, query]);
+  // ما بيع على هذا الجهاز ولم يصل الخادم بعد يُطرح من المتوفر المعروض
+  const waiting = useMemo(() => queue.entries.filter((e) => e.payload.kind === "sale" && e.status !== "synced" && !e.dismissed), [queue.entries]);
+  const reserved = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of waiting) if (e.payload.kind === "sale" && e.status !== "failed") for (const l of e.payload.lines) m.set(l.variantId, (m.get(l.variantId) ?? 0) + Number(l.quantity));
+    return m;
+  }, [waiting]);
+  const stockOf = (i: PosItem) => Number(i.onHand) - (reserved.get(i.id) ?? 0);
 
-  function add(id: string, qty = 1) {
+  const q = useDeferredValue(query);
+  const results = useMemo(() => (q.trim() ? index.search(q, SHOWN).map((h) => h.item) : items.slice(0, SHOWN)), [index, items, q]);
+
+  const subtotal = cart.reduce((s, l) => s + l.qty * l.price, 0);
+  const wantedDiscount = parseNumber(discount) ?? 0;
+  const disc = Math.min(Math.max(wantedDiscount, 0), subtotal);
+  const total = subtotal - disc;
+  const paidNum = parseNumber(paid) ?? 0;
+  const change = mode === "cash" && paidNum > 0 ? paidNum - total : 0;
+
+  const tell = (ok: boolean, text: string) => {
+    playCue(ok ? "scan" : "error");
+    setHint({ ok, text, tick: stamp() });
+  };
+
+  /** يضيف صنفاً إلى السلة. يعيد false إن كان تسلسلياً ونفدت قطعه غير المضافة. */
+  function add(id: string, qty = 1): boolean {
     const item = byId.get(id);
-    if (!item) return;
-    setCart((c) => {
-      if (item.trackSerial) {
-        // القطعة التسلسلية سطر لكل رقم: أول رقم متوفر لم يُضَف بعد
-        const used = new Set(c.filter((l) => l.id === id).map((l) => l.serial));
-        const serial = item.serials.find((s) => !used.has(s));
-        return serial ? [...c, { key: `${id}:${serial}`, id, serial, qty: 1, price: Number(item.price) }] : c;
+    if (!item) return false;
+    setOutcome(null);
+    if (item.trackSerial) {
+      // القطعة التسلسلية سطر لكل رقم: أول رقم متوفر لم يُضَف بعد
+      const used = new Set(cart.filter((l) => l.id === id).map((l) => l.serial));
+      const free = item.serials.filter((s) => !used.has(s)).slice(0, Math.max(1, Math.round(qty)));
+      if (!free.length) {
+        tell(false, item.serials.length ? `كل قطع «${item.fullName}» المتوفرة صارت في السلة` : `لا قطع متوفرة من «${item.fullName}» في هذا المكان`);
+        return false;
       }
-      const found = c.find((l) => l.id === id);
-      if (found) return c.map((l) => (l.id === id ? { ...l, qty: l.qty + qty } : l));
-      return [...c, { key: id, id, qty, price: Number(item.price) }];
-    });
+      setCart((c) => [...c, ...free.map((serial) => ({ key: `${id}:${serial}`, id, serial, qty: 1, price: Number(item.price) }))]);
+    } else {
+      setCart((c) => (c.some((l) => l.id === id) ? c.map((l) => (l.id === id ? { ...l, qty: l.qty + qty } : l)) : [...c, { key: id, id, qty, price: Number(item.price) }]));
+    }
     playCue("scan");
+    return true;
   }
 
-  // قارئ الباركود: نص ثم Enter — مطابقة تامة للباركود أو الرمز، وإلا أول نتيجة
+  // قارئ الباركود: نص ثم Enter — مطابقة تامة للباركود أو الرمز (ولو كانت لوحة المفاتيح عربية)، وإلا النتيجة الوحيدة
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Escape" && query) {
+      setQuery("");
+      return;
+    }
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const q = query.trim().toLowerCase();
-    const exact = items.find((i) => i.barcode?.toLowerCase() === q || i.sku.toLowerCase() === q);
-    const pick = exact ?? (results.length === 1 ? results[0] : undefined);
+    const typed = query.trim();
+    if (!typed) return;
+    const hits = index.search(typed, SHOWN);
+    const pick = hits[0] && (hits[0].exact || hits.length === 1) ? hits[0].item : undefined;
     if (pick) {
-      add(pick.id);
+      if (add(pick.id)) setHint({ ok: true, text: `أُضيف: ${pick.fullName}`, tick: stamp() });
       setQuery("");
+    } else if (hits.length) tell(true, "أكثر من صنف مطابق: اختر من القائمة");
+    else {
+      tell(false, /^\d{6,}$/.test(fixKeyboardLayout(typed) ?? typed) ? `لا صنف بهذا الباركود: ${typed}` : `لا صنف يطابق «${typed}»`);
+      searchRef.current?.select();
     }
   }
 
-  // اختصار F2 للبحث
+  // ── الصوت: يبقى يستمع جملة بعد جملة حتى يوقفه الكاشير ──
+  function heard(h: Heard) {
+    const command = h.alternatives.map(posCommand).find((c) => c !== null) ?? null;
+    if (askPay && h.alternatives.some((a) => /^(نعم|ايوا|ايه|اي|تمام|نفذ|موافق|اوكي|يلا|اكيد)$/.test(a.replace(/[^\u0600-\u06ff\s]/g, "").replace(/[أإ]/g, "ا").trim()))) {
+      setAskPay(false);
+      void sell();
+      return;
+    }
+    if (command) return obey(command);
+    const best = bestBasket(h.alternatives, index);
+    const { lines, unknown } = best.basket;
+    if (!lines.length) {
+      setQuery(best.text);
+      tell(false, `لم أعرف «${best.text}»`);
+      speak("ما عرفت هذا الصنف");
+      return;
+    }
+    const added = lines.filter((l) => l.sure && add(l.item.id, l.quantity));
+    const unsure = lines.filter((l) => !l.sure);
+    setChoices(unsure);
+    const parts = [
+      added.length ? `أضفت ${added.map((l) => `${l.quantity === 1 ? "" : `${l.quantity} `}${l.item.fullName}`).join("، و")}` : "",
+      unsure.length ? `أي ${unsure[0]!.heard}؟` : "",
+      unknown.length ? `ولم أعرف ${unknown.join("، ")}` : "",
+    ].filter(Boolean);
+    setHint({ ok: added.length > 0 && !unknown.length, text: parts.join(". "), tick: stamp() });
+    speak(parts.join(". "));
+  }
+
+  function obey(c: NonNullable<ReturnType<typeof posCommand>>) {
+    if (c.type === "clear") {
+      setCart([]);
+      setChoices([]);
+      tell(true, "أُفرغت السلة");
+    } else if (c.type === "undo") {
+      setCart((x) => x.slice(0, -1));
+      tell(true, "حُذف آخر صنف");
+    } else if (c.type === "mode") {
+      setMode(c.mode);
+      tell(true, c.mode === "cash" ? "دفع نقدي" : "على الحساب: اختر العميل");
+    } else if (c.type === "discount") {
+      setDiscount(String(c.amount));
+      tell(true, `خصم ${fmt(c.amount, 0)}`);
+    } else if (c.type === "total") speak(`المجموع ${said(total)} ${currencyWord}`);
+    else if (!cart.length) tell(false, "السلة فارغة");
+    else if (mode === "credit" && !partyId) {
+      tell(false, "اختر العميل أولاً");
+      partyRef.current?.focus();
+    } else {
+      setAskPay(true);
+      cartRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+      speak(`المجموع ${said(total)} ${currencyWord}. أتمم البيع؟`);
+    }
+  }
+  const voice = useVoice({ onHeard: heard, handsFree: true, pause: isSpeaking });
+  const listening = voice.state !== "idle";
+
+  // ── البيع ──
+  async function sell() {
+    if (busy || cart.length === 0 || total <= 0) return;
+    if (mode === "credit" && !partyId) {
+      setOutcome({ tone: "error", text: "اختر العميل: البيع الآجل يُقيَّد على حسابه." });
+      partyRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setOutcome(null);
+    setAskPay(false);
+    const customer = customers.find((c) => c.id === partyId);
+    const payload: SalePayload = {
+      kind: "sale",
+      paymentMode: mode,
+      locationId: defaultLocationId,
+      cashAccountId: cashId || undefined,
+      partyId: partyId || undefined,
+      discount: disc ? String(disc) : undefined,
+      soldOn: localDay(),
+      lines: cart.map((l) => ({ variantId: l.id, quantity: String(l.qty), unitPrice: String(l.price), serialNumber: l.serial })),
+    };
+    const summary = {
+      kindLabel: mode === "cash" ? "بيع نقدي" : "بيع آجل",
+      item: cart.length === 1 ? (byId.get(cart[0]!.id)?.fullName ?? "") : count(cart.length, "item"),
+      route: customer?.name ?? "زبون نقدي",
+      quantity: `${fmt(total, decimals)} ${currency}`,
+    };
+    const lines = cart.map((l) => ({ label: byId.get(l.id)?.fullName ?? "", quantity: String(l.qty), total: String(l.qty * l.price) }));
+    const receiptText = (r: OutboxReceipt) =>
+      invoiceMessage({ storeName, currency, decimals }, { number: r.number, date: payload.soldOn, total: r.total, partyName: customer?.name ?? null, openAmount: mode === "credit" ? r.total : undefined, lines });
+    try {
+      const { entry, direct } = await manager.enqueue(payload, summary, PATIENCE_MS);
+      const receipt = entry?.receipt ?? (direct?.status === "synced" ? direct.receipt : undefined);
+      if (entry?.status === "synced" || direct?.status === "synced") {
+        playCue("success");
+        setOutcome({ tone: "ok", text: "تم البيع", receipt, message: receipt && whatsappLink(customer?.phone, receiptText(receipt)) });
+        finish();
+      } else if (entry && entry.status !== "failed") {
+        playCue("queued");
+        setOutcome({ tone: "queued", text: "حُفظ البيع على هذا الجهاز، ويُرسل وحده ما إن يجيب الخادم. أكمل عملك.", key: entry.idempotencyKey });
+        finish();
+      } else {
+        // رفض له سبب (رصيد، فترة مقفلة…): السلة تبقى ليصححها
+        playCue("error");
+        setOutcome({ tone: "error", text: entry?.lastError?.message ?? (direct ? direct.error.message : "تعذر تسجيل البيع") });
+        if (entry) await manager.dismiss(entry.idempotencyKey);
+      }
+    } catch (error) {
+      playCue("error");
+      setOutcome({ tone: "error", text: error instanceof OutboxStorageError ? error.message : "تعذر حفظ البيع على هذا الجهاز. أعد المحاولة." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function finish() {
+    setCart([]);
+    setChoices([]);
+    setDiscount("");
+    setPaid("");
+    setPartyId("");
+    setMode("cash");
+    if (!window.matchMedia("(pointer: coarse)").matches) searchRef.current?.focus();
+  }
+
+  /** بيع رفضه الخادم لاحقاً: يعود إلى السلة ليُصحَّح. */
+  async function restore(e: OutboxEntry) {
+    if (e.payload.kind !== "sale") return;
+    const p = e.payload;
+    setCart(p.lines.filter((l) => byId.has(l.variantId)).map((l) => ({ key: l.serialNumber ? `${l.variantId}:${l.serialNumber}` : l.variantId, id: l.variantId, serial: l.serialNumber, qty: Number(l.quantity), price: Number(l.unitPrice) })));
+    setDiscount(p.discount ?? "");
+    setMode(p.paymentMode);
+    setPartyId(p.partyId ?? "");
+    setOutcome({ tone: "error", text: e.lastError?.message ?? "راجع السلة ثم أتمم البيع" });
+    await manager.dismiss(e.idempotencyKey);
+    cartRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // وصل بيع كان ينتظر: أرقام اليوم والمتوفر تتحدث من الخادم
+  useEffect(() => {
+    if (queue.syncedVersion > 0) router.refresh();
+  }, [queue.syncedVersion, router]);
+  const arrived = outcome?.key ? queue.entries.find((e) => e.idempotencyKey === outcome.key && e.status === "synced") : undefined;
+
+  // F2 للبحث، F9 لإتمام البيع، والقارئ يُسمع أينما كان التركيز
+  const sellRef = useRef(sell);
+  useEffect(() => {
+    sellRef.current = sell;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") {
         e.preventDefault();
         searchRef.current?.focus();
-      }
+      } else if (e.key === "F9") {
+        e.preventDefault();
+        void sellRef.current();
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement === document.body && !document.querySelector("[role=dialog]")) searchRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const voiceItems = useMemo(() => items.map((i) => ({ id: i.id, sku: i.sku, label: i.fullName })), [items]);
-  const understand = (t: string) => interpretVoice(t, { variants: voiceItems, locations: [] });
-
-  const subtotal = cart.reduce((s, l) => s + l.qty * l.price, 0);
-  const disc = Math.min(Number(discount) || 0, subtotal);
-  const total = subtotal - disc;
-  const paidNum = Number(paid) || 0;
-  const change = mode === "cash" && paidNum > 0 ? paidNum - total : 0;
-
-  useEffect(() => {
-    if (state.status === "error") playCue("error");
-  }, [state]);
-
+  const field = "mt-1 h-11 w-full rounded-xl bg-white/10 px-3 text-sm text-white";
   return (
-    <form
-      onSubmit={(e) => {
-        onSubmit(e);
-        setIdem(`pos:${crypto.randomUUID()}`);
-      }}
-      className="grid gap-5 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0"
-    >
-      <input type="hidden" name="idempotencyKey" value={idem} />
-      <input type="hidden" name="paymentMode" value={mode} />
-      <input type="hidden" name="discount" value={disc ? String(disc) : ""} />
-      {cart.map((l) => (
-        <span key={l.key} className="hidden">
-          <input type="hidden" name="variantId" value={l.id} />
-          <input type="hidden" name="quantity" value={String(l.qty)} />
-          <input type="hidden" name="unitPrice" value={String(l.price)} />
-          <input type="hidden" name="serialNumber" value={l.serial ?? ""} />
-        </span>
-      ))}
-
+    <div className="grid gap-5 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
       <section className="space-y-4" aria-label="الأصناف">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={onSearchKey}
-              autoFocus
-              placeholder="ابحث بالاسم أو امسح الباركود… (F2)"
-              aria-label="بحث عن صنف أو باركود"
-              className={`${inputClass} h-12 ps-4 text-base`}
-            />
-          </div>
+        <div className={`flex items-center gap-1 rounded-xl border bg-canvas/60 pe-1.5 transition-colors focus-within:border-brand-500 ${listening ? "border-gold" : "border-ink-300/80"}`}>
+          <span className="ps-3 text-ink-400" aria-hidden="true">
+            <Icon name="search" className="size-4" />
+          </span>
+          <input
+            ref={searchRef}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={listening && voice.interim ? voice.interim : query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            placeholder={listening ? "قل: تنين طقم كاسات وتلات صحون…" : "ابحث بالاسم أو امسح الباركود"}
+            aria-label="بحث عن صنف أو باركود"
+            className="no-search-x h-12 min-w-0 flex-1 bg-transparent px-1 text-base text-ink-900 outline-none placeholder:text-ink-400 focus-visible:outline-none"
+          />
+          {query && !listening ? (
+            <button type="button" onClick={() => setQuery("")} aria-label="مسح البحث" className="flex size-9 items-center justify-center rounded-lg text-ink-400 hover:text-ink-900">
+              <Icon name="x" className="size-4" />
+            </button>
+          ) : null}
+          <MicToggle voice={voice} label="أضف الأصناف بالصوت" className="size-10 rounded-lg" />
         </div>
-        <VoiceInput
-          label="أضف بالصوت"
-          hint="قل مثلاً: «تنين طقم كاسات» أو «خمسة صحون كبيرة»"
-          describe={(t) => {
-            const intent = understand(t);
-            return intent.variant ? (
-              <span>
-                إضافة <b className="ltr-value">{intent.quantity ?? 1}</b> × {byId.get(intent.variant.id)?.fullName}
-              </span>
-            ) : null;
-          }}
-          onConfirm={(t) => {
-            const intent = understand(t);
-            if (intent.variant) add(intent.variant.id, intent.quantity ?? 1);
-          }}
-        />
+        <VoiceFailureNote voice={voice} />
+        {listening ? (
+          <p className="text-xs leading-relaxed text-ink-500">
+            أستمع باستمرار. قل عدة أصناف معاً، أو: «احذف الأخير»، «خصم خمسة آلاف»، «قديش المجموع»، «أتمم البيع».
+          </p>
+        ) : null}
+        <p role="status" aria-live="polite" className={`text-sm ${hint?.ok === false ? "text-rose-700" : "text-emerald-700"} ${hint ? "" : "sr-only"}`}>
+          {hint ? (
+            <span key={hint.tick} className="feedback-in inline-block">
+              {hint.text}
+            </span>
+          ) : null}
+        </p>
+
+        {choices.map((c) => (
+          <div key={c.heard} role="group" aria-label={`أي ${c.heard}؟`} className="feedback-in rounded-2xl bg-paper p-3 ring-1 ring-gold/40">
+            <p className="mb-2 text-sm text-ink-700">
+              أي «{c.heard}» تقصد؟ <span className="text-ink-500">الكمية {c.quantity}</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {c.alternatives.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => {
+                    add(a.id, c.quantity);
+                    setChoices((x) => x.filter((y) => y !== c));
+                  }}
+                  className={btn("secondary", "sm")}
+                >
+                  {a.fullName}
+                </button>
+              ))}
+              <button type="button" onClick={() => setChoices((x) => x.filter((y) => y !== c))} className={btn("ghost", "sm")}>
+                لا شيء منها
+              </button>
+            </div>
+          </div>
+        ))}
 
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
           {results.map((i) => {
-            const stock = Number(i.onHand);
+            const stock = stockOf(i);
             return (
               <li key={i.id}>
                 <button
                   type="button"
                   onClick={() => add(i.id)}
-                  className="group flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-paper p-3 text-start shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:ring-brand-500/40 active:scale-[0.98]"
+                  className="group flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-paper p-3 text-start shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:ring-brand-500/40 active:scale-[0.98]"
                 >
-                  <span className="line-clamp-2 text-sm font-semibold text-ink-900">{i.fullName}</span>
+                  <span className="text-sm font-semibold leading-snug text-ink-900">{i.fullName}</span>
                   <span className="ltr-value text-[11px] text-ink-400">{i.sku}</span>
-                  <span className="mt-auto flex w-full items-end justify-between gap-2 pt-1">
+                  <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-x-2 pt-1">
                     <span className="ltr-value text-base font-bold text-brand-700">{fmt(Number(i.price), decimals)}</span>
-                    <span className={`text-[11px] ${stock <= 0 ? "text-rose-600" : "text-ink-500"}`}>
-                      {stock <= 0 ? "نفد" : `${Number(stock)} ${i.unit}`}
-                    </span>
+                    <span className={`text-[11px] ${stock <= 0 ? "text-rose-600" : "text-ink-500"}`}>{stock <= 0 ? "نفد" : `${Number(stock.toFixed(2))} ${i.unit}`}</span>
                   </span>
                 </button>
               </li>
@@ -192,39 +412,43 @@ export function PosTerminal({
           })}
         </ul>
         {results.length === 0 ? <p className="py-6 text-center text-sm text-ink-500">لا صنف يطابق «{query}».</p> : null}
+        {!q.trim() && items.length > SHOWN ? <p className="text-center text-xs text-ink-500">يظهر أول {SHOWN} من {count(items.length, "item")}. ابحث للوصول إلى البقية.</p> : null}
       </section>
 
-      <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="السلة">
+      <aside ref={cartRef} className="scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="السلة">
         <div className="rounded-3xl bg-paper p-4 shadow-card ring-1 ring-ink-900/[0.05]">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold text-ink-900">السلة</h2>
+            <h2 className="font-semibold text-ink-900">السلة{cart.length ? ` · ${count(cart.length, "item")}` : ""}</h2>
             {cart.length ? (
-              <button type="button" onClick={() => setCart([])} className="text-xs text-ink-500 hover:text-rose-700">
+              <button type="button" onClick={() => setCart([])} className={btn("ghost", "xs")}>
                 تفريغ
               </button>
             ) : null}
           </div>
           {cart.length === 0 ? (
-            <p className="py-8 text-center text-sm text-ink-400">اضغط صنفاً أو امسح باركوده لإضافته.</p>
+            <p className="py-8 text-center text-sm text-ink-400">اضغط صنفاً، أو امسح باركوده، أو قله بالصوت.</p>
           ) : (
-            <ul className="max-h-[22rem] space-y-2 overflow-y-auto">
+            <ul className="space-y-2 lg:max-h-[22rem] lg:overflow-y-auto">
               {cart.map((l) => {
-                const item = byId.get(l.id)!;
+                const item = byId.get(l.id);
+                if (!item) return null;
+                const patch = (p: Partial<Line>) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, ...p } : x)));
+                const left = stockOf(item);
                 return (
-                  <li key={l.key} className="pop-in rounded-2xl bg-canvas p-2.5">
+                  <li key={l.key} className="rounded-2xl bg-canvas p-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-medium text-ink-900">{item.fullName}</span>
-                      <button type="button" aria-label={`حذف ${item.fullName}`} onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="text-ink-400 hover:text-rose-700">
-                        ×
+                      <span className="pt-1.5 text-sm font-medium leading-snug text-ink-900">{item.fullName}</span>
+                      <button type="button" aria-label={`حذف ${item.fullName}`} onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="-m-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-400 hover:bg-rose-50 hover:text-rose-700">
+                        <Icon name="x" className="size-4" />
                       </button>
                     </div>
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-2">
                       {l.serial ? (
                         <select
                           aria-label="الرقم التسلسلي"
                           value={l.serial}
                           onChange={(e) => setCart((c) => (c.some((x) => x.id === l.id && x.serial === e.target.value) ? c : c.map((x) => (x.key === l.key ? { ...x, serial: e.target.value, key: `${x.id}:${e.target.value}` } : x))))}
-                          className="ltr-value min-w-0 rounded-xl bg-paper px-2 py-1 text-xs ring-1 ring-ink-900/10"
+                          className="ltr-value h-10 min-w-0 max-w-[9rem] rounded-xl bg-paper px-2 text-xs ring-1 ring-ink-900/10"
                         >
                           {item.serials.map((sn) => (
                             <option key={sn} value={sn}>
@@ -233,32 +457,22 @@ export function PosTerminal({
                           ))}
                         </select>
                       ) : (
-                      <div className="flex items-center rounded-xl bg-paper ring-1 ring-ink-900/10">
-                        <button type="button" aria-label="إنقاص" onClick={() => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: Math.max(item.allowFractional ? 0.25 : 1, x.qty - 1) } : x)))} className="px-2.5 py-1 text-lg leading-none">
-                          −
-                        </button>
-                        <input
-                          value={l.qty}
-                          onChange={(e) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: Math.max(0, Number(e.target.value) || 0) } : x)))}
-                          inputMode="decimal"
-                          aria-label="الكمية"
-                          className="ltr-value w-12 bg-transparent text-center text-sm font-semibold outline-none"
-                        />
-                        <button type="button" aria-label="زيادة" onClick={() => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, qty: x.qty + 1 } : x)))} className="px-2.5 py-1 text-lg leading-none">
-                          +
-                        </button>
-                      </div>
+                        <div className="flex h-10 items-center rounded-xl bg-paper ring-1 ring-ink-900/10">
+                          <button type="button" aria-label="إنقاص" onClick={() => patch({ qty: Math.max(item.allowFractional ? 0.25 : 1, l.qty - 1) })} className="flex h-10 w-9 items-center justify-center text-lg leading-none">
+                            −
+                          </button>
+                          <NumberInput value={l.qty} onValue={(qty) => patch({ qty })} min={0.0001} aria-label="الكمية" className="ltr-value w-11 bg-transparent text-center text-sm font-semibold outline-none" />
+                          <button type="button" aria-label="زيادة" onClick={() => patch({ qty: l.qty + 1 })} className="flex h-10 w-9 items-center justify-center text-lg leading-none">
+                            +
+                          </button>
+                        </div>
                       )}
-                      <span className="text-xs text-ink-400">×</span>
-                      <input
-                        value={l.price}
-                        onChange={(e) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, price: Math.max(0, Number(e.target.value) || 0) } : x)))}
-                        inputMode="decimal"
-                        aria-label="السعر"
-                        className="ltr-value w-24 rounded-xl bg-paper px-2 py-1 text-sm ring-1 ring-ink-900/10"
-                      />
-                      <span className="ltr-value ms-auto text-sm font-semibold">{fmt(l.qty * l.price, decimals)}</span>
+                      <NumberInput value={l.price} onValue={(price) => patch({ price })} aria-label="السعر" className="ltr-value h-10 w-full min-w-0 rounded-xl bg-paper px-3 text-sm ring-1 ring-ink-900/10" />
                     </div>
+                    <p className="mt-2 flex items-baseline justify-between gap-3 text-sm">
+                      <span className="text-xs text-amber-700">{l.qty > left ? (left > 0 ? `المتوفر هنا ${Number(left.toFixed(2))} فقط` : "نفد من هذا المكان") : ""}</span>
+                      <span className="ltr-value font-semibold tabular-nums text-ink-900">{fmt(l.qty * l.price, decimals)}</span>
+                    </p>
                   </li>
                 );
               })}
@@ -266,92 +480,148 @@ export function PosTerminal({
           )}
         </div>
 
-        <div className="space-y-3 rounded-3xl bg-night p-4 text-white shadow-card">
-          <div className="flex items-end justify-between">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sell();
+          }}
+          className="space-y-3 rounded-3xl bg-night p-4 text-white shadow-card"
+        >
+          <div className="flex items-end justify-between gap-3">
             <span className="text-sm text-white/60">الإجمالي</span>
-            <button type="button" onClick={() => speak(`المجموع ${Math.round(total)} ${currency === "SYP" ? "ليرة" : currency}`)} className="text-start" aria-label="قراءة المجموع صوتياً">
-              <span className="ltr-value block text-3xl font-bold tabular-nums">{fmt(total, decimals)}</span>
+            <button type="button" onClick={() => speak(`المجموع ${said(total)} ${currencyWord}`)} className="min-w-0 text-start" aria-label={`قراءة المجموع صوتياً: ${fmt(total, decimals)} ${currency}`}>
+              <span className="ltr-value block text-3xl font-bold tabular-nums [overflow-wrap:anywhere]">{fmt(total, decimals)}</span>
               <span className="block text-end text-xs text-white/50">
-                {currency}
-                {usdRate ? ` · ≈ $${fmt(total / usdRate, 2)}` : ""}
+                <bdi>{currency}</bdi>
+                {usdRate && total > 0 ? <> · نحو <bdi className="ltr-value">${fmt(total / usdRate, 2)}</bdi></> : null}
               </span>
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="طريقة الدفع">
             {(["cash", "credit"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                aria-pressed={mode === m}
-                className={`rounded-xl py-2 text-sm font-medium transition ${mode === m ? "bg-gold text-night" : "bg-white/10 text-white/70 hover:bg-white/15"}`}
-              >
-                {m === "cash" ? "نقدي" : "آجل (على الحساب)"}
+              <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={`min-h-11 rounded-xl px-2 text-sm font-medium transition ${mode === m ? "bg-gold text-night" : "bg-white/10 text-white/70 hover:bg-white/15"}`}>
+                {m === "cash" ? "نقدي" : "على الحساب"}
               </button>
             ))}
           </div>
           <label className="block text-xs text-white/60">
             {mode === "credit" ? "العميل (إلزامي)" : "العميل (اختياري)"}
-            <select name="partyId" value={partyId} onChange={(e) => setPartyId(e.target.value)} required={mode === "credit"} className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white">
-              <option value="">زبون نقدي</option>
+            <select ref={partyRef} value={partyId} onChange={(e) => setPartyId(e.target.value)} required={mode === "credit"} className={field}>
+              <option value="">{mode === "credit" ? "اختر العميل" : "زبون نقدي"}</option>
               {customers.map((c) => (
-                <option key={c.id} value={c.id} className="text-ink-900">
+                <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
           </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block text-xs text-white/60">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className={`block text-xs text-white/60 ${mode === "credit" ? "hidden" : ""}`}>
               الصندوق
-              <select name="cashAccountId" defaultValue={cashAccounts[0]?.id} className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white">
+              <select value={cashId} onChange={(e) => setCashId(e.target.value)} className={field}>
                 {cashAccounts.map((a) => (
-                  <option key={a.id} value={a.id} className="text-ink-900">
+                  <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="block text-xs text-white/60">
-              يخرج من
-              <select
-                name="locationId"
-                defaultValue={defaultLocationId}
-                onChange={(e) => router.replace(`/accounting/pos?loc=${e.target.value}`)}
-                className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white"
-              >
+            <label className={`block text-xs text-white/60 ${mode === "credit" ? "sm:col-span-2" : ""}`}>
+              تخرج البضاعة من
+              <select value={defaultLocationId} onChange={(e) => router.replace(`/accounting/pos?loc=${e.target.value}`, { scroll: false })} className={field}>
                 {locations.map((l) => (
-                  <option key={l.id} value={l.id} className="text-ink-900">
+                  <option key={l.id} value={l.id}>
                     {l.label}
                   </option>
                 ))}
               </select>
             </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <label className="block text-xs text-white/60">
               خصم
-              <input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0" className="ltr-value mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white" />
+              <input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="0" className={`ltr-value ${field}`} />
             </label>
             {mode === "cash" ? (
               <label className="block text-xs text-white/60">
-                المدفوع
-                <input value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" placeholder={fmt(total, decimals)} className="ltr-value mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white" />
+                دفع الزبون
+                <input value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" autoComplete="off" placeholder={fmt(total, 0)} className={`ltr-value ${field}`} />
               </label>
             ) : null}
           </div>
-          {mode === "cash" && paidNum > 0 ? (
-            <p className={`flex justify-between rounded-xl px-3 py-2 text-sm ${change >= 0 ? "bg-emerald-500/15 text-emerald-200" : "bg-rose-500/20 text-rose-200"}`}>
+          {wantedDiscount > subtotal && subtotal > 0 ? <p className="text-xs text-amber-200">الخصم أكبر من المجموع، فحُسب {fmt(disc, decimals)}.</p> : null}
+          {mode === "cash" && paidNum > 0 && total > 0 ? (
+            <p className={`flex flex-wrap justify-between gap-2 rounded-xl px-3 py-2 text-sm ${change >= 0 ? "bg-emerald-500/15 text-emerald-200" : "bg-rose-500/20 text-rose-200"}`}>
               <span>{change >= 0 ? "الباقي للزبون" : "ناقص"}</span>
               <span className="ltr-value font-bold">{fmt(Math.abs(change), decimals)}</span>
             </p>
           ) : null}
-          <div className="[&_*]:text-white">
-            <FormStatus state={state} />
-          </div>
-          <button type="submit" disabled={pending || cart.length === 0 || total <= 0} className={`${btn("primary", "md")} w-full justify-center py-3 text-base disabled:opacity-40`}>
-            {pending ? "جارٍ الترحيل…" : `إتمام البيع · ${fmt(total, decimals)}`}
+
+          {outcome && !busy ? (
+            <div role={outcome.tone === "error" ? "alert" : "status"} className={`feedback-in space-y-2 rounded-xl px-3.5 py-3 text-sm ring-1 ${outcome.tone === "error" ? "bg-rose-50 text-rose-900 ring-rose-500/30" : outcome.tone === "queued" && !arrived ? "bg-sky-50 text-sky-900 ring-sky-500/30" : "bg-emerald-50 text-emerald-900 ring-emerald-500/30"}`}>
+              <p>{arrived ? `وصل البيع: ${arrived.receipt?.number ?? ""}` : outcome.receipt ? `${outcome.text} · ${outcome.receipt.number}` : outcome.text}</p>
+              {(outcome.receipt ?? arrived?.receipt) ? (
+                <span className="flex flex-wrap gap-2">
+                  <Link href={`/accounting/invoices/${(outcome.receipt ?? arrived?.receipt)!.id}`} className={btn("secondary", "xs")}>
+                    الفاتورة والطباعة
+                  </Link>
+                  {outcome.message ? <WhatsAppLink size="xs" label="إيصال واتساب" href={outcome.message} /> : null}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {askPay ? <p className="feedback-in rounded-xl bg-gold/15 px-3 py-2 text-sm text-gold-soft">قل «نعم» لإتمام البيع، أو اضغط الزر.</p> : null}
+
+          <button type="submit" disabled={busy || cart.length === 0 || total <= 0} className={`${btn("primary", "md")} min-h-12 w-full !whitespace-normal text-base`}>
+            {busy ? "جارٍ تسجيل البيع…" : cart.length ? `إتمام البيع · ${fmt(total, decimals)}` : "أضف أصنافاً لإتمام البيع"}
           </button>
-        </div>
+        </form>
+
+        {waiting.length ? (
+          <section aria-label="مبيعات لم تصل الخادم" className="space-y-2 rounded-3xl bg-paper p-4 shadow-card ring-1 ring-ink-900/[0.05]">
+            <h3 className="text-sm font-semibold text-ink-900">مبيعات محفوظة على هذا الجهاز</h3>
+            <ul className="space-y-2">
+              {waiting.map((e) => (
+                <li key={e.idempotencyKey} className="rounded-xl bg-canvas p-3 text-sm">
+                  <p className="flex flex-wrap justify-between gap-x-3">
+                    <span>
+                      {e.summary.item} · {e.summary.route}
+                    </span>
+                    <bdi className="font-semibold">{e.summary.quantity}</bdi>
+                  </p>
+                  {e.status === "failed" ? (
+                    <>
+                      <p className="mt-1 text-xs text-rose-700">{e.lastError?.message}</p>
+                      <span className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => void restore(e)} className={btn("primary", "xs")}>
+                          أعده إلى السلة
+                        </button>
+                        <button type="button" onClick={() => void manager.retry(e.idempotencyKey)} className={btn("secondary", "xs")}>
+                          أعد الإرسال
+                        </button>
+                      </span>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-xs text-sky-700">{e.status === "syncing" ? "يُرسل الآن…" : queue.online ? "بانتظار رد الخادم، ويُعاد وحده" : "بانتظار عودة الإنترنت"}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </aside>
-    </form>
+
+      {/* الهاتف: السلة تحت الأصناف، فالمجموع حاضر دائماً وبضغطة يصل إليها */}
+      {cart.length ? (
+        <button
+          type="button"
+          onClick={() => cartRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+          className="pos-cart-bar no-print sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-gold px-4 text-night shadow-lift lg:hidden"
+        >
+          <span className="text-sm font-semibold">السلة · {count(cart.length, "item")}</span>
+          <span className="ltr-value text-base font-bold tabular-nums">{fmt(total, decimals)}</span>
+        </button>
+      ) : null}
+    </div>
   );
 }

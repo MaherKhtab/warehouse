@@ -56,7 +56,7 @@ export function VariantForm({ templateId, sector, customization = EMPTY_CUSTOMIZ
       <div key={state.status === "ok" ? state.at : "fields"} className="space-y-4">
         <CustomizedFields form="variant" preset={preset} customization={customization} core={core} />
       </div>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending}>إضافة {preset.terminology.variant}</SubmitButton>
     </form>
   );
@@ -77,7 +77,7 @@ export function MatrixForm({ templateId, sector, defaultBaseSku, customization =
           </div>
         ) : null}
       </div>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel="جارٍ التوليد...">توليد النسخ</SubmitButton>
     </form>
   );

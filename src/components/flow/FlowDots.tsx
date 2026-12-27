@@ -38,6 +38,11 @@ export function FlowDots({ model, children, footer }: { model: FlowModel; childr
     let visible = false;
 
     function layout() {
+      // الصفحة مخفية (Next يبقي الصفحة السابقة في المستند): لا رسم على لوحة بلا حجم
+      if (!el!.clientWidth || !el!.clientHeight) {
+        dots = [];
+        return;
+      }
       const { W, H, chip, R } = STAGES[wide.matches ? "wide" : "narrow"];
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       k = el!.clientWidth / W;

@@ -1,6 +1,7 @@
 // القوائم المجمّعة (المرحلة 4): كل رقم محسوب يدوياً من سيناريو معروف.
 //   رأس مال 50,000 نقداً · شراء نقدي 10 × 1,000 · بيع آجل 4 × 2,500 بخصم فاتورة 1,000
 //   مرتجع بيع 1 · مصروف عام 700 نقداً · صنف آخر استُلم بلا تكلفة.
+import { zonedDay } from "../src/core/time";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { memberDatabase } from "../src/core/db/tenant-context";
 import type { Database } from "../src/core/db/types";
@@ -27,7 +28,7 @@ let tenantId: string;
 let wh: string;
 let item: string;
 let uncosted: string;
-const today = new Date().toISOString().slice(0, 10);
+const today = zonedDay(new Date());
 
 beforeAll(async () => {
   db = await createTestDb();
@@ -97,12 +98,12 @@ describe("financial statements", () => {
 
   it("item profitability uses the real cost from the valuation engine", async () => {
     expect(await itemProfitability(mdb, tenantId)).toEqual([
-      { variantId: item, sku: "PLATE", quantity: "3.0000", netSales: "6750.0000", costOfSales: "3000.0000", grossProfit: "3750.0000", marginPercent: "55.56" },
+      { variantId: item, sku: "PLATE", name: "طقم صحون", quantity: "3.0000", netSales: "6750.0000", costOfSales: "3000.0000", grossProfit: "3750.0000", marginPercent: "55.56" },
     ]);
   });
 
   it("inventory value by branch, and items held with no cost", async () => {
     expect(await inventoryByBranch(mdb, tenantId)).toEqual([{ branchId: wh, branchName: "الفرع الرئيسي", value: "7000.0000" }]);
-    expect(await uncostedItems(mdb, tenantId)).toEqual([{ variantId: uncosted, sku: "CUP", quantity: "3.0000" }]);
+    expect(await uncostedItems(mdb, tenantId)).toEqual([{ variantId: uncosted, sku: "CUP", name: "كوب", quantity: "3.0000" }]);
   });
 });

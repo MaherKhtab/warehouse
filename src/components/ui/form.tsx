@@ -1,6 +1,6 @@
 "use client";
 // عناصر نماذج مشتركة: حالة الإرسال، زر الإرسال، وغلاف الحقل.
-import { cloneElement, isValidElement, useId, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/lib/action-state";
 import { primaryButtonClass } from "./styles";
@@ -43,7 +43,23 @@ export function SubmitButton({
   );
 }
 
-export function FormStatus({ state }: { state: ActionState }) {
+/** بعد ثوانٍ من الانتظار يعرف المستخدم أن طلبه حيّ لا معلّق. */
+function SlowHint() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(id);
+  }, []);
+  return slow ? (
+    <p role="status" className="text-xs text-ink-500">
+      الخادم يتأخر في الرد، وما زلنا ننتظره. لا تُعد الإرسال.
+    </p>
+  ) : null;
+}
+
+/** نتيجة آخر إرسال. أثناء إرسال جديد تختفي النتيجة السابقة: لا رسالة خطأ بجانب «جارٍ الحفظ». */
+export function FormStatus({ state, pending = false }: { state: ActionState; pending?: boolean }) {
+  if (pending) return <SlowHint />;
   if (state.status === "idle") return null;
   if (state.status === "confirm") {
     return (

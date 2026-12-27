@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import { EDITION, TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
@@ -76,7 +77,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
   const lookupTitle = at
     ? `محتويات ${physical.find((l) => l.id === at)?.path ?? "الموقع"}`
     : item
-      ? `أماكن ${variantOf.get(item)?.sku ?? "الصنف"}`
+      ? `أماكن ${variantOf.get(item)?.fullName ?? "الصنف"}`
       : null;
 
   return (
@@ -84,8 +85,8 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
       <div className="space-y-6">
         <Card>
           <LocationLookup
-            variants={variants.map((v) => ({ id: v.id, sku: v.sku, barcode: v.barcode, label: v.label }))}
-            locations={physical.map((l) => ({ id: l.id, code: l.code, path: l.path }))}
+            variants={variants.map((v) => ({ id: v.id, sku: v.sku, barcode: v.barcode, label: v.fullName }))}
+            locations={physical.map((l) => ({ id: l.id, code: l.code, path: l.path, name: l.name }))}
           />
         </Card>
         {lookupTitle && lookupRows ? (
@@ -127,7 +128,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
             )}
           </Card>
         ) : null}
-        <Card title="شجرة المواقع" icon="locations" description={`${physical.length} موقعاً فعلياً · اضغط موقعاً لعرض محتوياته`}>
+        <Card title="شجرة المواقع" icon="locations" description={`${count(physical.length, "location")} · اضغط موقعاً لعرض محتوياته`}>
           {physical.length === 0 ? (
             <EmptyState icon="locations">لا توجد مواقع بعد. ابدأ ب{TERMS.siteKind}.</EmptyState>
           ) : (
@@ -138,12 +139,12 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
                   <li key={l.id} className="border-b border-ink-900/5 last:border-0">
                     <Link
                       href={`/locations?at=${l.id}#lookup`}
-                      className={`group flex items-center gap-3 py-2.5 pe-5 transition-colors duration-150 hover:bg-brand-400/[0.04] ${at === l.id ? "bg-brand-400/[0.08]" : ""}`}
-                      style={{ paddingInlineStart: `${1.25 + l.depth * 1.5}rem` }}
+                      className={`group flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pe-5 transition-colors duration-150 hover:bg-brand-400/[0.04] ${at === l.id ? "bg-brand-400/[0.08]" : ""}`}
+                      style={{ paddingInlineStart: `calc(1.25rem + ${l.depth} * clamp(0.6rem, 3vw, 1.5rem))` }}
                     >
                       {l.depth > 0 ? <span aria-hidden="true" className="-ms-3 h-px w-3 bg-ink-200" /> : null}
                       <Badge tone={KIND_TONE[l.kind]}>{KIND_LABELS[l.kind]}</Badge>
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 flex-1 basis-40">
                         <span className="font-medium text-ink-900">{l.name}</span> <Code muted>{l.path}</Code>
                         {locationValues.has(l.id) ? (
                           <span className="mt-1 block">
@@ -153,7 +154,7 @@ async function LocationsContent({ searchParams }: { searchParams: Search }) {
                       </span>
                       {u ? (
                         <span className="text-xs text-ink-500">
-                          {u.cards} صنف · <Qty value={u.units} className="font-medium text-ink-700" /> وحدة
+                          {count(u.cards, "item")} · {count(u.units, "unit")}
                         </span>
                       ) : (
                         <span className="text-xs text-ink-400">فارغ</span>

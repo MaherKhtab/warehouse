@@ -1,7 +1,7 @@
 "use client";
 // الصوت عند الزبائن: يملأ نموذج السند أو الزبون الجديد بجملة واحدة، والحفظ يبقى بزر المستخدم.
 import { useRef } from "react";
-import { interpretParty, interpretVoucher, type CashBox, type Named } from "@/lib/voice/parties";
+import { interpretParty, interpretVoucher, type CashBox, type Named, type VoucherIntent } from "@/lib/voice/parties";
 import { VoiceInput } from "./VoiceInput";
 
 /** يكتب القيم في حقول النموذج المحيط (حقول غير متحكَّم بها). */
@@ -19,10 +19,21 @@ function fill(from: HTMLElement | null, values: Readonly<Record<string, string>>
 
 const fmt = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
 
-export function VoiceVoucher({ currency, ...ctx }: { parties: readonly Named[]; accounts: readonly Named[]; expenseAccountId?: string; cash: readonly CashBox[]; currency: string }) {
-  const ref = useRef<HTMLDivElement>(null);
+export function VoiceVoucher({
+  currency,
+  onFill,
+  ...ctx
+}: {
+  parties: readonly Named[];
+  accounts: readonly Named[];
+  expenseAccountId?: string;
+  cash: readonly CashBox[];
+  /** اسم العملة الأساسية بعد الرقم. */
+  currency: string;
+  onFill: (intent: VoucherIntent, said: string) => void;
+}) {
   return (
-    <div ref={ref}>
+    <div>
       <VoiceInput
         label="سجّل السند بالصوت"
         hint="قل: «قبضت من أبو أحمد خمسين ألف» أو «دفعت كهربا تلاتين ألف»"
@@ -38,14 +49,15 @@ export function VoiceVoucher({ currency, ...ctx }: { parties: readonly Named[]; 
             <>
               {i.kind === "receipt" ? "قبض من" : "دفع إلى"} <strong className="text-ink-900">{i.targetName}</strong> بمبلغ{" "}
               <strong className="ltr-value text-ink-900">
-                {fmt(i.amount)} {i.usd ? "USD" : currency}
-              </strong>
+                {fmt(i.amount)}
+              </strong>{" "}
+              {i.usd ? "دولار" : currency}
             </>
           );
         }}
         onConfirm={(t) => {
           const r = interpretVoucher(t, ctx);
-          if (r.ok) fill(ref.current, { kind: r.intent.kind, target: r.intent.target, amount: String(r.intent.amount), cashAccountId: r.intent.cashAccountId, memo: t });
+          if (r.ok) onFill(r.intent, t);
         }}
       />
     </div>

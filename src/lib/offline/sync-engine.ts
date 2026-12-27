@@ -66,6 +66,7 @@ export async function runSync(store: OutboxStore, send: Sender, now: () => numbe
         lastError: null,
         syncedAt: now(),
         duplicate: result.duplicate,
+        receipt: result.receipt,
         updatedAt: now(),
       });
       summary.synced += 1;

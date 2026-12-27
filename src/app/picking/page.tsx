@@ -60,7 +60,7 @@ async function PickingContent() {
                           {l.pickedAt ? "✓" : l.sequence}
                         </span>
                         <Code>{l.path}</Code>
-                        <span className="min-w-0 flex-1 truncate text-sm">
+                        <span className="min-w-0 flex-1 basis-44 truncate text-sm">
                           <Code muted>{l.sku}</Code> {l.name}
                         </span>
                         {l.lotCode ? <Badge tone="violet">{l.lotCode}{l.expiresOn ? ` · ${l.expiresOn}` : ""}</Badge> : null}

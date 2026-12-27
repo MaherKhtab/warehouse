@@ -2,7 +2,7 @@
 // وضع التشغيل الميداني: أقل نقرات ممكنة. امسح (أو قل) ← الكمية ← تأكيد.
 // نفس طابور الجهاز (Outbox) ومفتاح idempotency: يعمل دون اتصال ولا يكرر الحركة عند المزامنة.
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { resolveScan } from "@/core/barcode/scan";
 import type { StockableVariant } from "@/core/services/catalog";
@@ -12,7 +12,9 @@ import { playCue } from "@/lib/sound";
 import { interpretVoice } from "@/lib/voice/interpret";
 import { CameraScanner } from "@/components/scan/CameraScanner";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
+import { Picker } from "@/components/ui/Picker";
 import { VoiceInput } from "@/components/voice/VoiceInput";
+import { numberText } from "@/lib/numbers";
 
 export interface FloorUom {
   variantId: string;
@@ -87,6 +89,13 @@ export function FloorConsole({
   const baseQty = String(Math.round(Number(qty) * factor * 10_000) / 10_000);
   const ready = Boolean(variant && loc && (!needTo || toLoc) && Number(qty) >= 0 && (!variant?.trackLot || lot) && (!variant?.trackSerial || serial));
 
+  const items = useMemo(() => variants.map((v) => ({ value: v.id, label: v.fullName, hint: v.sku, codes: [v.sku, v.barcode] })), [variants]);
+  const places = useMemo(() => locations.map((l) => ({ value: l.id, label: l.name, hint: l.path, codes: [l.code, l.path] })), [locations]);
+  const spoken = useMemo(
+    () => ({ variants: variants.map((v) => ({ id: v.id, sku: v.sku, label: v.fullName })), locations: locations.map((l) => ({ id: l.id, code: l.code, path: l.path, name: l.name })) }),
+    [locations, variants],
+  );
+
   function say(ok: boolean, text: string) {
     setMessage({ ok, text, tick: Date.now() });
   }
@@ -114,7 +123,7 @@ export function FloorConsole({
         setSerial(r.serialNumber);
         setQty("1");
       }
-      say(true, `${r.variant.sku}`);
+      say(true, r.variant.label);
     } else if (r.type === "location") {
       playCue("scan");
       if (needTo && locationId && !toLocationId) setToLocationId(r.location.id);
@@ -122,7 +131,7 @@ export function FloorConsole({
         setLocationId(r.location.id);
         if (needTo) setToLocationId(null);
       }
-      say(true, r.location.path);
+      say(true, locations.find((l) => l.id === r.location.id)?.name ?? r.location.path);
     } else {
       playCue("error");
       say(false, `رمز غير معروف: ${r.code}`);
@@ -139,10 +148,7 @@ export function FloorConsole({
   }
 
   function applyVoice(transcript: string) {
-    const intent = interpretVoice(transcript, {
-      variants: variants.map((v) => ({ id: v.id, sku: v.sku, label: v.fullName })),
-      locations: locations.map((l) => ({ id: l.id, code: l.code, path: l.path, name: l.name })),
-    });
+    const intent = interpretVoice(transcript, spoken);
     if (intent.kind && intent.kind !== "return_in") setKind(intent.kind);
     if (intent.variant) setVariantId(intent.variant.id);
     if (intent.fromLocationId) {
@@ -150,6 +156,19 @@ export function FloorConsole({
       setToLocationId(intent.toLocationId ?? null);
     } else if (intent.locationId) setLocationId(intent.locationId);
     if (intent.quantity !== undefined) setQty(String(intent.quantity));
+  }
+
+  /** ما فُهم من الجملة، قبل أن يُطبَّق. */
+  function describe(transcript: string) {
+    const i = interpretVoice(transcript, spoken);
+    const place = (id?: string) => locations.find((l) => l.id === id)?.name;
+    const parts = [
+      i.kind && KINDS.find((k) => k.value === i.kind)?.label,
+      i.quantity !== undefined && String(i.quantity),
+      i.variant?.label,
+      i.fromLocationId ? `من ${place(i.fromLocationId)} إلى ${place(i.toLocationId)}` : i.locationId && place(i.locationId),
+    ].filter(Boolean);
+    return parts.length ? <p>{parts.join(" · ")}</p> : null;
   }
 
   function reset() {
@@ -177,9 +196,9 @@ export function FloorConsole({
     const route = kind === "transfer" ? `${loc.path} ← ${toLoc?.path}` : loc.path;
     setBusy(true);
     try {
-      const { entry, direct } = await manager.enqueue(payload, { kindLabel: label, item: variant.sku, route, quantity: baseQty });
+      const { entry, direct } = await manager.enqueue(payload, { kindLabel: label, item: variant.fullName, route, quantity: baseQty });
       const status = entry?.status ?? (direct?.status === "synced" ? "synced" : "failed");
-      const text = `${label} ${factor > 1 ? `${qty} ${uom?.label} = ${baseQty}` : qty} × ${variant.sku} · ${route}`;
+      const text = `${label} ${factor > 1 ? `${qty} ${uom?.label} = ${baseQty}` : qty} × ${variant.fullName} · ${kind === "transfer" ? `${loc.name} ← ${toLoc?.name}` : loc.name}`;
       if (status === "synced") {
         playCue("success");
         setRecent((r) => [{ key: String(Date.now()), text, status: "ok" as const }, ...r].slice(0, 6));
@@ -188,7 +207,7 @@ export function FloorConsole({
       } else if (status === "pending" || status === "syncing") {
         playCue("queued");
         setRecent((r) => [{ key: String(Date.now()), text, status: "queued" as const }, ...r].slice(0, 6));
-        say(true, "حُفظت على الجهاز — ستُرسل عند الاتصال");
+        say(true, "حُفظت على الجهاز، وتُرسل وحدها عند الاتصال");
         reset();
       } else {
         const m = entry?.lastError?.message ?? (direct?.status === "rejected" ? direct.error.message : "تعذر التسجيل");
@@ -261,7 +280,7 @@ export function FloorConsole({
           <CameraScanner onCode={applyScan} />
         </div>
         <div className="rounded-2xl bg-paper p-3 text-ink-900 [&_p]:text-ink-600">
-          <VoiceInput label="قل الحركة" hint="«استلام عشرين شريط تغليف في منطقة الاستلام»" describe={(t) => (t.trim() ? <p>{t}</p> : null)} onConfirm={applyVoice} />
+          <VoiceInput label="قل الحركة" hint="«استلام عشرين شريط تغليف في منطقة الاستلام»" describe={describe} onConfirm={applyVoice} />
         </div>
         <p role="status" aria-live="polite" className={`min-h-6 text-center text-sm ${message?.ok === false ? "text-rose-300" : "text-emerald-300"}`}>
           {message ? (
@@ -271,18 +290,19 @@ export function FloorConsole({
           ) : null}
         </p>
 
-        <dl className="grid gap-2">
+        {/* ما مُسح يظهر هنا، ومن لا قارئ معه يكتب الاسم أو يقوله */}
+        <div className="grid gap-2">
           {[
-            { k: "الصنف", v: variant ? `${variant.sku} — ${variant.fullName}` : null },
-            { k: needTo ? "من" : "الموقع", v: loc ? `${loc.path} — ${loc.name}` : null },
-            ...(needTo ? [{ k: "إلى", v: toLoc ? `${toLoc.path} — ${toLoc.name}` : null }] : []),
+            { k: "الصنف", v: variantId, options: items, set: (v: string) => { setVariantId(v || null); setUom(null); } },
+            { k: needTo ? "من" : "الموقع", v: locationId, options: places, set: (v: string) => setLocationId(v || null) },
+            ...(needTo ? [{ k: "إلى", v: toLocationId, options: places, set: (v: string) => setToLocationId(v || null) }] : []),
           ].map((row) => (
-            <div key={row.k} className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${row.v ? "bg-white/[0.07] ring-brand-400/40" : "bg-white/[0.03] ring-white/10"}`}>
-              <dt className="w-12 text-xs text-ink-400">{row.k}</dt>
-              <dd className={`min-w-0 flex-1 truncate ${row.v ? "font-semibold" : "text-ink-500"}`}>{row.v ?? "امسح…"}</dd>
+            <div key={row.k} className={`flex items-center gap-3 rounded-2xl py-2 pe-2 ps-4 ring-1 ${row.v ? "bg-white/[0.07] ring-brand-400/40" : "bg-white/[0.03] ring-white/10"}`}>
+              <span className="w-12 shrink-0 text-xs text-ink-500">{row.k}</span>
+              <Picker options={row.options} native={0} value={row.v ?? ""} onChange={row.set} label={row.k} placeholder="امسح أو اكتب أو قل" className="min-w-0 flex-1" />
             </div>
           ))}
-        </dl>
+        </div>
 
         {variant?.trackLot ? (
           <input value={lot} onChange={(e) => setLot(e.target.value)} placeholder="التشغيلة" aria-label="التشغيلة" className="ltr-value w-full rounded-2xl bg-white/5 px-4 py-3 ring-1 ring-white/15" />
@@ -318,7 +338,7 @@ export function FloorConsole({
           </button>
           <input
             value={qty}
-            onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ""))}
+            onChange={(e) => setQty(numberText(e.target.value).replace(/[^\d.]/g, ""))}
             onKeyDown={(e) => {
               if (e.key === "Enter") void confirm();
             }}

@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -51,7 +52,7 @@ async function PackingContent() {
                 key={o.orderRef}
                 title={`طلب ${o.orderRef}`}
                 icon="package"
-                description={`${o.items.length} صنف · ${o.packages.length} كرتونة`}
+                description={`${count(o.items.length, "item")} · ${o.packages.length ? count(o.packages.length, "carton") : "بلا كراتين بعد"}`}
                 action={
                   allPacked && !openPkg ? (
                     <Link href="/shipping" className={btn("primary", "xs")}>
@@ -66,9 +67,9 @@ async function PackingContent() {
               >
                 <ul className="space-y-1.5">
                   {remaining.map((i) => (
-                    <li key={i.variantId} className="flex items-center gap-3 text-sm">
+                    <li key={i.variantId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       <Code muted>{i.sku}</Code>
-                      <span className="min-w-0 flex-1 truncate">{i.name}</span>
+                      <span className="min-w-0 flex-1 basis-44 truncate">{i.name}</span>
                       <span className="flex items-center gap-1 text-xs text-ink-500">
                         <Qty value={i.packed} /> / <Qty value={i.picked} />
                       </span>
@@ -85,7 +86,7 @@ async function PackingContent() {
                       <li key={p.id} className={`pop-in rounded-xl px-3 py-2 text-xs ring-1 ${p.status === "open" ? "bg-brand-400/10 ring-brand-400/50" : "bg-ink-50 ring-ink-900/10"}`}>
                         <span className="block font-mono ltr-value">{p.sscc}</span>
                         <span className="text-ink-500">
-                          {p.carton} · {p.units} قطعة {p.weightKg ? `· ${p.weightKg} كغ` : ""} · {p.status === "open" ? "مفتوحة" : "مغلقة"}
+                          {p.carton} · {count(p.units, "piece")} {p.weightKg ? `· ${p.weightKg} كغ` : ""} · {p.status === "open" ? "مفتوحة" : "مغلقة"}
                         </span>
                       </li>
                     ))}

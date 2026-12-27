@@ -16,7 +16,7 @@ export function SignInForm({ next, desktop = false }: { next?: string; desktop?:
       <Field label="كلمة المرور">
         <input name="password" type="password" required autoComplete="current-password" className={`${inputClass} ltr-value`} />
       </Field>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel="جارٍ الدخول...">
         دخول
       </SubmitButton>
@@ -62,7 +62,7 @@ export function OwnerSetupForm() {
           className={`${inputClass} ltr-value`}
         />
       </Field>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel="جارٍ الإنشاء...">
         أنشئ حساب مدير المنصة
       </SubmitButton>

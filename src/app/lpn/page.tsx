@@ -65,7 +65,7 @@ async function LpnContent() {
                       {l.contents.map((c, i) => (
                         <li key={i} className="flex items-center gap-2">
                           <Code muted>{c.sku}</Code>
-                          <span className="min-w-0 flex-1 truncate text-ink-600">{c.name}</span>
+                          <span className="min-w-0 flex-1 basis-44 truncate text-ink-600">{c.name}</span>
                           {c.lotCode ? <Badge tone="violet">{c.lotCode}</Badge> : null}
                           <Qty value={c.quantity} />
                         </li>

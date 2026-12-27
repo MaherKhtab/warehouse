@@ -9,6 +9,9 @@ import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/for
 import { useFormAction } from "@/components/ui/use-form-action";
 import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
 
+/** خصائص النسخة التي تُسأل مع الصنف الجديد (إن كانت من خصائص القطاع). */
+const FIRST_FIELDS = ["color", "capacity"] as const;
+
 export function TemplateForm({
   sectors,
   defaultSector,
@@ -20,6 +23,7 @@ export function TemplateForm({
 }) {
   const { state, pending, onSubmit } = useFormAction(createTemplateAction);
   const [sector, setSector] = useState<SectorId>(defaultSector);
+  const [later, setLater] = useState(false);
   const preset = PRESETS[sector];
   const f = preset.features;
 
@@ -102,9 +106,39 @@ export function TemplateForm({
             )}
           </div>
         )}
+
+        {/* النسخة الأولى مع الصنف: يُباع ويُستلم فوراً بلا خطوة ثانية */}
+        <fieldset className="space-y-3 rounded-2xl bg-canvas/60 p-3.5 ring-1 ring-ink-900/5">
+          <legend className="float-start mb-2 w-full text-sm font-medium text-ink-800">الباركود والرمز</legend>
+          {later ? (
+            <p className="clear-both text-xs text-ink-500">تفتح صفحة الصنف بعد الإنشاء لتضيف كل {preset.terminology.variant} برمزه وباركوده وسعره.</p>
+          ) : (
+            <div className="clear-both grid gap-3 sm:grid-cols-2">
+              {FIRST_FIELDS.map((key) => {
+                const def = preset.fields.find((x) => x.level === "variant" && x.key === key && x.type === "text");
+                return def && f.variantMatrix ? (
+                  <Field key={key} label={def.required ? `${def.label} *` : def.label}>
+                    <input name={`first.${key}`} required={def.required} maxLength={def.maxLength} className={inputClass} />
+                  </Field>
+                ) : null;
+              })}
+              <Field label="الباركود" hint="امسحه أو اتركه فارغاً">
+                {/* قارئ الباركود يضغط Enter بعد الرمز: لا يُرسل النموذج قبل أن يكتمل */}
+                <input name="barcode" onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
+              </Field>
+              <Field label={preset.terminology.sku} hint="فارغ = رمز تلقائي">
+                <input name="sku" maxLength={64} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
+              </Field>
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-sm text-ink-700">
+            <input type="checkbox" name="later" checked={later} onChange={(e) => setLater(e.target.checked)} />
+            له عدة {f.variantMatrix ? "ألوان أو مقاسات" : "عبوات أو مقاسات"}، أضيفها بعد الإنشاء
+          </label>
+        </fieldset>
       </div>
 
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending}>إنشاء {preset.terminology.template}</SubmitButton>
     </form>
   );

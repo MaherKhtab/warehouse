@@ -1,5 +1,6 @@
 // تحويل رمز ممسوح (ماسح USB يكتب الرمز ثم Enter) إلى صنف أو موقع.
 // يعمل محلياً على القوائم المحمّلة في الصفحة، فيعمل دون اتصال أيضاً.
+import { fixKeyboardLayout, latinDigits } from "../../lib/numbers";
 import { parseGs1 } from "./gs1";
 import { toGtin14 } from "./gtin";
 
@@ -30,7 +31,22 @@ function stripSymbologyId(raw: string): string {
   return raw.replace(/^\][A-Za-z]\d/, "");
 }
 
-export function resolveScan(
+/**
+ * الرمز كما قرأه الماسح. إن كانت لغة لوحة المفاتيح عربية وصل «لاخء-6040» بدل BOX-6040 أو «٦٢٩» بدل 629:
+ * يُعاد إلى أصله ثم يُبحث عنه، فلا يُقال للمستخدم «رمز غير معروف» عن صنف عنده.
+ */
+export function resolveScan(raw: string, data: { variants: readonly ScanVariant[]; locations: readonly ScanLocation[] }): ScanResult {
+  const first = resolveCode(raw, data);
+  if (first.type !== "unknown") return first;
+  for (const again of new Set([latinDigits(raw), fixKeyboardLayout(raw) ?? raw])) {
+    if (again === raw) continue;
+    const r = resolveCode(again, data);
+    if (r.type !== "unknown") return r;
+  }
+  return first;
+}
+
+function resolveCode(
   raw: string,
   data: { variants: readonly ScanVariant[]; locations: readonly ScanLocation[] },
 ): ScanResult {
@@ -89,4 +105,15 @@ export function resolveScan(
   if (byLocation) return { type: "location", location: byLocation };
 
   return { type: "unknown", code };
+}
+
+/** الرمز الصافي مما قرأه الماسح: ملصق QR داخلي، أو GS1-128، أو باركود عادي. لخانات البحث التي تقبل المسح. */
+export function plainCode(raw: string): string {
+  const s = raw.trim();
+  const gtin = parseGs1(s)?.gtin;
+  if (gtin) return gtin;
+  const code = stripSymbologyId(s);
+  const lower = code.toLowerCase();
+  for (const prefix of [QR_VARIANT_PREFIX, QR_LOCATION_PREFIX]) if (lower.startsWith(prefix)) return code.slice(prefix.length);
+  return code;
 }

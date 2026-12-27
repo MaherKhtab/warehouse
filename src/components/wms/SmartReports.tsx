@@ -1,7 +1,8 @@
 // التقارير الذكية في صفحة التقارير: أعمار المخزون، ABC، والصلاحية (مكوّن خادم، قراءة فقط).
+import { count } from "@/lib/arabic";
 import { getAbcAnalysis, getExpiringStock, getStockAging, type AgeBucket } from "@/core/services/analytics";
 import type { Database } from "@/core/db/types";
-import { Badge, Code, Qty, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, table, stackRows } from "@/components/ui/kit";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const BUCKETS: { key: AgeBucket; label: string; tone: string; bar: string }[] = [
@@ -32,7 +33,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
                   <div className={`meter-fill h-full rounded-full ${b.bar} rtl:origin-right ltr:origin-left`} style={{ transform: `scaleX(${share})` }} />
                 </div>
                 <p className="text-xs text-ink-500">
-                  {x.cards} بطاقة · <Qty value={x.units} /> وحدة · <span className="ltr-value">{Math.round(share * 100)}%</span>
+                  {count(x.cards, "card")} · {count(Number(x.units), "unit")} · <span className="ltr-value">{Math.round(share * 100)}%</span>
                 </p>
               </div>
             );
@@ -46,7 +47,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
           A = {counts.A} صنف تصنع 80% من القيمة — ركّز عليها في الجرد والتوريد · B = {counts.B} · C = {counts.C}
         </p>
         <div className="relative overflow-x-auto">
-          <table className={`report-table ${table.table}`}>
+          <table className={`report-table stack-table ${table.table}`}>
             <thead className={table.head}>
               <tr>
                 <th className={table.th}>الفئة</th>
@@ -57,7 +58,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
               </tr>
             </thead>
             <tbody>
-              {abc.slice(0, 12).map((r) => (
+              {stackRows(abc.slice(0, 12).map((r) => (
                 <tr key={r.variantId} className={table.row}>
                   <td className={table.td}>
                     <Badge tone={r.klass === "A" ? "brand" : r.klass === "B" ? "sky" : "neutral"}>{r.klass}</Badge>
@@ -69,7 +70,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
                   <td className={`${table.td} text-end`}><span className="ltr-value">{money.format(r.issuedValue)}</span></td>
                   <td className={`${table.td} text-end`}><span className="ltr-value">{(r.share * 100).toFixed(1)}%</span></td>
                 </tr>
-              ))}
+              )), ["الفئة", "الصنف", "وحدات مصروفة", "القيمة", "الحصة"])}
             </tbody>
           </table>
         </div>
@@ -81,7 +82,7 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
           <p className="text-sm text-ink-500">لا توجد دفعات تنتهي صلاحيتها خلال سنة.</p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className={`report-table ${table.table}`}>
+            <table className={`report-table stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th className={table.th}>الصنف</th>
@@ -92,19 +93,19 @@ export async function SmartReports({ db, tenantId }: { db: Database; tenantId: s
                 </tr>
               </thead>
               <tbody>
-                {expiring.map((e, i) => (
+                {stackRows(expiring.map((e, i) => (
                   <tr key={i} className={table.row}>
                     <td className={table.td}><Code>{e.sku}</Code> {e.name}</td>
                     <td className={table.td}>{e.lotCode ? <Badge tone="violet">{e.lotCode}</Badge> : "—"}</td>
                     <td className={table.td}><Code muted>{e.path}</Code></td>
                     <td className={table.td}>
                       <Badge tone={e.daysLeft < 0 ? "rose" : e.daysLeft <= 90 ? "amber" : "neutral"}>
-                        <span className="ltr-value">{e.expiresOn}</span> · {e.daysLeft < 0 ? "منتهية" : `${e.daysLeft} يوماً`}
+                        <span className="ltr-value">{e.expiresOn}</span> · {e.daysLeft < 0 ? "منتهية" : count(e.daysLeft, "day")}
                       </Badge>
                     </td>
                     <td className={`${table.td} text-end font-semibold`}><Qty value={e.quantity} /></td>
                   </tr>
-                ))}
+                )), ["الصنف", "التشغيلة", "الموقع", "تنتهي", "الكمية"])}
               </tbody>
             </table>
           </div>

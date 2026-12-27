@@ -1,43 +1,76 @@
 "use client";
-// بحث الكتالوج بالكتابة أو بالصوت (يُعرض النص المسموع ويُؤكَّد قبل البحث).
+// بحث الأصناف في الصفحة: النتائج تتحدث أثناء الكتابة أو الكلام (الرابط يحمل البحث فيُشارك ويُحفظ).
+// قارئ الباركود يكتب الرمز ثم Enter فتظهر النتيجة فوراً.
 import { useRouter } from "next/navigation";
-import { VoiceInput } from "@/components/voice/VoiceInput";
-import { inputClass } from "@/components/ui/styles";
-import { btn } from "@/components/ui/styles";
+import { useEffect, useRef, useState, useTransition, type Ref } from "react";
+import { SearchBox } from "@/components/voice/SearchBox";
 
-export function CatalogSearch({ q }: { q: string }) {
+export function LiveSearch({
+  q,
+  hrefFor,
+  label,
+  placeholder,
+  className,
+  inputRef,
+  autoFocus,
+}: {
+  /** البحث الحالي من الرابط. */
+  q: string;
+  hrefFor: (q: string) => string;
+  label: string;
+  placeholder?: string;
+  className?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  autoFocus?: boolean;
+}) {
   const router = useRouter();
-  const go = (text: string) => {
-    const term = text.trim();
-    router.push(term ? `/catalog?q=${encodeURIComponent(term)}` : "/catalog");
+  const [text, setText] = useState(q);
+  const [pending, startTransition] = useTransition();
+  const sent = useRef(q);
+  // بحث جاء من خارج الخانة (زر «امسح البحث»، رجوع المتصفح): الخانة تتبعه
+  const [seen, setSeen] = useState(q);
+  if (q !== seen) {
+    setSeen(q);
+    if (q !== text.trim()) setText(q);
+  }
+  useEffect(() => {
+    sent.current = q;
+  }, [q]);
+
+  const go = (value: string) => {
+    const term = value.trim();
+    if (term === sent.current) return;
+    sent.current = term;
+    startTransition(() => router.replace(hrefFor(term), { scroll: false }));
   };
+  const goRef = useRef(go);
+  useEffect(() => {
+    goRef.current = go;
+  });
+  useEffect(() => {
+    const id = setTimeout(() => goRef.current(text), 320);
+    return () => clearTimeout(id);
+  }, [text]);
+
   return (
-    <div className="space-y-3">
-      <form
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          go(String(new FormData(e.currentTarget).get("q") ?? ""));
-        }}
-        className="flex gap-2"
-      >
-        <input
-          key={q}
-          name="q"
-          type="search"
-          defaultValue={q}
-          aria-label="بحث في الكتالوج"
-          placeholder="ابحث بالاسم أو الفئة أو الرمز أو الباركود"
-          className={`${inputClass} min-w-0 flex-1`}
-        />
-        <button className={btn("primary")}>بحث</button>
-      </form>
-      <VoiceInput
-        label="بحث صوتي"
-        hint="قل اسم الصنف، مثل «خوذة» أو «كرتون شحن»"
-        describe={(t) => (t.trim() ? <p>سأبحث عن: «{t.trim()}»</p> : null)}
-        onConfirm={go}
-      />
+    <div className={className} aria-busy={pending}>
+      <SearchBox value={text} onChange={setText} onSubmit={go} label={label} placeholder={placeholder ?? label} inputRef={inputRef} autoFocus={autoFocus} />
     </div>
+  );
+}
+
+export function CatalogSearch({ q, sector }: { q: string; sector?: string }) {
+  return (
+    <LiveSearch
+      q={q}
+      hrefFor={(term) => {
+        const p = new URLSearchParams();
+        if (sector) p.set("sector", sector);
+        if (term) p.set("q", term);
+        return p.size ? `/catalog?${p}` : "/catalog";
+      }}
+      label="ابحث في الأصناف"
+      placeholder="ابحث بالاسم أو الباركود، أو قله"
+    />
   );
 }

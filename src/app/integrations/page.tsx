@@ -99,10 +99,10 @@ async function IntegrationsContent() {
             <ul className="space-y-2">
               {hooks.map((h) => (
                 <li key={h.id} className="space-y-1.5 rounded-xl bg-paper px-3 py-2 ring-1 ring-ink-900/10">
-                  <p className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="ltr-value min-w-0 flex-1 truncate font-mono text-xs">{h.url}</span>
                     {owner ? <ActionButton action={toggleWebhookAction} fields={{ id: h.id, active: String(!h.isActive) }} label={h.isActive ? "إيقاف" : "تفعيل"} variant="ghost" size="xs" /> : null}
-                  </p>
+                  </div>
                   <p className="flex flex-wrap gap-1.5">
                     {h.events.map((e) => (
                       <Badge key={e}>{EVENT_LABELS[e as keyof typeof EVENT_LABELS] ?? e}</Badge>

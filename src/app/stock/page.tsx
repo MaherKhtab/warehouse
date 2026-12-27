@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
@@ -10,17 +11,18 @@ import { MovementForm, type MovementInitial } from "@/components/stock/MovementF
 import { OutboxPanel } from "@/components/offline/OutboxPanel";
 import { ReverseButton } from "@/components/stock/ReverseButton";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
-import { Badge, Code, Qty, Stat, StatStrip, formatQty, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, Stat, StatStrip, formatQty, table, stackRows } from "@/components/ui/kit";
+import { ListFilter } from "@/components/ui/ListFilter";
 import { Icon } from "@/components/shell/icons";
 import { MOVEMENT_META } from "@/components/stock/movement-meta";
 import { requireStore } from "@/server/auth/session";
 import { requestTime } from "@/server/clock";
+import { WAREHOUSE_TZ } from "@/core/time";
+import { formatDateTime } from "@/lib/format";
 import { hasRole } from "@/core/services/memberships";
 import { btn } from "@/components/ui/styles";
 
 export const metadata: Metadata = { title: "المخزون" };
-
-const dateFmt = new Intl.DateTimeFormat("ar", { dateStyle: "short", timeStyle: "short" });
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const MOVEMENT_KINDS = ["receipt", "issue", "transfer", "count", "return_in"] as const;
@@ -45,6 +47,7 @@ function initialFrom(sp: Record<string, string | string[] | undefined>): Movemen
 }
 
 const ACTION_LINK = btn("secondary", "sm");
+const rowKey = (r: StockOnHand) => `${r.locationId}-${r.variantId}-${r.lotCode ?? ""}-${r.serialNumber ?? ""}`;
 const HISTORY_SHORT = 15;
 const HISTORY_FULL = 100;
 
@@ -78,6 +81,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
   const physical = locations.filter((l) => !l.isVirtual).map((l) => ({ id: l.id, path: l.path, name: l.name, code: l.code }));
   const nameOf = new Map(locations.map((l) => [l.path, l.name]));
   const skuOf = new Map(variants.map((v) => [v.id, v]));
+  const tracked = onHand.some((r) => r.lotCode || r.serialNumber || r.expiresOn);
   const totalUnits = onHand.reduce((sum, r) => sum + Number(r.quantity), 0);
   const balanced = discrepancies.length === 0;
   const shownMovements = fullHistory ? movements : movements.slice(0, HISTORY_SHORT);
@@ -88,8 +92,8 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
       <StatStrip label="ملخص المخزون">
-        <Stat icon="box" label="إجمالي الوحدات" value={formatQty(totalUnits)} hint={`${onHand.length} بطاقة رصيد`} />
-        <Stat icon="catalog" label="أصناف بها رصيد" value={new Set(onHand.map((r) => r.variantId)).size} hint={`من ${variants.length} نسخة نشطة`} />
+        <Stat icon="box" label="إجمالي الوحدات" value={formatQty(totalUnits)} hint={count(onHand.length, "stockCard")} />
+        <Stat icon="catalog" label="أصناف بها رصيد" value={new Set(onHand.map((r) => r.variantId)).size} hint={`من أصل ${variants.length}`} />
         <Stat
           icon="tag"
           tone={lowStock.length ? "amber" : "emerald"}
@@ -101,7 +105,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
           icon="shield"
           tone={balanced ? "emerald" : "rose"}
           label="الدفتر"
-          value={balanced ? "متوازن" : `${discrepancies.length} فرق`}
+          value={balanced ? "متوازن" : count(discrepancies.length, "difference")}
           hint={balanced ? "الأرصدة = مجموع الحركات" : "يحتاج تدقيقاً"}
         />
       </StatStrip>
@@ -113,20 +117,21 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
           {onHand.length === 0 ? (
             <EmptyState icon="box">لا يوجد رصيد بعد. سجّل أول استلام.</EmptyState>
           ) : (
+            <ListFilter label="ابحث في الرصيد" placeholder="اسم الصنف أو رمزه أو الموقع" entries={onHand.map((r) => { const v = skuOf.get(r.variantId); return { key: rowKey(r), name: v?.fullName ?? "", codes: [v?.sku, v?.barcode, r.serialNumber, r.lotCode], extra: [nameOf.get(r.locationPath)] }; })}>
             <div className={`${table.wrap} max-h-[42rem] overflow-y-auto overscroll-contain`} tabIndex={0} aria-label="جدول الرصيد (قابل للتمرير)">
-              <table className={table.table}>
+              <table className={`stack-table ${table.table}`}>
                 <thead className={`${table.head} sticky top-0 z-10 backdrop-blur`}>
                   <tr>
                     <th scope="col" className={table.th}>الصنف</th>
-                    <th scope="col" className={table.th}>تشغيلة / تسلسلي</th>
-                    <th scope="col" className={table.th}>الصلاحية</th>
+                    {tracked ? <th scope="col" className={table.th}>تشغيلة / تسلسلي</th> : null}
+                    {tracked ? <th scope="col" className={table.th}>الصلاحية</th> : null}
                     <th scope="col" className={`${table.th} text-end`}>الكمية</th>
                   </tr>
                 </thead>
                 {groupByLocation(onHand).map((g) => (
-                  <tbody key={g.path}>
+                  <tbody key={g.path} data-group={g.path}>
                     <tr className="bg-canvas/70">
-                      <th scope="rowgroup" colSpan={4} className="px-5 py-2 text-start text-xs font-medium text-ink-600">
+                      <th scope="rowgroup" colSpan={tracked ? 4 : 2} className="px-5 py-2 text-start text-xs font-medium text-ink-600">
                         <span className="inline-flex items-center gap-2">
                           <Code>{g.path}</Code>
                           {nameOf.get(g.path)}
@@ -134,32 +139,31 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                         </span>
                       </th>
                     </tr>
-                    {g.rows.map((r) => {
+                    {stackRows(g.rows.map((r) => {
                       const v = skuOf.get(r.variantId);
                       return (
-                        <tr key={`${r.locationId}-${r.variantId}-${r.lotCode ?? ""}-${r.serialNumber ?? ""}`} className={table.row}>
+                        <tr key={rowKey(r)} data-key={rowKey(r)} className={table.row}>
                           <td className={table.td}>
-                            <span className="flex min-w-0 items-center gap-2">
-                              <Code>{v?.sku ?? "—"}</Code>
-                              <span className="truncate text-ink-700">{v?.fullName}</span>
-                            </span>
+                            <span className="block font-medium leading-snug text-ink-900">{v?.fullName ?? "—"}</span>
+                            <span className="ltr-value text-xs text-ink-500">{v?.sku}</span>
                           </td>
-                          <td className={`${table.td} text-xs`}>
+                          {tracked ? <td className={`${table.td} text-xs`}>
                             {r.serialNumber ? <Badge tone="sky">#{r.serialNumber}</Badge> : r.lotCode ? <Badge tone="violet">{r.lotCode}</Badge> : <span className="text-ink-400">—</span>}
-                          </td>
-                          <td className={`${table.td} text-xs text-ink-600`}>
+                          </td> : null}
+                          {tracked ? <td className={`${table.td} text-xs text-ink-600`}>
                             <span className="ltr-value">{r.expiresOn ?? "—"}</span>
-                          </td>
+                          </td> : null}
                           <td className={`${table.td} text-end font-semibold text-ink-900`}>
                             <Qty value={r.quantity} />
                           </td>
                         </tr>
                       );
-                    })}
+                    }), tracked ? ["الصنف", "تشغيلة / تسلسلي", "الصلاحية", "الكمية"] : ["الصنف", "الكمية"])}
                   </tbody>
                 ))}
               </table>
             </div>
+            </ListFilter>
           )}
         </Card>
         <Card title="حركة جديدة" icon="scan" description="بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال" id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
@@ -197,7 +201,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
           <EmptyState icon="history">لا توجد حركات.</EmptyState>
         ) : (
           <div className={table.wrap}>
-            <table className={table.table}>
+            <table className={`stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th scope="col" className={table.th}>الوقت</th>
@@ -212,11 +216,11 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                 </tr>
               </thead>
               <tbody>
-                {shownMovements.map((m) => {
+                {stackRows(shownMovements.map((m) => {
                   const meta = MOVEMENT_META[m.type];
                   return (
                     <tr key={m.id} className={`${table.row} ${m.reversed ? "opacity-50" : ""}`}>
-                      <td className={`${table.td} whitespace-nowrap text-xs text-ink-500`}>{dateFmt.format(m.occurredAt)}</td>
+                      <td className={`${table.td} whitespace-nowrap text-xs text-ink-500`}>{formatDateTime(m.occurredAt, WAREHOUSE_TZ)}</td>
                       <td className={table.td}>
                         <Badge tone={meta.tone} dot>
                           {meta.label}
@@ -229,8 +233,9 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                         ) : null}
                       </td>
                       <td className={table.td}>
-                        <span className="flex items-center gap-1.5">
-                          <Code>{m.sku}</Code>
+                        <span className="block leading-snug text-ink-900">{skuOf.get(m.variantId)?.fullName ?? m.sku}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="ltr-value text-xs text-ink-500">{m.sku}</span>
                           {m.serialNumber ? <Badge tone="sky">#{m.serialNumber}</Badge> : m.lotCode ? <Badge tone="violet">{m.lotCode}</Badge> : null}
                         </span>
                       </td>
@@ -250,7 +255,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                       </td>
                     </tr>
                   );
-                })}
+                }), ["الوقت", "النوع", "الصنف", "من ← إلى", "الكمية", "المرجع", ""])}
               </tbody>
             </table>
           </div>

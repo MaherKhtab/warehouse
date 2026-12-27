@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
@@ -36,7 +37,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
       <Card>
-        <CatalogSearch q={q} />
+        <CatalogSearch q={q} sector={sector} />
         {showSector && (
           <nav className="flex gap-2 text-sm">
             <Link href="/catalog" className={!sector ? "font-semibold" : "text-ink-500"}>
@@ -54,7 +55,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
         ) : (
           <>
             <p className="text-xs text-ink-500">
-              {templates.length} صنفاً · {templates.reduce((n, t) => n + t.variantCount, 0)} نسخة{q ? ` · نتائج «${q}»` : ""}
+              {count(templates.length, "item")} · {count(templates.reduce((n, t) => n + t.variantCount, 0), "variant")}{q ? ` · نتائج «${q}»` : ""}
             </p>
             <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">
               {templates.map((t) => {
@@ -68,7 +69,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
                     >
                       <Avatar name={t.name} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium text-ink-900">{t.name}</span>
+                        <span className="block font-medium leading-snug text-ink-900 sm:truncate">{t.name}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-500">
                           {t.category ? <span>{t.category}</span> : null}
                           {showSector ? <Badge>{preset.nameAr}</Badge> : null}
@@ -77,11 +78,10 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
                           {t.isKit ? <Badge tone="brand">طقم</Badge> : null}
                         </span>
                       </span>
-                      <span className="hidden text-end text-xs text-ink-500 sm:block">
-                        <span className="block">{unit}</span>
-                        <span className="ltr-value block font-medium text-ink-700">{formatQty(t.basePrice)}</span>
+                      <span className="shrink-0 text-end text-xs text-ink-500">
+                        <span className="ltr-value block text-sm font-semibold text-ink-900">{formatQty(t.basePrice)}</span>
+                        <span className="block">{t.variantCount > 1 ? count(t.variantCount, "variant") : unit}</span>
                       </span>
-                      <Badge>{t.variantCount} نسخة</Badge>
                       <Icon name="arrow" className="size-4 text-ink-400 transition-transform duration-200 group-hover:text-ink-700 rtl:group-hover:-translate-x-0.5 ltr:rotate-180" />
                     </Link>
                   </li>

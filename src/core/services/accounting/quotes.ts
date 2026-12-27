@@ -93,7 +93,7 @@ async function readQuote(tx: SqlClient, id: string): Promise<Quote | null> {
     line_no: number; variant_id: string; sku: string; label: string; quantity: string; unit_price: string; discount: string;
     tax_rule_id: string | null; line_total: string;
   }>(
-    `SELECT l.line_no, l.variant_id, v.sku, coalesce(v.name, t.name, v.sku) AS label,
+    `SELECT l.line_no, l.variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS label,
             trim_scale(l.quantity)::text AS quantity, l.unit_price::text AS unit_price, l.discount::text AS discount,
             l.tax_rule_id, l.line_total::text AS line_total
        FROM acc_quote_lines l

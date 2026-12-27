@@ -13,20 +13,25 @@ import {
   transferStock,
 } from "@/core/services/inventory";
 import type { MemberRole } from "@/core/roles";
-import { MOVEMENT_KINDS, type MovementPayload, type OutboxMovementKind, type SyncResult } from "@/lib/offline/types";
+import { numberText, readField } from "@/lib/numbers";
+import { postInvoice } from "@/core/services/accounting/documents";
+import { WAREHOUSE_TZ, zonedDay } from "@/core/time";
+import { MOVEMENT_KINDS, type MovementPayload, type OutboxMovementKind, type SalePayload, type SyncResult } from "@/lib/offline/types";
 
 export interface SyncContext {
   db: Database;
   tenantId: string;
   userId: string;
   role: MemberRole;
+  /** ميزة المحاسبة مفتوحة لهذا المتجر (البيع فاتورة). */
+  accounting?: boolean;
 }
 
 export interface QueuedMovementInput {
   idempotencyKey: string;
   userId: string;
   tenantId: string;
-  payload: MovementPayload;
+  payload: MovementPayload | SalePayload;
 }
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,128}$/;
@@ -65,6 +70,9 @@ const PERMANENT: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode>([
   "ALREADY_EXISTS",
   "DIRECT_BALANCE_WRITE",
   "LEDGER_IMMUTABLE",
+  "ACCOUNTING_RULE",
+  "PERIOD_CLOSED",
+  "UNBALANCED_ENTRY",
 ]);
 
 function isKind(v: unknown): v is OutboxMovementKind {
@@ -73,6 +81,55 @@ function isKind(v: unknown): v is OutboxMovementKind {
 
 function rejected(code: string, message: string): SyncResult {
   return { status: "rejected", error: { code, message } };
+}
+
+/** سلة بيع كما حفظها الجهاز، أو null إن كان شكلها غير صالح. المبالغ والأصناف يتحقق منها ترحيل الفاتورة نفسه. */
+function parseSale(p: Record<string, unknown>): SalePayload | null {
+  const str = (v: unknown) => (typeof v === "string" && v.length <= MAX_FIELD ? v.trim() : "");
+  if (!Array.isArray(p.lines) || p.lines.length === 0 || p.lines.length > 300) return null;
+  const lines = p.lines.map((l: unknown) => {
+    const o = (typeof l === "object" && l !== null ? l : {}) as Record<string, unknown>;
+    return { variantId: str(o.variantId), quantity: numberText(str(o.quantity)), unitPrice: numberText(str(o.unitPrice)), serialNumber: str(o.serialNumber) || undefined };
+  });
+  if (lines.some((l) => !l.variantId || !l.quantity || !l.unitPrice)) return null;
+  return {
+    kind: "sale",
+    paymentMode: p.paymentMode === "credit" ? "credit" : "cash",
+    locationId: str(p.locationId),
+    cashAccountId: str(p.cashAccountId) || undefined,
+    partyId: str(p.partyId) || undefined,
+    discount: numberText(str(p.discount)) || undefined,
+    soldOn: str(p.soldOn),
+    lines,
+  };
+}
+
+const DAY_MS = 86_400_000;
+/** يوم البيع كما سجّله الجهاز إن كان خلال الشهر الماضي؛ وإلا (ساعة جهاز خاطئة) فاليوم. */
+function saleDay(soldOn: string): string {
+  const today = zonedDay(new Date(), WAREHOUSE_TZ);
+  const age = (Date.parse(today) - Date.parse(soldOn)) / DAY_MS;
+  return /^\d{4}-\d{2}-\d{2}$/.test(soldOn) && age >= 0 && age <= 31 ? soldOn : today;
+}
+
+async function executeSale(ctx: SyncContext, key: string, p: SalePayload): Promise<SyncResult> {
+  const invoice = await postInvoice(ctx.db, ctx.tenantId, {
+    kind: "sale",
+    date: saleDay(p.soldOn),
+    paymentMode: p.paymentMode,
+    partyId: p.partyId,
+    cashAccountId: p.cashAccountId,
+    locationId: p.locationId,
+    discount: p.discount,
+    idempotencyKey: key,
+    lines: p.lines.map((l) => ({ ...l })),
+  });
+  return {
+    status: "synced",
+    duplicate: false,
+    message: `تم البيع ${invoice.displayNumber}`,
+    receipt: { id: invoice.id, number: invoice.displayNumber, total: invoice.total },
+  };
 }
 
 /** تحقق صارم من شكل المدخلات (نصوص فقط بطول محدود). */
@@ -91,13 +148,17 @@ export function parseQueuedMovement(input: unknown): QueuedMovementInput | null 
     return null;
   }
   const p = payloadRaw as Record<string, unknown>;
+  if (p.kind === "sale") {
+    const sale = parseSale(p);
+    return sale && { idempotencyKey: raw.idempotencyKey, userId: raw.userId, tenantId: raw.tenantId, payload: sale };
+  }
   if (!isKind(p.kind) || typeof p.variantId !== "string" || p.variantId.length > MAX_FIELD) return null;
   const payload: MovementPayload = { kind: p.kind, variantId: p.variantId.trim() };
   for (const field of OPTIONAL_FIELDS) {
     const v = p[field];
     if (v === undefined || v === null || v === "") continue;
     if (typeof v !== "string" || v.length > MAX_FIELD) return null;
-    payload[field] = v.trim() || undefined;
+    payload[field] = readField(field, v) || undefined;
   }
   return { idempotencyKey: raw.idempotencyKey, userId: raw.userId, tenantId: raw.tenantId, payload };
 }
@@ -171,8 +232,11 @@ export async function executeQueuedMovement(ctx: SyncContext, input: unknown): P
       error: { code: "ACTIVE_STORE_MISMATCH", message: "افتح المتجر الذي سُجّلت فيه الحركة لإكمال مزامنتها" },
     };
   }
+  if (parsed.payload.kind === "sale" && !ctx.accounting) return rejected("FEATURE_DISABLED", "نقطة البيع غير مفعّلة لهذا المتجر");
   try {
-    return await execute(ctx, parsed.idempotencyKey, parsed.payload);
+    return parsed.payload.kind === "sale"
+      ? await executeSale(ctx, parsed.idempotencyKey, parsed.payload)
+      : await execute(ctx, parsed.idempotencyKey, parsed.payload);
   } catch (error) {
     // اشتراك موقوف/منتهٍ: ليس خطأً في الحركة نفسها — تبقى معلّقة محلياً وتُرسل تلقائياً بعد التجديد.
     if (error instanceof DomainError && error.code === "SUBSCRIPTION_INACTIVE") {

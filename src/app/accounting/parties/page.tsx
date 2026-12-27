@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { ListFilter } from "@/components/ui/ListFilter";
 import { inputClass } from "@/components/ui/styles";
 import { VoiceParty } from "@/components/voice/VoiceParties";
 import { AccountingTabs, Amount, GateNotice, PartyBalance } from "@/components/accounting/shared";
@@ -29,13 +30,18 @@ async function PartiesContent() {
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/parties" />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem] [&>*]:min-w-0">
-        <Card title="الأطراف" icon="members" description="الرصيد: «عليه» = له دين علينا تحصيله، «له» = علينا سداده.">
+        <Card title="الأسماء والأرصدة" icon="members" description="«عليه» دين لك تحصّله، و«له» دين عليك تسدّده.">
           {parties.length === 0 ? (
             <EmptyState icon="members">لا عملاء ولا موردين بعد.</EmptyState>
           ) : (
-            <DataTable head={["الاسم", "النوع", "الهاتف", "حد الائتمان", "الرصيد"]} label="العملاء والموردون">
+            <ListFilter
+              label="ابحث عن زبون أو مورد"
+              placeholder="ابحث بالاسم أو الهاتف، أو قله"
+              entries={parties.map((p) => ({ key: p.id, name: p.name, codes: [p.phone, p.code], extra: [KIND[p.kind]] }))}
+            >
+            <DataTable head={["الاسم", "النوع", "الهاتف", "حد الدين", "الرصيد"]} label="العملاء والموردون">
               {parties.map((p) => (
-                <tr key={p.id} className={table.row}>
+                <tr key={p.id} data-key={p.id} className={table.row}>
                   <td className={table.td}>
                     <Link href={`/accounting/parties/${p.id}`} className="font-medium text-brand-700 hover:underline">
                       {p.name}
@@ -52,10 +58,11 @@ async function PartiesContent() {
                 </tr>
               ))}
             </DataTable>
+            </ListFilter>
           )}
         </Card>
 
-        <Card title="طرف جديد" icon="plus" className="xl:sticky xl:top-20 xl:self-start">
+        <Card title="زبون أو مورد جديد" icon="plus" className="xl:sticky xl:top-20 xl:self-start">
           <ActionForm action={createPartyAction} submitLabel="إضافة">
             <VoiceParty />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -80,10 +87,10 @@ async function PartiesContent() {
               <Field label="الرقم الضريبي">
                 <input name="taxNumber" className={`${inputClass} ltr-value`} />
               </Field>
-              <Field label="حد الائتمان" hint="فارغ = بلا حد">
+              <Field label="حد الدين" hint="أقصى ما يُباع له على الحساب. فارغ: بلا حد">
                 <input name="creditLimit" inputMode="decimal" className={`${inputClass} ltr-value`} />
               </Field>
-              <Field label="أيام السداد">
+              <Field label="مهلة السداد بالأيام">
                 <input name="paymentTermsDays" inputMode="numeric" placeholder="0" className={`${inputClass} ltr-value`} />
               </Field>
             </div>

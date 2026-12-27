@@ -56,7 +56,7 @@ async function CountsContent() {
                       <li key={l.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
                         <Code muted>{l.path}</Code>
                         <Code>{l.sku}</Code>
-                        <span className="min-w-0 flex-1 truncate text-ink-700">{l.name}</span>
+                        <span className="min-w-0 flex-1 basis-44 truncate text-ink-700">{l.name}</span>
                         {l.lotCode ? <Badge tone="violet">{l.lotCode}</Badge> : null}
                         <span className="text-xs text-ink-500">
                           المتوقع <Qty value={l.expected} className="font-medium text-ink-800" />

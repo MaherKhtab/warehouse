@@ -148,6 +148,8 @@ export interface AuditEvent {
   entity: string;
   entityId: string | null;
   action: "insert" | "update" | "delete";
+  /** اسم الصنف الذي يخصه السجل، إن وُجد. */
+  item: string | null;
   summary: Record<string, unknown>;
 }
 
@@ -157,10 +159,15 @@ export async function listAuditEvents(
   opts: { limit?: number; since?: Date } = {},
 ): Promise<AuditEvent[]> {
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<{ id: string; occurred_at: Date; actor: string | null; entity: string; entity_id: string | null; action: AuditEvent["action"]; summary: Record<string, unknown> }>(
-      `SELECT id, occurred_at, actor, entity, entity_id, action, summary FROM audit_events
-        WHERE ($1::timestamptz IS NULL OR occurred_at > $1)
-        ORDER BY occurred_at DESC LIMIT $2`,
+    const { rows } = await tx.query<{ id: string; occurred_at: Date; actor: string | null; entity: string; entity_id: string | null; action: AuditEvent["action"]; summary: Record<string, unknown>; item: string | null }>(
+      `SELECT a.id, a.occurred_at, a.actor, a.entity, a.entity_id, a.action, a.summary,
+              btrim(t.name || ' ' || coalesce(v.name, '')) AS item
+         FROM audit_events a
+         LEFT JOIN product_variants v ON v.tenant_id = a.tenant_id
+               AND v.id = CASE WHEN a.entity = 'product_variants' THEN a.entity_id ELSE nullif(a.summary ->> 'variant_id', '')::uuid END
+         LEFT JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
+        WHERE ($1::timestamptz IS NULL OR a.occurred_at > $1)
+        ORDER BY a.occurred_at DESC LIMIT $2`,
       [opts.since?.toISOString() ?? null, Math.min(Math.max(opts.limit ?? 80, 1), 500)],
     );
     return rows.map((r) => ({
@@ -170,6 +177,7 @@ export async function listAuditEvents(
       entity: r.entity,
       entityId: r.entity_id,
       action: r.action,
+      item: r.item,
       summary: typeof r.summary === "string" ? (JSON.parse(r.summary) as Record<string, unknown>) : r.summary,
     }));
   });

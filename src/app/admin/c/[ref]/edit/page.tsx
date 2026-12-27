@@ -9,10 +9,12 @@ import { editionHasFeature } from "@/core/editions";
 import { FEATURES } from "@/core/features";
 import { adminGetDraft, adminGetTenantCustomization, adminListRevisions, tenantPresets } from "@/core/services/customization";
 import { adminListTemplates, adminSourceSnapshot } from "@/core/services/customization-templates";
+import { adminDeletePreview } from "@/core/services/tenant-delete";
 import { requestTime } from "@/server/clock";
 import { findCustomer, getConsole } from "@/server/console-page";
 import { saveFieldSettingsAction } from "@/server/actions/customization";
 import { CustomTab, DraftBar, HistoryTab, TemplatesTab, type EditTarget } from "@/components/console/edit";
+import { DeleteStore } from "@/components/console/DeleteStore";
 import { FeatureSwitches } from "@/components/console/FeatureSwitches";
 import { FieldSettingsEditor } from "@/components/console/FieldSettingsEditor";
 import { BackLink, Denied, PageSkeleton } from "@/components/console/frames";
@@ -26,6 +28,7 @@ const TABS = [
   { id: "custom", label: "الخانات المخصصة" },
   { id: "templates", label: "القوالب والنسخ" },
   { id: "history", label: "سجل التغييرات" },
+  { id: "delete", label: "حذف المتجر" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -45,12 +48,13 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
   const others = customers.filter((c) => c.site === site.id && c.tenantId !== id);
   const copyFrom = tab === "templates" ? (others.find((c) => c.tenantId === sp.copyFrom)?.tenantId ?? null) : null;
 
-  const [view, draft, revisions, templates, source] = await Promise.all([
+  const [view, draft, revisions, templates, source, lost] = await Promise.all([
     adminGetTenantCustomization(admin, id),
     adminGetDraft(admin, id, edition),
     tab === "history" ? adminListRevisions(admin, id, 100) : [],
     tab === "templates" ? adminListTemplates(admin) : [],
     copyFrom ? adminSourceSnapshot(admin, copyFrom) : null,
+    tab === "delete" ? adminDeletePreview(admin, id) : null,
   ]);
   // مع مسودة: كل ما يُعرض ويُعدَّل هو المسودة
   const snapshot = draft?.snapshot ?? view.snapshot;
@@ -76,7 +80,7 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
       </nav>
       <div className="kx-page">
         <div className="kx-wrap">
-          <DraftBar t={target} draft={draft} />
+          {tab === "delete" ? null : <DraftBar t={target} draft={draft} />}
           {tab === "fields" || tab === "custom" ? (
             <nav className="kx-sites" aria-label="النموذج">
               {forms.map((f) => <Link key={f} href={`${base}?tab=${tab}&form=${f}`} aria-current={form === f ? "page" : undefined}>{FORM_LABELS[f]}</Link>)}
@@ -107,6 +111,19 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
           {tab === "custom" ? <CustomTab t={target} form={form} fields={customization.customFields.filter((f) => f.form === form)} values={values} inDraft={Boolean(draft)} /> : null}
           {tab === "templates" ? <TemplatesTab t={target} templates={templates} live={view.snapshot} hasDraft={Boolean(draft)} others={others} copyFrom={copyFrom} source={source} /> : null}
           {tab === "history" ? <HistoryTab t={target} revisions={revisions} now={new Date(requestTime())} /> : null}
+          {lost ? (
+            <DeleteStore
+              site={site.id}
+              tenantId={id}
+              name={lost.name}
+              lost={[
+                { n: lost.products, label: "صنفاً" },
+                { n: lost.movements, label: "حركة مخزون" },
+                { n: lost.invoices, label: "فاتورة" },
+                { n: lost.members, label: "عضواً" },
+              ]}
+            />
+          ) : null}
         </div>
       </div>
     </>

@@ -1,6 +1,7 @@
 "use client";
 // استيراد الأصناف: اختيار ملف Excel/CSV ← قراءته في المتصفح ← معاينة الأعمدة المتعرَّف عليها والأخطاء بأرقام أسطرها
 // ← اختيار موقع الكميات الافتتاحية ← استيراد في معاملة واحدة على الخادم (يُعاد التحقق هناك من الصفر).
+import { count } from "@/lib/arabic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { TenantCustomization } from "@/core/customization";
@@ -159,7 +160,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
                 ))}
               </tbody>
             </table>
-            {parsed.rows.length > 50 ? <p className="bg-canvas px-3 py-2 text-center text-xs text-ink-500">و{fmt.format(parsed.rows.length - 50)} سطراً آخر</p> : null}
+            {parsed.rows.length > 50 ? <p className="bg-canvas px-3 py-2 text-center text-xs text-ink-500">والبقية: {count(parsed.rows.length - 50, "line")}</p> : null}
           </div>
         </section>
       ) : null}
@@ -195,7 +196,7 @@ export function ImportWizard({ locations, withColor, customization }: { location
               </span>
             </label>
           ) : null}
-          <FormStatus state={form.state} />
+          <FormStatus state={form.state} pending={form.pending} />
           {serverIssues.length ? (
             <ul className="max-h-48 space-y-1 overflow-y-auto rounded-2xl bg-rose-50 p-4 text-sm text-rose-900 ring-1 ring-rose-200/70">
               {serverIssues.map((i, k) => (
@@ -207,14 +208,14 @@ export function ImportWizard({ locations, withColor, customization }: { location
             </ul>
           ) : null}
           <SubmitButton pending={form.pending} pendingLabel="جارٍ الاستيراد… قد يستغرق دقيقة للملفات الكبيرة">
-            استيراد {fmt.format(parsed.rows.length)} صنفاً
+            استيراد {count(parsed.rows.length, "item")}
           </SubmitButton>
         </form>
       ) : null}
 
       {done ? (
         <div className="space-y-3 rounded-3xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5 sm:p-6">
-          <FormStatus state={form.state} />
+          <FormStatus state={form.state} pending={form.pending} />
           <div className="flex flex-wrap gap-2">
             <Link href="/catalog" className={btn("primary", "sm")}>
               عرض الأصناف

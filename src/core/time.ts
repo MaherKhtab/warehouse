@@ -1,7 +1,8 @@
 // توقيت المستودع: لوحة الأرصفة ومواعيد الشاحنات تُعرض وتُدخل بالمنطقة الزمنية للمستودع (لا بتوقيت الخادم أو المتصفح).
-// APP_TIMEZONE (افتراضياً Asia/Riyadh). الحساب بـ Intl فقط — بلا مكتبات.
+// APP_TIMEZONE (افتراضياً Asia/Damascus). الحساب بـ Intl فقط — بلا مكتبات.
+import { DEFAULT_TZ, LOCALE } from "../lib/format";
 
-export const WAREHOUSE_TZ = process.env.APP_TIMEZONE || "Asia/Riyadh";
+export const WAREHOUSE_TZ = process.env.APP_TIMEZONE || DEFAULT_TZ;
 
 function parts(d: Date, tz: string): Record<string, number> {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -38,5 +39,5 @@ export function zonedMinutes(at: Date, tz: string = WAREHOUSE_TZ): number {
 }
 
 export function formatZonedTime(at: Date, tz: string = WAREHOUSE_TZ): string {
-  return new Intl.DateTimeFormat("ar", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 }

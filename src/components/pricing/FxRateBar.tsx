@@ -1,4 +1,5 @@
 // شريط سعر الصرف أعلى الأصناف: المدير يحدّثه في مكانه، والموظف يراه فقط.
+import { count } from "@/lib/arabic";
 import Link from "next/link";
 import { currencyUnit } from "@/core/accounting/currency";
 import { hasRole } from "@/core/roles";
@@ -26,7 +27,7 @@ export async function FxRateBar() {
       )}
       {manager ? (
         <div className="flex flex-wrap items-center gap-3 text-xs text-ink-500">
-          <span>{fx.linked ? `${fx.linked} صنفاً مسعَّراً بالدولار` : "لا أصناف مسعَّرة بالدولار بعد"}</span>
+          <span>{fx.linked ? `مسعَّر بالدولار: ${count(fx.linked, "item")}` : "لا أصناف مسعَّرة بالدولار بعد"}</span>
           <Link href="/catalog/pricing" className={btn("secondary", "sm")}>
             سعّر الأصناف
           </Link>

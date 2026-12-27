@@ -4,13 +4,15 @@
 //   - تجديد من الخادم عند الفتح وعند عودة الاتصال، ثم مرة كل ساعة على الأكثر أثناء الاستخدام
 //     (لا استطلاع مستمر يوقظ قاعدة البيانات السحابية).
 import { useSyncExternalStore } from "react";
-import type { LicenseVerdict } from "@/core/license/guard";
+import { shouldLock, type LicenseVerdict } from "@/core/license/guard";
 import { LicenseController, parseRenewResponse } from "./license-controller";
 import { createMemoryLicenseStore, licenseScope, openIndexedDbLicenseStore, type LicenseStore } from "./license-store";
 
 const CHECK_EVERY_MS = 60_000;
 const RENEW_EVERY_MS = 60 * 60_000;
 const MIN_RENEW_GAP_MS = 60_000;
+/** مهل إعادة المحاولة وحدها حين يتعذر التجديد ولا شهادة سليمة على الجهاز (شبكة متقطعة، خادم يستيقظ). */
+const RETRY_MS = [4_000, 12_000, 30_000, 60_000] as const;
 
 export interface LicenseSnapshot {
   /** اكتمل أول فحص محلي (قبله لا يُعرض قفل حتى لا تومض الشاشة). */
@@ -19,9 +21,11 @@ export interface LicenseSnapshot {
   renewedAt: number | null;
   renewing: boolean;
   online: boolean;
+  /** انتهت أول محاولة تجديد منذ فتح الصفحة (لا قفل لمتصل قبلها). */
+  settled: boolean;
 }
 
-const INITIAL: LicenseSnapshot = { checked: false, verdict: null, renewedAt: null, renewing: false, online: true };
+const INITIAL: LicenseSnapshot = { checked: false, verdict: null, renewedAt: null, renewing: false, online: true, settled: false };
 
 let storePromise: Promise<LicenseStore> | null = null;
 function licenseStore(): Promise<LicenseStore> {
@@ -39,6 +43,8 @@ class LicenseManager {
   #listeners = new Set<() => void>();
   #controller: Promise<LicenseController>;
   #lastRenewAttempt = 0;
+  #retries = 0;
+  #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #detach: (() => void) | null = null;
 
   constructor(userId: string, tenantId: string) {
@@ -83,6 +89,7 @@ class LicenseManager {
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
+      clearTimeout(this.#retryTimer);
       this.#detach = null;
     };
   }
@@ -102,8 +109,21 @@ class LicenseManager {
       const result = await (await this.#controller).renew();
       this.#set({ checked: true, verdict: result.verdict, renewedAt: result.renewedAt });
     } finally {
-      this.#set({ renewing: false });
+      this.#set({ renewing: false, settled: true });
+      this.#scheduleRetry();
     }
+  }
+
+  /** بلا شهادة سليمة والجهاز متصل: نعيد المحاولة وحدنا بدل أن ننتظر ضغطة المستخدم. */
+  #scheduleRetry(): void {
+    clearTimeout(this.#retryTimer);
+    const v = this.#snapshot.verdict;
+    if (!v || v.ok || v.reason === "revoked") {
+      this.#retries = 0;
+      return;
+    }
+    const wait = RETRY_MS[Math.min(this.#retries++, RETRY_MS.length - 1)];
+    this.#retryTimer = setTimeout(() => void this.renew(true), wait);
   }
 }
 
@@ -132,6 +152,6 @@ export function useLicense(userId: string, tenantId: string) {
  * قبل اكتمال أول فحص لا يُمنع شيء (الفحص يستغرق أجزاء من الثانية من IndexedDB).
  */
 export function licenseBlock(userId: string, tenantId: string): string | null {
-  const v = managers.get(licenseScope(userId, tenantId))?.getSnapshot().verdict;
-  return v && !v.ok ? "ترخيص العمل على هذا الجهاز مقفل؛ اتصل بالإنترنت لتجديد الاشتراك" : null;
+  const s = managers.get(licenseScope(userId, tenantId))?.getSnapshot();
+  return s && shouldLock(s) ? "ترخيص العمل على هذا الجهاز مقفل؛ اتصل بالإنترنت لتجديد الاشتراك" : null;
 }

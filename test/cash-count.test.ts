@@ -1,4 +1,5 @@
 // جرد الصندوق: الفرق بين الدرج والدفتر سند واحد، والمطابق بلا قيد، والرصيد المتغيّر أثناء العدّ يُرفض.
+import { zonedDay } from "../src/core/time";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { DomainError } from "../src/core/db/errors";
 import { memberDatabase } from "../src/core/db/tenant-context";
@@ -17,7 +18,7 @@ let odb: Database;
 let sdb: Database;
 let tenantId: string;
 let cash: string;
-const today = new Date().toISOString().slice(0, 10);
+const today = zonedDay(new Date());
 const balance = async (id: string) => {
   const b = (await listCashAccounts(odb, tenantId)).find((x) => x.accountId === id)!;
   return b.foreignBalance ?? b.baseBalance;

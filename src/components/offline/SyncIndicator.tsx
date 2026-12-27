@@ -52,7 +52,7 @@ export function SyncIndicator({ userId, tenantId }: { userId: string; tenantId: 
     <span className="flex items-center gap-2 text-xs" role="status" aria-live="polite">
       <Link
         href="/stock#outbox"
-        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 ring-1 transition-colors duration-200 ${
+        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 max-sm:min-h-8 ring-1 transition-colors duration-200 ${
           showDone ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20" : "bg-paper text-ink-700 ring-ink-900/10 hover:ring-ink-900/20"
         }`}
       >
@@ -61,16 +61,16 @@ export function SyncIndicator({ userId, tenantId }: { userId: string; tenantId: 
           <span className={`relative inline-block size-2 rounded-full ${tone}`} />
         </span>
         {showDone ? (
-          <span key="done" className="pop-in font-medium">
+          <span key="done" className="pop-in whitespace-nowrap font-medium max-sm:sr-only">
             تمت المزامنة ✓
           </span>
         ) : (
-          <span key="label">{label}</span>
+          <span key="label" className={`whitespace-nowrap ${label === "متصل" ? "max-sm:sr-only" : ""}`}>{label}</span>
         )}
         {s.online && s.pending > 0 && s.failed > 0 ? <span className="text-ink-500">· {s.pending} معلّقة</span> : null}
       </Link>
       {s.pending > 0 ? (
-        <button type="button" onClick={() => void manager.syncNow()} disabled={!s.online || s.syncing} className={btn("secondary", "xs")}>
+        <button type="button" onClick={() => void manager.syncNow()} disabled={!s.online || s.syncing} className={`${btn("secondary", "xs")} max-sm:hidden`}>
           مزامنة
         </button>
       ) : null}

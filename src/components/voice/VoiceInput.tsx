@@ -52,7 +52,8 @@ export function VoiceInput({
   unknown?: string | ((transcript: string) => string);
 }) {
   const supported = useSpeechSupported();
-  const speech = useSpeechRecognition();
+  // من احتمالات المتعرّف: أول ما تفهمه هذه الشاشة، لا أول ما سمعه
+  const speech = useSpeechRecognition((alternatives) => alternatives.find((a) => describe(a) !== null) ?? alternatives[0] ?? "");
   const listening = speech.state === "listening";
   const summary = speech.state === "done" ? describe(speech.transcript) : null;
   if (DESKTOP) return null; // التعرف على الكلام خدمة على الإنترنت غير متاحة في التطبيق
@@ -67,7 +68,7 @@ export function VoiceInput({
         />
         <p className="min-w-0 text-xs text-ink-500" aria-live="polite">
           {!supported
-            ? "الإدخال الصوتي غير مدعوم في هذا المتصفح (يعمل في Chrome وEdge)."
+            ? "هذا المتصفح لا يسمع الكلام. افتح الموقع في Chrome أو Edge أو Safari."
             : listening
               ? speech.transcript || "أستمع… تحدّث الآن"
               : (hint ?? "اضغط الميكروفون وتحدّث")}

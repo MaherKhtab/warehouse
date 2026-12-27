@@ -45,7 +45,7 @@ export function FxRateForm({ rate, roundTo, currency, full = false }: { rate: nu
           مثال: صنف بـ <span className="ltr-value font-semibold text-gold">$10</span> يُباع بـ <span className="ltr-value font-semibold text-ink-900">{fmt.format(convertedPrice(10, value, step))}</span> {currency}
         </p>
       ) : null}
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
     </form>
   );
 }

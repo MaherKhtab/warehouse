@@ -7,10 +7,10 @@ export type Symbology = "ean13" | "ean8" | "upca" | "code128" | "qrcode" | "gs1-
 export type SymbologyChoice = "auto" | "code128" | "qrcode" | "gs1-128";
 
 export const SYMBOLOGY_LABELS: Readonly<Record<SymbologyChoice, string>> = {
-  auto: "تلقائي (EAN للتجاري، Code 128 للداخلي، QR للمواقع)",
-  code128: "Code 128",
-  qrcode: "QR Code",
-  "gs1-128": "GS1-128 (مع التشغيلة والصلاحية)",
+  auto: "تلقائي: الأنسب لكل صنف",
+  code128: "باركود خطي",
+  qrcode: "رمز مربع يُمسح بالهاتف",
+  "gs1-128": "باركود مع التشغيلة والصلاحية",
 };
 
 export type LabelCode =
@@ -102,4 +102,23 @@ export function locationLabel(l: LabelLocationInput, opts: LabelOptions): LabelC
       ? { ok: true, symbology: "code128", data: l.code, humanText: l.code }
       : { ok: true, symbology: "qrcode", data: `${QR_LOCATION_PREFIX}${l.code}`, humanText: l.path };
   return { key: `l-${l.id}`, title: l.name, subtitle: l.path, price: null, code };
+}
+
+// ── ما اختير للطباعة، في الرابط ──
+// كل معرّف بأول 10 خانات منه (تكفي للتمييز داخل متجر واحد)، و«all» حين اختير الكل: 600 صنف كانت تتجاوز طول رابط يقبله الخادم.
+const short = (id: string) => id.replace(/-/g, "").slice(0, 10).toLowerCase();
+/** أقصى ما يُرسل: أكثر منه لا يُطبع في دفعة واحدة أصلاً. */
+const MAX_IDS = 600;
+
+export function packIds(ids: readonly string[], total?: number): string {
+  if (total !== undefined && total > 0 && ids.length === total) return "all";
+  return ids.slice(0, MAX_IDS).map(short).join(",");
+}
+
+/** يعيد معرّفات المختار من بين الموجود. يقبل المعرّف الكامل أيضاً (روابط قديمة محفوظة). */
+export function unpackIds(raw: string | readonly string[] | undefined, existing: readonly string[]): string[] {
+  const parts = (Array.isArray(raw) ? raw : raw ? [raw as string] : []).flatMap((x: string) => x.split(","));
+  if (parts.includes("all")) return [...existing];
+  const wanted = new Set(parts.filter((x) => /^[0-9a-f-]{10,36}$/i.test(x)).map(short));
+  return existing.filter((id) => wanted.has(short(id)));
 }

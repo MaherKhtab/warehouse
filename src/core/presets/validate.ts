@@ -1,5 +1,6 @@
 // التحقق من عمود JSONB (attributes) وفق قالب حقول القطاع.
 // يُستخدم نفسه في الواجهة (فوري) وفي طبقة الخدمة (قبل الكتابة) — مصدر حقيقة واحد.
+import { fieldText, numberText } from "../../lib/numbers";
 import type { AttributeValue, Attributes, FieldDef, FieldLevel, SectorPreset } from "./types";
 
 export interface AttributeIssue {
@@ -26,7 +27,7 @@ export function coerceField(field: FieldDef, raw: unknown): { value?: AttributeV
   switch (field.type) {
     case "text": {
       if (typeof raw !== "string") return { error: "يجب أن تكون نصاً" };
-      const s = raw.trim();
+      const s = fieldText(raw);
       if (field.maxLength !== undefined && s.length > field.maxLength) {
         return { error: `الحد الأقصى ${field.maxLength} حرفاً` };
       }
@@ -34,7 +35,7 @@ export function coerceField(field: FieldDef, raw: unknown): { value?: AttributeV
     }
     case "number":
     case "integer": {
-      const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+      const n = typeof raw === "string" && raw.trim() !== "" ? Number(numberText(raw)) : raw;
       if (typeof n !== "number" || !Number.isFinite(n)) return { error: "يجب أن تكون رقماً" };
       if (field.type === "integer" && !Number.isInteger(n)) return { error: "يجب أن تكون عدداً صحيحاً" };
       const rangeError = checkRange(field, n);
@@ -59,7 +60,7 @@ export function coerceField(field: FieldDef, raw: unknown): { value?: AttributeV
       if (!isRecord(raw)) return { error: "يجب إدخال الطول والعرض والارتفاع" };
       const dims: Record<"length" | "width" | "height", number> = { length: 0, width: 0, height: 0 };
       for (const axis of ["length", "width", "height"] as const) {
-        const v = typeof raw[axis] === "string" ? Number(raw[axis]) : raw[axis];
+        const v = typeof raw[axis] === "string" ? Number(numberText(raw[axis])) : raw[axis];
         if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return { error: "الأبعاد يجب أن تكون أرقاماً موجبة" };
         dims[axis] = v;
       }

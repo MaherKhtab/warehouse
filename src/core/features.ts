@@ -67,7 +67,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "audit_log", group: "التحليل", label: "سجل التدقيق الفوري", description: "كل تغيير بمن قام به ومتى", dbEnforced: false },
   { id: "export", group: "التحليل", label: "التصدير", description: "CSV وطباعة منظمة", dbEnforced: false },
   { id: "dock", group: "الوارد", label: "الأرصفة ومواعيد الشاحنات", description: "حجز نافذة لكل شاحنة بلا تعارض ومتابعة وصولها", dbEnforced: true },
-  { id: "cross_dock", group: "الوارد", label: "العبور المباشر (Cross-dock)", description: "الوارد المحجوز لطلب يُشحن فوراً دون تخزين", dbEnforced: false },
+  { id: "cross_dock", group: "الوارد", label: "العبور المباشر", description: "الوارد المحجوز لطلب يُشحن فوراً دون تخزين", dbEnforced: false },
   { id: "lpn", group: "المخزون", label: "الطبليات والكراتين (LPN)", description: "رقم SSCC لكل حاوية ونقلها كاملة بمسح واحد", dbEnforced: true },
   { id: "uom", group: "المخزون", label: "وحدات القياس", description: "حبة وعلبة وكرتون وطبلية بباركود ومعامل تحويل", dbEnforced: true },
   { id: "replenishment", group: "المخزون", label: "إعادة التعبئة", description: "حد أدنى/أعلى لرف التجهيز ومهام نقل من الاحتياط", dbEnforced: true },

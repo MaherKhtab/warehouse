@@ -11,7 +11,7 @@ import { DocumentFields } from "@/components/customization/DocumentFields";
 import { DocumentValues } from "@/components/customization/DocumentValues";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
-import { Badge, Code, Qty, Stat, StatStrip, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, Stat, StatStrip, table, stackRows } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { FeatureLocked, LineRows, LocationSelect, formatDate } from "@/components/wms/common";
@@ -136,7 +136,7 @@ async function InboundContent({ searchParams }: { searchParams: Search }) {
               <EmptyState icon="box">لا توجد أوامر بعد. أنشئ أول أمر من النموذج.</EmptyState>
             ) : (
               <div className={table.wrap}>
-                <table className={table.table}>
+                <table className={`stack-table ${table.table}`}>
                   <thead className={table.head}>
                     <tr>
                       <th className={table.th}>الأمر</th>
@@ -146,7 +146,7 @@ async function InboundContent({ searchParams }: { searchParams: Search }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {orders.map((o) => (
+                    {stackRows(orders.map((o) => (
                       <tr key={o.id} className={`${table.row} ${o.id === selected?.id ? "bg-brand-400/[0.06]" : ""}`}>
                         <td className={table.td}>
                           <Link href={`/inbound?id=${o.id}#order`} className="font-medium text-ink-900 underline-offset-2 hover:underline">
@@ -159,7 +159,7 @@ async function InboundContent({ searchParams }: { searchParams: Search }) {
                         </td>
                         <td className={table.td}>{o.status === "open" ? <Badge tone="sky" dot>مفتوح</Badge> : <Badge>مغلق</Badge>}</td>
                       </tr>
-                    ))}
+                    )), ["الأمر", "المورد", "المستلم / المتوقع", "الحالة"])}
                   </tbody>
                 </table>
               </div>

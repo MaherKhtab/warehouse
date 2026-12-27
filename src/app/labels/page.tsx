@@ -1,9 +1,11 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { Suspense } from "react";
 import {
   SYMBOLOGY_LABELS,
   locationLabel,
+  unpackIds,
   variantLabel,
   type LabelContent,
   type LabelOptions,
@@ -13,6 +15,7 @@ import { LIMITS } from "@/core/plans";
 import { PRESETS, type Attributes, type SectorId } from "@/core/presets";
 import { listLabelVariants } from "@/core/services/catalog";
 import { listLocations } from "@/core/services/locations";
+import { LabelPicker } from "@/components/labels/LabelPicker";
 import { PrintButton } from "@/components/labels/PrintButton";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
@@ -31,10 +34,6 @@ const LAYOUTS = {
 type Layout = keyof typeof LAYOUTS;
 
 const SYMBOLOGIES = Object.keys(SYMBOLOGY_LABELS) as SymbologyChoice[];
-
-function list(v: string | string[] | undefined): string[] {
-  return (Array.isArray(v) ? v : v ? [v] : []).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
-}
 
 function one(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -83,8 +82,8 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
   const [variants, locations] = await Promise.all([listLabelVariants(ctx.db, ctx.tenant.id), listLocations(ctx.db, ctx.tenant.id)]);
   const physical = locations.filter((l) => !l.isVirtual);
 
-  const selectedV = new Set(list(sp.v));
-  const selectedL = new Set(list(sp.l));
+  const selectedV = new Set(unpackIds(sp.v, variants.map((v) => v.id)));
+  const selectedL = new Set(unpackIds(sp.l, physical.map((l) => l.id)));
   const layout: Layout = one(sp.layout) === "a4" ? "a4" : "thermal";
   const symRaw = one(sp.sym);
   const symbology: SymbologyChoice = SYMBOLOGIES.includes(symRaw as SymbologyChoice) ? (symRaw as SymbologyChoice) : "auto";
@@ -127,34 +126,18 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
     <div className={`space-y-6 label-${layout}`}>
       <style>{LAYOUTS[layout].page}</style>
 
-      <form method="get" className="no-print grid gap-6 lg:grid-cols-[1fr_20rem] [&>*]:min-w-0">
-        <Card title="ماذا تطبع؟" icon="tag" description="اختر الأصناف والمواقع، ثم اضغط «معاينة»">
+      <form method="get" action="/labels#preview" className="no-print grid gap-6 lg:grid-cols-[1fr_20rem] [&>*]:min-w-0">
+        <Card title="ماذا تطبع؟" icon="tag" description="ابحث بالاسم أو الصوت أو الباركود، واختر، ثم اضغط «معاينة»">
           <div className="grid gap-6 md:grid-cols-2">
-            <fieldset className="space-y-1">
-              <legend className="mb-2 text-sm font-medium text-ink-700">الأصناف ({variants.length})</legend>
-              <div className="max-h-72 space-y-1 overflow-y-auto pe-2 text-sm">
-                {variants.map((v) => (
-                  <label key={v.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-50 has-[:checked]:bg-brand-400/10">
-                    <input type="checkbox" name="v" value={v.id} defaultChecked={selectedV.has(v.id)} />
-                    <span className="ltr-value font-mono">{v.sku}</span>
-                    <span className="truncate text-ink-500">{v.name}</span>
-                    {v.barcode ? <span className="text-xs text-emerald-700">باركود</span> : null}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="space-y-1">
-              <legend className="mb-2 text-sm font-medium text-ink-700">المواقع ({physical.length})</legend>
-              <div className="max-h-72 space-y-1 overflow-y-auto pe-2 text-sm">
-                {physical.map((l) => (
-                  <label key={l.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-50 has-[:checked]:bg-brand-400/10">
-                    <input type="checkbox" name="l" value={l.id} defaultChecked={selectedL.has(l.id)} />
-                    <span className="ltr-value font-mono">{l.path}</span>
-                    <span className="truncate text-ink-500">{l.name}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <LabelPicker
+              name="v"
+              title="الأصناف"
+              noun="item"
+              placeholder="ابحث في الأصناف"
+              items={variants.map((v) => ({ id: v.id, name: v.name, code: v.sku, barcode: v.barcode }))}
+              initial={[...selectedV]}
+            />
+            <LabelPicker name="l" title="المواقع" noun="location" placeholder="ابحث في المواقع" items={physical.map((l) => ({ id: l.id, name: l.name, code: l.path }))} initial={[...selectedL]} />
           </div>
         </Card>
 
@@ -201,11 +184,11 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="font-medium text-ink-700">التشغيلة (GS1)</span>
+                <span className="font-medium text-ink-700">رقم التشغيلة</span>
                 <input name="lot" defaultValue={lotCode} className={`${inputClass} ltr-value`} />
               </label>
               <label className="block space-y-1">
-                <span className="font-medium text-ink-700">الصلاحية (GS1)</span>
+                <span className="font-medium text-ink-700">تاريخ الصلاحية</span>
                 <input name="exp" type="date" defaultValue={expiresOn} className={`${inputClass} ltr-value`} />
               </label>
             </div>
@@ -214,7 +197,7 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
         </Card>
       </form>
 
-      <section className="space-y-3">
+      <section id="preview" className="scroll-mt-20 space-y-3">
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[0.95rem] font-semibold text-ink-900">المعاينة</h2>
           <PrintButton count={sheet.length} />
@@ -222,8 +205,7 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
         {capped ? (
           <div className="no-print space-y-3">
             <p className="rounded-xl bg-brand-400/10 px-4 py-2.5 text-sm text-ink-800">
-              طلبت {requested} ملصقاً؛ تُعرض أول {sheet.length} فقط
-              . قسّمها على أكثر من دفعة.
+              طلبت {count(requested, "label")}؛ المعروض منها أول {sheet.length}. قسّمها على أكثر من دفعة.
             </p>
           </div>
         ) : null}
@@ -248,7 +230,7 @@ export default function LabelsPage({ searchParams }: { searchParams: Promise<Par
         <PageHeader
           icon="labels"
           title="الملصقات والباركود"
-          description="EAN-13 للباركود التجاري، Code 128 للرموز الداخلية، QR للأصناف والمواقع، وGS1-128 مع التشغيلة والصلاحية."
+          description="ملصقات بباركود جاهزة للطباعة على طابعة حرارية أو ورق عادي، لكل صنف وموقع."
         />
         <Suspense fallback={null}>
           <SimpleGuide page="labels" />

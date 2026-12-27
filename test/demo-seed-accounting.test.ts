@@ -1,4 +1,5 @@
 // بيانات «كايروس للمحاسبة» التجريبية: حياة حسابات كاملة بدفاتر متوازنة ومخزون مطابق.
+import { zonedDay } from "../src/core/time";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { memberDatabase } from "../src/core/db/tenant-context";
 import type { Database } from "../src/core/db/types";
@@ -16,7 +17,7 @@ import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
 let db: TestDb;
 let odb: Database;
 let tenantId: string;
-const today = new Date().toISOString().slice(0, 10);
+const today = zonedDay(new Date());
 
 beforeAll(async () => {
   db = await createTestDb();

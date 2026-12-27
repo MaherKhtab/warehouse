@@ -1,5 +1,7 @@
 "use client";
 // قائمة طابور الحركات على هذا الجهاز: حالة كل حركة، سبب الفشل، إعادة المحاولة أو الإخفاء.
+import { count } from "@/lib/arabic";
+import { formatDateTime } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useOutbox } from "@/lib/offline/outbox-client";
@@ -14,7 +16,6 @@ const STATUS: Readonly<Record<OutboxStatus, { label: string; tone: string }>> = 
   failed: { label: "تحتاج مراجعة", tone: "bg-rose-50 text-rose-800" },
 };
 
-const timeFmt = new Intl.DateTimeFormat("ar", { dateStyle: "short", timeStyle: "short" });
 const RECENT_SYNCED = 5;
 
 export function OutboxPanel({ userId, tenantId }: { userId: string; tenantId: string }) {
@@ -58,7 +59,7 @@ export function OutboxPanel({ userId, tenantId }: { userId: string; tenantId: st
       {s.online && s.pending > 0 && s.blockedBy ? <Notice tone="info">المزامنة متوقفة مؤقتاً: {s.blockedBy.message}</Notice> : null}
       {!s.online && s.pending > 0 ? (
         <Notice tone="warning" title="أنت دون اتصال">
-          {s.pending} حركة محفوظة على هذا الجهاز وستُرسل تلقائياً عند عودة الاتصال.
+          على هذا الجهاز {count(s.pending, "movement")} بانتظار الإرسال، وستُرسل تلقائياً عند عودة الاتصال.
         </Notice>
       ) : null}
 
@@ -75,8 +76,8 @@ export function OutboxPanel({ userId, tenantId }: { userId: string; tenantId: st
                 </p>
                 <p className="text-xs text-ink-500">
                   {/* bdi: يعزل اتجاه كل جزء حتى لا يختلط المسار اللاتيني بالتاريخ العربي */}
-                  <bdi>{e.summary.route}</bdi> · <bdi>{timeFmt.format(e.createdAt)}</bdi>
-                  {e.attempts > 1 ? ` · ${e.attempts} محاولات` : ""}
+                  <bdi>{e.summary.route}</bdi> · <bdi>{formatDateTime(e.createdAt)}</bdi>
+                  {e.attempts > 1 ? ` · ${count(e.attempts, "attempt")}` : ""}
                   {e.duplicate ? " · كانت مسجلة مسبقاً" : ""}
                 </p>
                 {e.lastError && e.status !== "synced" ? (

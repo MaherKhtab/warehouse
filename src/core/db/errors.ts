@@ -82,6 +82,17 @@ const SQLSTATE_MAP: Readonly<Record<string, DomainErrorCode>> = {
   "42501": "PERMISSION_DENIED",
 };
 
+/** قيم رفضتها قاعدة البيانات نفسها: تُشرح لمن كتبها بدل «خطأ غير متوقع». */
+const VALUE_ERRORS: Readonly<Record<string, string>> = {
+  "22P02": "إحدى القيم غير صالحة. راجع الأرقام والاختيارات ثم أعد المحاولة",
+  "22003": "رقم أكبر من المسموح. راجع الكميات والأسعار",
+  "22007": "تاريخ غير صالح",
+  "22008": "تاريخ غير صالح",
+  "22001": "نص أطول من المسموح. اختصره ثم أعد المحاولة",
+  "23502": "خانة مطلوبة فارغة. أكمل الخانات ثم أعد المحاولة",
+  "23514": "قيمة خارج الحدود المسموحة. راجع الأرقام والنصوص التي كتبتها",
+};
+
 interface PgLikeError {
   code?: unknown;
   message?: unknown;
@@ -97,6 +108,8 @@ export function translateDbError(error: unknown): unknown {
   if (e.code === "23514" && (e.constraint === "stock_items_serial_qty" || message.includes("stock_items_serial_qty"))) {
     return new DomainError("DUPLICATE_SERIAL", "الرقم التسلسلي موجود مسبقاً في المخزون", undefined, { cause: error });
   }
+  const invalid = VALUE_ERRORS[e.code];
+  if (invalid) return new DomainError("VALIDATION", invalid, { sqlstate: e.code, database: message }, { cause: error });
   const code = SQLSTATE_MAP[e.code];
   return code ? new DomainError(code, message, { sqlstate: e.code }, { cause: error }) : error;
 }

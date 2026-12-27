@@ -94,14 +94,3 @@ export function adjustedPrice(oldPrice: number, percent: number, step: RoundingS
   if (cents > 0 && rounded <= 0) rounded = stepCents;
   return rounded / 100;
 }
-
-/** تطبيع عربي للبحث: بلا تشكيل ولا تطويل، والهمزات ألف، والتاء المربوطة هاء، والألف المقصورة ياء. */
-export function normalizeArabic(s: string): string {
-  return s
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
-    .toLowerCase()
-    .trim();
-}

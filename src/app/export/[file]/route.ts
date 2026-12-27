@@ -1,5 +1,6 @@
 // تصدير CSV: الرصيد الحالي وسجل الحركات، عبر سياق المتجر الموثّق (RLS) فقط.
 import { TERMS } from "@/core/edition";
+import { zonedDay } from "@/core/time";
 import { exportProductsCsv } from "@/core/services/catalog-import";
 import { exportMovementsCsv, exportStockCsv } from "@/core/services/export";
 import { getTrialLock, requireStore } from "@/server/auth/session";
@@ -17,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
   const ctx = await requireStore();
   if (await getTrialLock()) return new Response(`${TERMS.thePlace} مقفل (انتهت التجربة أو الاشتراك موقوف). تواصل مع الدعم لتفعيل الاشتراك.`, { status: 403 });
   const csv = await spec.build(ctx.db, ctx.tenant.id);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = zonedDay(new Date());
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

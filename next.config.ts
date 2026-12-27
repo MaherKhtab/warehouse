@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
         // بيانات هذا الجهاز وأسراره لا تُحزَم أبداً مع التطبيق
         outputFileTracingExcludes: { "/*": ["./.data/**", "./.env*", "./desktop/**", "./.next/**", "./.next-homeware/**", "./.next-accounting/**"] } }
     : {}),
+  // الصفحة المفتوحة تعلن نسختها مع كل طلب: الموزّع يعرف قسمها (scripts/sections.mjs)، والنسخة القديمة تُحدَّث بعد كل نشر.
+  deploymentId: `${edition || "warehouse"}-${(process.env.RENDER_GIT_COMMIT ?? "local").slice(0, 12)}`,
   cacheComponents: true,
   partialPrefetching: true,
   // PGlite يحمّل ملفات WASM/البيانات من حزمته؛ يُترك خارج الحزمة ليعمل في Node مباشرة.

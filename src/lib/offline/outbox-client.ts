@@ -9,7 +9,7 @@ import { syncQueuedMovementAction } from "@/server/actions/outbox";
 import { OutboxStorageError, openIndexedDbOutbox, type OutboxStore } from "./outbox-store";
 import { assessStorage, type StorageHealth } from "./storage-health";
 import { nextRetryDelay, retryEntry, runSync, type Sender } from "./sync-engine";
-import type { MovementPayload, MovementSummary, OutboxEntry, OutboxError, SyncResult } from "./types";
+import type { MovementSummary, OutboxEntry, OutboxError, OutboxPayload, SyncResult } from "./types";
 import { outboxScope } from "./types";
 
 const SYNCED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -198,7 +198,12 @@ class OutboxManager {
    * يعيد حالة الحركة بعد المحاولة: synced / failed / pending (دون اتصال).
    * إن كان التخزين المحلي غير متاح تُرسل مباشرة دون حفظ.
    */
-  async enqueue(payload: MovementPayload, summary: MovementSummary): Promise<{ entry?: OutboxEntry; direct?: SyncResult }> {
+  async enqueue(
+    payload: OutboxPayload,
+    summary: MovementSummary,
+    /** أقصى انتظار للرد: بعده تعود العملية محفوظة (pending) ويكمل إرسالها في الخلفية، فلا يقف الكاشير أمام خادم بطيء. */
+    patience = Number.POSITIVE_INFINITY,
+  ): Promise<{ entry?: OutboxEntry; direct?: SyncResult }> {
     // حارس الترخيص: لا تُقبل حركة جديدة والترخيص مقفل (انتهى/أُلغي/تلاعب بالساعة). المعلّق سابقاً لا يُمس.
     const blocked = licenseBlock(this.#userId, this.#tenantId);
     if (blocked) return { direct: { status: "rejected", error: { code: "LICENSE_LOCKED", message: blocked } } };
@@ -237,7 +242,9 @@ class OutboxManager {
     void (this.#persistRequested ? this.#checkStorage() : this.#requestPersistence());
     await this.#refresh();
     this.#broadcast();
-    await this.syncNow();
+    const syncing = this.syncNow();
+    if (Number.isFinite(patience)) await Promise.race([syncing, new Promise((r) => setTimeout(r, patience))]);
+    else await syncing;
     return { entry: await this.#store.get(entry.idempotencyKey) };
   }
 
