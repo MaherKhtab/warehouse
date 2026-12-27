@@ -19,6 +19,7 @@ import { isEditionId } from "../editions";
 import { FEATURES, featureLabel, type FeatureId } from "../features";
 import { LICENSE_DAYS, isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import type { SectorPreset } from "../presets/types";
+import { GALLERY, GALLERY_PREFIX } from "../template-gallery";
 import { applyOps, counted, daysAfter, daysCount, doneText, featuresCount, isSettingOp, planSpeech, planTitle, splitChanges, whatsappText, type ChangeSplit } from "../console/ops";
 import { SITE_WORDS } from "../console/lexicon";
 import { durationEnd, tokenize } from "../console/text";
@@ -268,7 +269,11 @@ async function listTemplates(sites: readonly ConsoleSite[]): Promise<SiteTemplat
         .catch(() => [] as SiteTemplate[]),
     ),
   );
-  return all.flat();
+  const saved = all.flat();
+  // قوالب المهن الجاهزة، إلا ما حفظ المالك قالباً باسمه: نسخته أولى
+  const names = new Set(saved.map((t) => normalizeArabic(t.name)));
+  const ready = GALLERY.filter((g) => sites.some((s) => g.sites.includes(s.id)) && !names.has(normalizeArabic(g.name)));
+  return [...saved, ...ready.map((g) => ({ id: `${GALLERY_PREFIX}${g.id}`, name: g.name, snapshot: g.snapshot }))];
 }
 
 // ── الخطة ──

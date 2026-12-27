@@ -1,6 +1,7 @@
 "use client";
 // زر الميكروفون: يستمع بالعربية، يعرض النص المسموع، ثم يطلب تأكيد المستخدم قبل تطبيق أي شيء.
 import type { ReactNode } from "react";
+import { DESKTOP } from "@/core/edition";
 import { playCue } from "@/lib/sound";
 import { useSpeechRecognition, useSpeechSupported } from "@/lib/voice/speech";
 import { btn } from "@/components/ui/styles";
@@ -54,6 +55,7 @@ export function VoiceInput({
   const speech = useSpeechRecognition();
   const listening = speech.state === "listening";
   const summary = speech.state === "done" ? describe(speech.transcript) : null;
+  if (DESKTOP) return null; // التعرف على الكلام خدمة على الإنترنت غير متاحة في التطبيق
 
   return (
     <div className="space-y-2">

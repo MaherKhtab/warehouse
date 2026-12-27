@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { TERMS } from "@/core/edition";
+import { DESKTOP, TERMS } from "@/core/edition";
+import { DesktopSettings } from "@/components/desktop/DesktopLicense";
 import { Suspense } from "react";
 import { SUBSCRIPTION_LABELS, getLicenseState } from "@/core/services/license";
 import { LicenseStatusCard } from "@/components/license/LicenseStatusCard";
@@ -15,6 +16,7 @@ const STATUS_TONE: Readonly<Record<SubscriptionStatus, Tone>> = { active: "emera
 
 async function LicenseContent() {
   const ctx = await requireStore();
+  if (DESKTOP) return <DesktopSettings owner={ctx.role === "owner"} />;
   const st = await getLicenseState(ctx.db, ctx.tenant.id);
   return (
     <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">

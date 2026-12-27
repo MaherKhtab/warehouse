@@ -23,7 +23,7 @@ export function AddMemberForm() {
   const { state, pending, onSubmit } = useFormAction(addMemberAction);
   return (
     <form onSubmit={onSubmit} className="space-y-4" key={state.status === "ok" ? state.at : "form"}>
-      <Field label="بريد المستخدم" hint="يجب أن يكون قد أنشأ حساباً مسبقاً">
+      <Field label="بريد المستخدم" hint="حساب الموظف تفتحه لك كايروس، ثم تضيفه هنا ببريده">
         <input name="email" type="email" required className={`${inputClass} ltr-value`} />
       </Field>
       <Field label="الدور">

@@ -10,6 +10,8 @@ import { chequeSummary } from "@/core/services/accounting/cheques";
 import { dueInstallments } from "@/core/services/accounting/installments";
 import { today } from "@/core/services/accounting/shared";
 import { listCashAccounts } from "@/core/services/accounting/treasury";
+import { listLocations } from "@/core/services/locations";
+import { SeedDemo } from "@/components/dashboard/SeedDemo";
 import { MonthBars } from "@/components/charts/MonthBars";
 import { LiveFlow } from "@/components/flow/LiveFlow";
 import { isolate, moneyFlow } from "@/core/flow/models";
@@ -30,7 +32,7 @@ async function Overview() {
   const { ctx, settings, isOwner } = gate;
   const now = today(settings.timezone);
   const monthStart = now.slice(0, 8) + "01";
-  const [accounts, month, recent, perf, cheques, due, boxes] = await Promise.all([
+  const [accounts, month, recent, perf, cheques, due, boxes, locations] = await Promise.all([
     listAccounts(ctx.db, ctx.tenant.id),
     incomeStatement(ctx.db, ctx.tenant.id, { from: monthStart }),
     listInvoices(ctx.db, ctx.tenant.id, { limit: 8 }),
@@ -38,6 +40,7 @@ async function Overview() {
     chequeSummary(ctx.db, ctx.tenant.id, now),
     dueInstallments(ctx.db, ctx.tenant.id, now, 7),
     listCashAccounts(ctx.db, ctx.tenant.id),
+    listLocations(ctx.db, ctx.tenant.id),
   ]);
   const overdueInst = due.filter((x) => x.state === "overdue");
   const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
@@ -53,6 +56,16 @@ async function Overview() {
   return (
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting" />
+
+      {isOwner && locations.every((l) => l.isVirtual) ? (
+        // متجر جديد: لا بيع بلا مكان تخرج منه البضاعة
+        <div className="space-y-3">
+          <SeedDemo />
+          <p className="text-sm text-ink-600">
+            تريد البدء ببضاعتك أنت؟ <Link href="/locations" className="font-medium text-ink-900 underline">أضف محلك أو مخزنك أولاً</Link>، ثم أصنافك.
+          </p>
+        </div>
+      ) : null}
 
       {!settings.activatedAt ? (
         isOwner ? (

@@ -141,10 +141,13 @@ export async function isPlatformAdmin(): Promise<boolean> {
   return Boolean(session && isPlatformAdminEmail(session.user.email));
 }
 
-export function isPlatformAdminEmail(email: string): boolean {
-  const allowed = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+export function platformAdminEmails(): string[] {
+  return (process.env.PLATFORM_ADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return allowed.includes(email.trim().toLowerCase());
+}
+
+export function isPlatformAdminEmail(email: string): boolean {
+  return platformAdminEmails().includes(email.trim().toLowerCase());
 }

@@ -12,6 +12,9 @@ export const EDITION = resolveEdition(process.env.NEXT_PUBLIC_APP_EDITION);
 /** الأقسام الثلاثة على خدمة وقاعدة بيانات واحدة (scripts/sections.mjs)؛ في المواقع المنفصلة = false. */
 export const COMBINED = process.env.NEXT_PUBLIC_COMBINED === "1";
 
+/** نسخة سطح المكتب: الخادم وقاعدة البيانات على جهاز الزبون نفسه، وتعمل بلا إنترنت (desktop/). */
+export const DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "1";
+
 /** قسم المتجر: ما كُتب له عند إنشائه، والمتاجر الأقدم بحسب قطاعها. */
 export function storeSection(section: string | null | undefined, primarySector: string): EditionId {
   if (isEditionId(section)) return section;
@@ -34,7 +37,8 @@ export function visibleSectors(tenantSectors: readonly SectorId[]): SectorId[] {
 
 /** هل الميزة ضمن الإصدار الجاري؟ (ما خارجه لا يظهر في الواجهة ولا تقبله الإجراءات ولا الـ API). */
 export function inEdition(feature: FeatureId): boolean {
-  return editionHasFeature(EDITION, feature);
+  // الربط مع أنظمة خارجية لا معنى له على جهاز بلا عنوان عام
+  return editionHasFeature(EDITION, feature) && !(DESKTOP && feature === "api");
 }
 
 /** ميزة «مقفلة افتراضياً» لكنها أساس الإصدار الجاري (المحاسبة في «كايروس للمحاسبة»). */

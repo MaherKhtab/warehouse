@@ -2,7 +2,7 @@ import { SITE_URL } from "@/server/site-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, TERMS } from "@/core/edition";
 import { countActiveVariants } from "@/core/services/catalog-board";
 import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
@@ -343,6 +343,7 @@ async function TopBar() {
             <BrandMark className="size-8" />
             <span className="text-base font-semibold">{EDITION.name}</span>
           </Link>
+          {DESKTOP ? null : <>
           <nav aria-label="أقسام الصفحة" className="ms-6 hidden items-center gap-1 text-sm md:flex">
             <Link href="/#features" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
               الميزات
@@ -356,9 +357,10 @@ async function TopBar() {
               تسجيل الدخول
             </Link>
             <Link href="/signup" className="rounded-xl bg-gold px-4 py-2 font-semibold text-night hover:bg-gold-soft">
-              حساب جديد
+              اطلب تجربتك
             </Link>
           </span>
+          </>}
         </div>
         <SectionSwitch className="mx-auto max-w-6xl px-4 pb-2.5 sm:px-6" />
       </header>
@@ -441,6 +443,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="ar" dir="rtl" data-edition={EDITION.id} className={`${plexLatin.variable} ${plexArabic.variable} ${displayLatin.variable} ${displayArabic.variable} h-full antialiased`}>
       <body className="min-h-full">
+        {/* هاتف على شبكة المحل يفتح http، حيث لا يعطي المتصفح randomUUID (مفاتيح منع التكرار تحتاجه) */}
+        {DESKTOP ? <script dangerouslySetInnerHTML={{ __html: "crypto.randomUUID||(crypto.randomUUID=function(){var b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;var h=Array.from(b,function(x){return(x+256).toString(16).slice(1)}).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)})" }} /> : null}
         {/* usePathname داخل Suspense حتى لا يمنع التصيير المسبق للمسارات الديناميكية */}
         <Suspense fallback={null}>
           <MotionRuntime />

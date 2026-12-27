@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, TERMS } from "@/core/edition";
 import { HomewareLanding } from "@/components/marketing/HomewareLanding";
 import { AccountingLanding } from "@/components/marketing/AccountingLanding";
 import { WarehouseLanding } from "@/components/marketing/WarehouseLanding";
@@ -181,6 +181,7 @@ async function HomeContent() {
     }
     return <Dashboard />;
   }
+  if (DESKTOP) redirect("/login"); // لا صفحة تسويق على جهاز الزبون
   if (EDITION.id === "accounting") return <AccountingLanding />;
   return EDITION.id === "homeware" ? <HomewareLanding /> : <WarehouseLanding />;
 }

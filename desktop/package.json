@@ -1,0 +1,15 @@
+{
+  "name": "kairos-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "تطبيقات كايروس لسطح المكتب",
+  "author": "Kairos",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

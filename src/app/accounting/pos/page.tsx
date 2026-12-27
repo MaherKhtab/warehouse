@@ -107,7 +107,7 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
 export default function PosPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
-      <PageHeader icon="cart" title="نقطة البيع" description="بيع في ثوانٍ: امسح الباركود أو قل اسم الصنف، والفاتورة والمخزون والصندوق يتحدثون معاً." />
+      <PageHeader icon="cart" title="نقطة البيع" description="بيع في ثوانٍ: امسح الباركود أو اكتب اسم الصنف، والفاتورة والمخزون والصندوق يتحدثون معاً." />
       <Suspense fallback={<Loading variant="split" />}>
         <PosContent searchParams={searchParams} />
       </Suspense>

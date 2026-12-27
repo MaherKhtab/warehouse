@@ -1,0 +1,186 @@
+// نسخة سطح المكتب: التفعيل والتجديد من خادم كايروس، ثم فرض النتيجة على قاعدة الجهاز نفسها.
+// الشهادة محفوظة في platform_settings (لمالك الجداول وحده)، والقفل يفرضه ما هو موجود أصلاً في قاعدة البيانات
+// (app.license_state / app.trial_state): لا يحتاج التطبيق إلى إنترنت إلا عند التفعيل وعند التجديد.
+import { connection } from "next/server";
+import { DomainError } from "@/core/db/errors";
+import type { Database, SqlClient } from "@/core/db/types";
+import { EDITION } from "@/core/edition";
+import { APP_CLOCK_SKEW_MS, evaluateAppLicense, type AppLicenseRecord, type AppVerdict } from "@/core/license/app-certificate";
+import { hashNewPassword, insertStoreTx, insertUserTx } from "@/core/services/accounts";
+import { getRuntime } from "./db";
+import { lanEnabled, open } from "./desktop-lan";
+
+const KEY = "desktop_license";
+const DAY = 86_400_000;
+const TICK_MS = 5 * 60_000;
+const REFRESH_MS = 6 * 3_600_000;
+/** الخادم المجاني ينام؛ إيقاظه قد يأخذ دقيقة. */
+const WAIT_MS = 100_000;
+
+const device = () => process.env.DESKTOP_DEVICE_ID ?? "";
+const expected = () => ({ app: EDITION.id, device: device(), publicKey: process.env.DESKTOP_PUBLIC_KEY ?? "" });
+/** حساب التجربة على الجهاز: بلا كلمة مرور معروفة، ويصبح بريد الزبون عند التفعيل. */
+const TRIAL_EMAIL = "trial@kairos.local";
+
+async function read(tx: SqlClient): Promise<AppLicenseRecord | null> {
+  const { rows } = await tx.query<{ value: AppLicenseRecord }>("SELECT value FROM platform_settings WHERE key = $1", [KEY]);
+  return rows[0]?.value ?? null;
+}
+
+async function write(tx: SqlClient, record: AppLicenseRecord): Promise<void> {
+  await tx.query("INSERT INTO platform_settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [KEY, JSON.stringify(record)]);
+}
+
+/** يقيّم الشهادة ويطبّق النتيجة على متجر الجهاز. */
+async function enforce(tx: SqlClient, record: AppLicenseRecord | null): Promise<AppVerdict> {
+  const now = Date.now();
+  const verdict = await evaluateAppLicense(record, expected(), now);
+  if (record && (verdict.ok || verdict.reason === "expired") && now > record.lastSeen) await write(tx, { ...record, lastSeen: now });
+  const cert = verdict.cert;
+  if (cert && (verdict.ok || verdict.reason === "expired")) {
+    const end = new Date(cert.expiresAt).toISOString();
+    if (cert.plan === "trial") {
+      await tx.query(
+        "UPDATE tenants SET plan = 'trial', subscription_status = 'trial', trial_ends_at = $1::timestamptz, license_expires_at = $2::timestamptz",
+        [end, new Date(cert.expiresAt + DAY).toISOString()],
+      );
+    } else await tx.query("UPDATE tenants SET plan = 'pro', subscription_status = 'active', trial_ends_at = NULL, license_expires_at = $1::timestamptz", [end]);
+  } else await tx.query("UPDATE tenants SET subscription_status = 'suspended'");
+  return verdict;
+}
+
+/** يُستدعى عند فتح قاعدة الجهاز: يفرض الحالة فوراً، ثم يعيد الفحص كل دقائق ويجدد حين يوجد إنترنت. */
+export async function startDesktop(admin: Database): Promise<void> {
+  await admin.transaction(async (tx) => enforce(tx, await read(tx)));
+  if (await lanEnabled(admin)) await open().catch((error: unknown) => console.error("lan", error));
+  const refresh = () => void refreshLicense(admin).catch(() => undefined);
+  setTimeout(refresh, 3_000).unref();
+  setInterval(refresh, REFRESH_MS).unref();
+  setInterval(() => void admin.transaction(async (tx) => enforce(tx, await read(tx))).catch(() => undefined), TICK_MS).unref();
+}
+
+export async function desktopState(): Promise<{ verdict: AppVerdict; support: string | null; message: string | null }> {
+  await connection(); // حالة هذا الجهاز وقت الطلب، لا وقت البناء
+  const { admin } = await getRuntime();
+  const record = await admin!.transaction(read);
+  return { verdict: await evaluateAppLicense(record, expected(), Date.now()), support: record?.support ?? null, message: record?.revoked ?? null };
+}
+
+// ── الاتصال بخادم كايروس ──
+
+interface Granted { status: "granted"; token: string; serverTime: number; support: string | null; server: string | null }
+type Reply = Granted | { status: "refused"; code: number; message: string } | { status: "offline" };
+
+async function ask(path: string, body: Record<string, string>, server: string | null): Promise<Reply> {
+  const base = (server ?? process.env.DESKTOP_SERVER ?? "").replace(/\/+$/, "");
+  const until = Date.now() + WAIT_MS;
+  for (;;) {
+    try {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(Math.max(1_000, until - Date.now())),
+      });
+      // رد ليس من تطبيقنا (صفحة إيقاظ الاستضافة، بوابة واي فاي): نعيد المحاولة حتى المهلة
+      if (res.headers.get("content-type")?.includes("application/json")) {
+        const data = (await res.json()) as Granted | { status: "refused"; message: string };
+        return data.status === "granted" ? data : { status: "refused", code: res.status, message: data.message };
+      }
+    } catch {
+      return { status: "offline" };
+    }
+    if (Date.now() + 4_000 > until) return { status: "offline" };
+    await new Promise((r) => setTimeout(r, 4_000));
+  }
+}
+
+function recordFrom(g: Granted): AppLicenseRecord {
+  if (Math.abs(Date.now() - g.serverTime) > APP_CLOCK_SKEW_MS) {
+    throw new DomainError("VALIDATION", "ساعة هذا الجهاز غير صحيحة. اضبط التاريخ والوقت والمنطقة الزمنية ثم حاول مجدداً.");
+  }
+  return { token: g.token, lastSeen: Date.now(), revoked: null, support: g.support, server: g.server };
+}
+
+const OFFLINE = "تعذر الوصول إلى كايروس. تأكد من اتصال الجهاز بالإنترنت ثم حاول مجدداً.";
+
+/** يسأل الخادم عن حالة النسخة. يعيد رسالة خطأ، أو null عند النجاح. */
+export async function refreshLicense(admin: Database): Promise<string | null> {
+  const record = await admin.transaction(read);
+  if (!record) return "النسخة غير مفعّلة";
+  const reply = await ask("/api/app/refresh", { token: record.token }, record.server);
+  if (reply.status === "offline") return OFFLINE;
+  // 403 وحدها قرار من كايروس بالإيقاف؛ أي خطأ آخر لا يوقف نسخة تعمل
+  if (reply.status === "refused" && reply.code !== 403) return reply.message;
+  const next = reply.status === "granted" ? recordFrom(reply) : { ...record, revoked: reply.message };
+  await admin.transaction(async (tx) => {
+    await write(tx, next);
+    await enforce(tx, next);
+  });
+  return next.revoked;
+}
+
+type Opened = { ok: true; email: string; tenantId: string } | { ok: false; message: string };
+
+/** أول تشغيل: يبدأ تجربة الأيام الثلاثة، وينشئ المتجر على الجهاز بلا بريد ولا كلمة مرور. */
+export async function startTrial(input: { name: string; store: string; whatsapp: string }, password: string): Promise<Opened> {
+  return open_("/api/app/trial", input, password);
+}
+
+/** تجربة سارية خرج منها صاحبها: كلمة مرور داخلية جديدة ليعود. null = لا تجربة سارية. */
+export async function resumeTrial(password: string): Promise<{ email: string; tenantId: string } | null> {
+  const { admin } = await getRuntime();
+  const passwordHash = await hashNewPassword(password);
+  return admin!.transaction(async (tx) => {
+    const verdict = await evaluateAppLicense(await read(tx), expected(), Date.now());
+    if (!verdict.ok || verdict.cert.email !== "") return null;
+    const { rows } = await tx.query<{ id: string; tenant_id: string }>(`SELECT u.id, m.tenant_id FROM auth."user" u JOIN memberships m ON m.user_id = u.id WHERE u.email = $1`, [TRIAL_EMAIL]);
+    if (!rows[0]) return null;
+    await tx.query(`UPDATE auth."account" SET password = $2, "updatedAt" = now() WHERE "userId" = $1 AND "providerId" = 'credential'`, [rows[0].id, passwordHash]);
+    return { email: TRIAL_EMAIL, tenantId: rows[0].tenant_id };
+  });
+}
+
+/** يفعّل المتجر في جلسة أُنشئت للتو. */
+export async function openSession(token: string, tenantId: string): Promise<void> {
+  const { getAuth } = await import("./auth");
+  await (await (await getAuth()).$context).internalAdapter.updateSession(token, { activeTenantId: tenantId });
+}
+
+/** التفعيل ببريد وكلمة مرور من كايروس. بيانات الجهاز (من التجربة أو من قبلها) تبقى كما هي. */
+export async function activateDesktop(email: string, password: string): Promise<Opened> {
+  return open_("/api/app/activate", { email, password }, password);
+}
+
+/** يأخذ الشهادة، ثم ينشئ الحساب والمتجر على الجهاز أو يحدّث دخول صاحبه. */
+async function open_(path: string, body: Record<string, string>, password: string): Promise<Opened> {
+  const { admin } = await getRuntime();
+  if (!admin) throw new Error("desktop runtime has no admin connection");
+  const old = await admin.transaction(read);
+  const reply = await ask(path, { ...body, app: EDITION.id, device: device(), deviceName: process.env.DESKTOP_DEVICE_NAME ?? "" }, old?.server ?? null);
+  if (reply.status === "offline") return { ok: false, message: OFFLINE };
+  if (reply.status === "refused") return { ok: false, message: reply.message };
+  const record = recordFrom(reply);
+  const passwordHash = await hashNewPassword(password);
+  return admin.transaction(async (tx) => {
+    const verdict = await evaluateAppLicense(record, expected(), Date.now());
+    const cert = verdict.cert;
+    if (!cert || cert.device !== device()) return { ok: false as const, message: "شهادة التفعيل غير صالحة. حاول مجدداً." };
+    const email = cert.email || TRIAL_EMAIL;
+    const { rows } = await tx.query<{ user_id: string; tenant_id: string }>("SELECT user_id, tenant_id FROM memberships WHERE role = 'owner' ORDER BY created_at LIMIT 1");
+    let tenantId = rows[0]?.tenant_id;
+    if (rows[0]) {
+      // متجر الجهاز وبياناته باقية؛ يتغير دخول صاحبه فقط، وتُغلق الجلسات المفتوحة بالدخول السابق (ومنها الهواتف)
+      await tx.query(`UPDATE auth."user" SET email = $2, "updatedAt" = now() WHERE id = $1`, [rows[0].user_id, email]);
+      await tx.query(`UPDATE auth."account" SET password = $2, "updatedAt" = now() WHERE "userId" = $1 AND "providerId" = 'credential'`, [rows[0].user_id, passwordHash]);
+      await tx.query(`DELETE FROM auth."session" WHERE "userId" = $1`, [rows[0].user_id]);
+    } else {
+      const userId = await insertUserTx(tx, { name: cert.name, email, passwordHash });
+      tenantId = await insertStoreTx(tx, { userId, name: cert.store, section: EDITION.id });
+    }
+    await write(tx, record);
+    await enforce(tx, record);
+    // تجربة هذا الجهاز انتهت من قبل (ثُبّت البرنامج من جديد): الموعد القديم نفسه، والشاشة التالية تشرح
+    return { ok: true as const, email, tenantId: tenantId! };
+  });
+}
