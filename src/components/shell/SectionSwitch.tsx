@@ -2,7 +2,7 @@
 // <a> عادي عمداً: كل قسم تطبيق مستقل، فالانتقال تحميل كامل يختار الموزّع نسخته.
 import { COMBINED, EDITION, type EditionId } from "@/core/edition";
 
-const SECTIONS: readonly { id: EditionId; href: string; label: string }[] = [
+export const SECTIONS: readonly { id: EditionId; href: string; label: string }[] = [
   { id: "warehouse", href: "/almustawda", label: "المستودع" },
   { id: "homeware", href: "/manzili", label: "منزلي" },
   { id: "accounting", href: "/kairos-accounting", label: "المحاسبة" },

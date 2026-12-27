@@ -8,7 +8,7 @@ import { EDITION } from "@/core/edition";
 import { isRouteOutsideEdition } from "@/core/edition-routes";
 import { AUTH_COOKIE_PREFIX } from "@/server/auth/cookie";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/signup", "/api/health"]);
+const PUBLIC_PATHS = new Set(["/", "/templates", "/login", "/signup", "/api/health"]);
 
 /** هوية «المستودع» في جذر public (صورة المشاركة والأيقونات). */
 const ROOT_BRAND_ASSETS = /^\/(og-cover\.jpg|icon\.svg|apple-icon\.png|icon-192\.png|icon-512\.png|icon-maskable-512\.png)$/;
@@ -29,7 +29,7 @@ export function proxy(request: NextRequest) {
   }
   // صفحات ميزات ليست من هذا الإصدار: «غير موجودة» لا «مقفلة»
   if (isRouteOutsideEdition(pathname)) return notFound(request);
-  if (PUBLIC_PATHS.has(pathname) || getSessionCookie(request, { cookiePrefix: AUTH_COOKIE_PREFIX })) return NextResponse.next();
+  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/templates/") || getSessionCookie(request, { cookiePrefix: AUTH_COOKIE_PREFIX })) return NextResponse.next();
   const login = new URL("/login", request.url);
   login.searchParams.set("next", `${pathname}${search}`);
   return NextResponse.redirect(login);

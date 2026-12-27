@@ -48,9 +48,14 @@ export function LandingFrame({ c }: { c: LandingContent }) {
       </section>
 
       <section id="features" aria-labelledby="features-title" className="scroll-mt-24 grid gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)]">
-        <h2 id="features-title" className="text-2xl font-bold text-ink-900 sm:text-3xl lg:sticky lg:top-24 lg:self-start">
-          {c.specsTitle}
-        </h2>
+        <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <h2 id="features-title" className="text-2xl font-bold text-ink-900 sm:text-3xl">
+            {c.specsTitle}
+          </h2>
+          <Link href="/templates" className="inline-block text-sm font-medium text-gold underline decoration-gold/40 underline-offset-8 transition-colors hover:decoration-gold">
+            انظر النظام جاهزاً لمهنتك
+          </Link>
+        </div>
         <dl className="divide-y divide-ink-900/10 border-y border-ink-900/15">
           {c.specs.map((s, i) => (
             <div key={s.title} className="grid gap-1 py-5 sm:grid-cols-[3rem_14rem_1fr] sm:items-baseline sm:gap-4">

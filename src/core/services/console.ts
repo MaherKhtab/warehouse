@@ -19,6 +19,7 @@ import { isEditionId } from "../editions";
 import { FEATURES, featureLabel, type FeatureId } from "../features";
 import { LICENSE_DAYS, isSubscriptionStatus, type SubscriptionStatus } from "../license/certificate";
 import type { SectorPreset } from "../presets/types";
+import { GALLERY, GALLERY_PREFIX } from "../template-gallery";
 import { applyOps, counted, daysAfter, daysCount, doneText, featuresCount, isSettingOp, planSpeech, planTitle, splitChanges, whatsappText, type ChangeSplit } from "../console/ops";
 import { SITE_WORDS } from "../console/lexicon";
 import { durationEnd, tokenize } from "../console/text";
@@ -268,7 +269,11 @@ async function listTemplates(sites: readonly ConsoleSite[]): Promise<SiteTemplat
         .catch(() => [] as SiteTemplate[]),
     ),
   );
-  return all.flat();
+  const saved = all.flat();
+  // قوالب المهن الجاهزة، إلا ما حفظ المالك قالباً باسمه: نسخته أولى
+  const names = new Set(saved.map((t) => normalizeArabic(t.name)));
+  const ready = GALLERY.filter((g) => sites.some((s) => g.sites.includes(s.id)) && !names.has(normalizeArabic(g.name)));
+  return [...saved, ...ready.map((g) => ({ id: `${GALLERY_PREFIX}${g.id}`, name: g.name, snapshot: g.snapshot }))];
 }
 
 // ── الخطة ──
@@ -475,6 +480,7 @@ async function buildSteps(
     const { card, site } = base;
     const already: string[] = [];
     const refused: string[] = [];
+    const absent: string[] = [];
     const items: PlanItem[] = [];
     let before = base.draft ?? base.live;
     let after = before;
@@ -502,6 +508,7 @@ async function buildSteps(
       after = r.after;
       already.push(...r.already);
       refused.push(...r.refused);
+      absent.push(...r.absent);
     }
 
     const changes = diffSnapshots(before, after, base.presets, site.edition);
@@ -536,7 +543,7 @@ async function buildSteps(
     if (note) items.push({ tone: "edit", title: "ملاحظة", detail: note, group: null });
 
     const warnings = settingsChanged
-      ? (await site.admin.transaction((tx) => analyzeImpact(tx, card.tenantId, before, after, base.presets, site.edition))).map((w) => w.text)
+      ? (await site.admin.transaction((tx) => analyzeImpact(tx, card.tenantId, before, after, base.presets, site.edition))).map((w) => w.text).concat(absent)
       : [];
     const title = settingsChanged
       ? restoreOf ? `سأتراجع عن آخر تغيير عند ${card.name}` : planTitle(split, card.name)

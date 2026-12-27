@@ -210,8 +210,10 @@ main > .kx { animation: none; }
 .kx-seal.edit { border-color: var(--kx-teal); color: var(--kx-teal); }
 
 /* بطاقة الموافقة */
-.kx-plan { align-self: flex-end; inline-size: min(100%, 36rem); background: var(--kx-paper); border: 1.5px solid rgb(241 198 130 / 0.6); border-radius: 0.8125rem; border-start-end-radius: 0.25rem; overflow: hidden; }
+.kx-plan { align-self: flex-end; inline-size: min(100%, 36rem); background: var(--kx-paper); border: 1.5px solid rgb(241 198 130 / 0.6); border-radius: 0.8125rem; border-start-end-radius: 0.25rem; overflow: clip; }
 .kx-plan > h2 { font-size: 1.0625rem; font-weight: 700; padding: 0.95rem 1.15rem 0.7rem; }
+/* قالب قد يغيّر 25 شيئاً: زر التنفيذ يبقى ظاهراً مهما طالت البطاقة (clip لا hidden: وإلا لا يعمل sticky) */
+.kx-plan > .kx-foot { position: sticky; inset-block-end: 0; background: var(--kx-paper); }
 .kx-plan .who { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.15rem; border-block-start: 1px solid var(--kx-line); font-weight: 600; background: var(--kx-sub); }
 .kx-plan .who .kx-no { inline-size: 1.75rem; block-size: 1.75rem; font-size: 0.8125rem; }
 .kx-op { display: grid; grid-template-columns: 1.875rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.625rem 1.15rem; border-block-start: 1px solid var(--kx-line); font-weight: 600; }
@@ -394,6 +396,7 @@ main > .kx { animation: none; }
 .kx-input.tall { block-size: auto; padding-block: 0.5rem; }
 .kx-changes { display: grid; gap: 0.2rem; list-style: disc; padding-inline-start: 1.2rem; font-size: 0.9063rem; color: var(--kx-ink3); }
 .kx-changes ::marker { color: var(--kx-teal); }
+.kx-cover { inline-size: min(100%, 27rem); block-size: auto; border-radius: 0.75rem; }
 .kx-wish { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.85rem 1.2rem; border-block-start: 1px solid var(--kx-line); }
 .kx-wish:first-child, .kx-item:first-child, .kx-need > li:first-child { border-block-start: 0; }
 .kx-wish > div { flex: 1 1 18rem; }

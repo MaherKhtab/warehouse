@@ -352,6 +352,9 @@ async function TopBar() {
             <Link href="/#how" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
               كيف يعمل
             </Link>
+            <Link href="/templates" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
+              حسب مهنتك
+            </Link>
           </nav>
           <span className="ms-auto flex items-center gap-2 text-sm">
             <Link href="/login" className="rounded-xl px-3 py-2 text-ink-700 hover:bg-ink-900/5">

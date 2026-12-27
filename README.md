@@ -83,6 +83,21 @@ npm run build
   وموقع متعطل لا يوقف غيره.
 - الاختبارات: `test/console-understand.test.ts`، `test/console-service.test.ts`، `test/console-dial.test.ts`.
 
+### قوالب المهن (`/templates`)
+
+عشرة قوالب جاهزة في `src/core/template-gallery.ts`، لكل مهنة صفحة عامة (`/templates/auto-parts`) فيها نموذجها الحي. تُطبَّق على زبون من
+`/admin/templates` أو من تعديله اليدوي أو بالكلام: «طبّق قالب قطع سيارات على زبون 3». كل خانة وميزة فيها موجودة فعلاً
+(`test/template-gallery.test.ts`)، وخانات المهنة تأتي بعد الاسم مباشرة (`lead`). قسم لا يملك نموذجاً (المحاسبة بلا حجوزات) لا تُكتب خاناته فيه، والبطاقة تقول ذلك.
+
+**ما يُرسل للزبون** هو نسختها على GitHub Pages (مستودع `almustawda`): لا تنام مع الخادم، فتُفتح فوراً وتظهر معاينتها في واتساب. تُبنى من المكوّنات نفسها:
+
+```bash
+npm run gallery -- covers                                                 # صور الغلاف (Chrome مطلوب)
+SUPPORT_WHATSAPP=963XXXXXXXXX npm run gallery -- ../almustawda-gateway    # الصفحات، ثم يُنشر ذلك المستودع
+```
+
+يُعاد التشغيل بعد أي تعديل في القوالب أو في `src/components/gallery`. وبعد إعادته ونشره يُنشر الموقع: غرفة التحكم ترسل روابط تلك النسخة (`GALLERY_URL` في `src/server/site-url.ts`).
+
 ### تخصيص المتاجر
 
 - **مشاهدة متجر زبون** من محادثته («افتح متجره للقراءة»): كل معاملة `READ ONLY` فترفض PostgreSQL نفسها أي كتابة، وتُسجَّل المشاهدة في محادثته (`viewerDatabase`).

@@ -1,14 +1,14 @@
 // تطبيق أوامر مفهومة على لقطة إعدادات زبون واحد، بلا قاعدة بيانات: اللقطة بعد التغيير، وما هو كذلك أصلاً،
 // وما مُنع مع سببه. ومعها صياغة النصوص: عنوان البطاقة، ما يُنطق، ورسالة واتساب للزبون.
 import {
-  LABEL_MAX, PROTECTION_LABELS, normalizeFieldSettings, resolveForm, validateCustomFieldInput, type FieldSetting, type FormId, type ResolvedField,
+  FORM_FEATURES, FORM_IDS, FORM_LABELS, LABEL_MAX, PROTECTION_LABELS, normalizeFieldSettings, resolveForm, validateCustomFieldInput, type FieldSetting, type FormId, type ResolvedField,
 } from "../customization";
 import {
   canonicalSnapshot, customizationOf, dayMonth, featureOn, siteFeatures, withoutTimers,
   type CustomizationSnapshot, type FeatureTimer, type SnapshotChange, type SnapshotCustomField,
 } from "../customization-snapshot";
 import { editionHasFeature, type EditionDef } from "../editions";
-import { FEATURES, featureLabel, type FeatureId } from "../features";
+import { FEATURES, OPT_IN_FEATURES, featureLabel, type FeatureId } from "../features";
 import type { SectorPreset } from "../presets/types";
 import { durationEnd } from "./text";
 import type { Op } from "./understand";
@@ -32,6 +32,8 @@ export interface Applied {
   readonly after: CustomizationSnapshot;
   readonly already: readonly string[];
   readonly refused: readonly string[];
+  /** ما في القالب وليس في قسم الزبون: يُقال قبل الموافقة. */
+  readonly absent: readonly string[];
 }
 
 // ── مفتاح خانة جديدة من اسمها العربي ──
@@ -68,6 +70,7 @@ export function applyOps(before: CustomizationSnapshot, ops: readonly SettingOp[
   let s = canonicalSnapshot(before);
   const already: string[] = [];
   const refused: string[] = [];
+  const absent: string[] = [];
 
   const feature = (id: FeatureId, on: boolean, until: Date | null, quiet = false) => {
     const name = `«${featureLabel(id)}»`;
@@ -209,7 +212,15 @@ export function applyOps(before: CustomizationSnapshot, ops: readonly SettingOp[
         custom(op);
         break;
       case "template":
-        replaceWith(ctx.template?.(op.id) ?? null, `القالب «${op.name}» لم يعد موجوداً`);
+        {
+          // وحدة مدفوعة فُتحت له (المحاسبة) لا يقفلها قالب لا يذكرها
+          const found = ctx.template?.(op.id) ?? null;
+          const t = found && inEditionForms(found, ctx.edition, absent);
+          const paid = Object.fromEntries([...OPT_IN_FEATURES].filter((id) => s.features[id] === true && t?.features[id] === undefined).map((id) => [id, true]));
+          const timers = Object.fromEntries(Object.entries(s.timers ?? {}).filter(([id]) => id in paid));
+          replaceWith(t, `القالب «${op.name}» لم يعد موجوداً`);
+          if (t) s = canonicalSnapshot({ ...s, features: { ...s.features, ...paid }, timers });
+        }
         break;
       case "copy":
         replaceWith(ctx.source?.(op.from) ?? null, "الزبون المصدر غير موجود");
@@ -224,7 +235,15 @@ export function applyOps(before: CustomizationSnapshot, ops: readonly SettingOp[
         break;
     }
   }
-  return { after: s, already, refused };
+  return { after: s, already, refused, absent };
+}
+
+/** قسم لا يملك نموذجاً (المحاسبة بلا حجوزات ولا استلام): خاناته في القالب لا تُكتب، فالبطاقة لا تعد بما لن يظهر. */
+function inEditionForms(t: CustomizationSnapshot, edition: EditionDef, absent: string[]): CustomizationSnapshot {
+  const has = (form: FormId) => FORM_FEATURES[form] === undefined || editionHasFeature(edition, FORM_FEATURES[form]);
+  const used = new Set([...t.settings, ...t.customFields].map((x) => x.form));
+  for (const f of FORM_IDS) if (used.has(f) && !has(f)) absent.push(`«${FORM_LABELS[f]}» ليس في قسم ${edition.name}، فلا تُضاف خاناته.`);
+  return { ...t, settings: t.settings.filter((x) => has(x.form)), customFields: t.customFields.filter((x) => has(x.form)) };
 }
 
 function refusal(f: ResolvedField, patch: { hidden?: boolean; required?: boolean }): string | null {
@@ -282,7 +301,7 @@ export function planTitle(split: ChangeSplit, customer: string): string {
   if (added.length) parts.push(added.length === 1 ? `سأضيف ${name(added[0]!)}` : `سأضيف ${featuresCount(added.length)}`);
   if (removed.length) parts.push(removed.length === 1 ? `سأقفل ${name(removed[0]!)}` : `سأقفل ${featuresCount(removed.length)}`);
   if (retimed.length) parts.push(`سأغيّر موعد ${retimed.length === 1 ? name(retimed[0]!) : featuresCount(retimed.length)}`);
-  if (rest.length) parts.push(parts.length ? `سأعدّل ${changesCount(rest.length)} في الخانات` : rest.length === 1 ? "سأعدّل الخانات" : `سأعدّل الخانات: ${changesCount(rest.length)}`);
+  if (rest.length) parts.push(parts.length ? `سأجري ${changesCount(rest.length)} في الخانات` : rest.length === 1 ? "سأعدّل الخانات" : `سأجري ${changesCount(rest.length)} في الخانات`);
   const joined = parts.length > 1 ? `${parts[0]} ${parts.slice(1).map((p) => `و${p.replace(/^سأ/, "أ")}`).join(" ")}` : (parts[0] ?? "لا شيء يتغيّر");
   return `${joined} عند ${customer}`;
 }
