@@ -1,16 +1,19 @@
 "use client";
 // نموذج الحركات المخزنية. الحقول تتكيف مع أعلام المنتج المختار (تسلسلي/تشغيلة/عشري).
+// كل خانة تملؤها اليد أو القارئ أو الصوت، وما كُتب لا يضيع حين يملأ غيرُه خانة أخرى. وبعد الحفظ يبقى الموقع والمرجع للحركة التالية.
 // كل حركة تُكتب أولاً في الطابور المحلي بمفتاح idempotency ثابت ثم تُرسل فوراً (نمط Outbox):
 // مع الاتصال تُسجَّل خلال لحظات، ودونه تُحفظ على الجهاز وتُرسل تلقائياً عند عودته.
 import { TERMS } from "@/core/edition";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CameraScanner } from "@/components/scan/CameraScanner";
+import { Picker } from "@/components/ui/Picker";
 import { Segmented } from "@/components/ui/Segmented";
 import { VoiceInput } from "@/components/voice/VoiceInput";
 import { playCue } from "@/lib/sound";
 import { interpretVoice, type VoiceIntent } from "@/lib/voice/interpret";
 import { resolveScan } from "@/core/barcode/scan";
 import type { StockableVariant } from "@/core/services/catalog";
+import { readField } from "@/lib/numbers";
 import { OutboxStorageError } from "@/lib/offline/outbox-store";
 import { useOutbox } from "@/lib/offline/outbox-client";
 import type { MovementPayload, OutboxMovementKind } from "@/lib/offline/types";
@@ -25,17 +28,9 @@ export interface LocationOption {
   code: string;
 }
 
-/** قيم تملؤها عملية المسح (الموقع، والتشغيلة/الصلاحية/التسلسلي من GS1-128). */
-interface Prefill {
-  locationId?: string;
-  fromLocationId?: string;
-  toLocationId?: string;
-  lotCode?: string;
-  expiresOn?: string;
-  serialNumber?: string;
-  /** من الإدخال الصوتي أو "استلام سريع" لصنف ناقص. */
-  quantity?: string;
-}
+/** قيم الخانات كلها في مكان واحد. */
+type Fields = Record<(typeof PAYLOAD_FIELDS)[number], string>;
+const EMPTY: Fields = { locationId: "", fromLocationId: "", toLocationId: "", quantity: "", counted: "", lotCode: "", serialNumber: "", expiresOn: "", unitCost: "", reference: "", note: "" };
 
 /** قيم أولية من الرابط (مثل زر "استلام" في تنبيه انخفاض المخزون). */
 export interface MovementInitial {
@@ -67,39 +62,19 @@ const PAYLOAD_FIELDS = [
   "note",
 ] as const;
 
-function LocationSelect({
-  name,
-  label,
-  locations,
-  defaultValue = "",
-}: {
-  name: string;
-  label: string;
-  locations: readonly LocationOption[];
-  defaultValue?: string;
-}) {
-  return (
-    <Field label={label}>
-      <select name={name} required className={inputClass} defaultValue={defaultValue}>
-        <option value="" disabled>
-          — اختر —
-        </option>
-        {locations.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.path} — {l.name}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
-
-function readPayload(kind: OutboxMovementKind, variantId: string, fd: FormData): MovementPayload {
-  const payload: MovementPayload = { kind, variantId };
-  for (const field of PAYLOAD_FIELDS) {
-    const v = fd.get(field);
-    if (typeof v === "string" && v.trim() !== "") payload[field] = v.trim();
-  }
+/** ما يُرسل: الخانات الظاهرة لهذا النوع من الحركة فقط. */
+function readPayload(kind: OutboxMovementKind, variant: StockableVariant, fields: Fields): MovementPayload {
+  const payload: MovementPayload = { kind, variantId: variant.id };
+  const shown = new Set<string>([
+    ...(kind === "transfer" ? ["fromLocationId", "toLocationId"] : ["locationId"]),
+    kind === "count" ? "counted" : "quantity",
+    ...(variant.trackSerial ? ["serialNumber"] : []),
+    ...(variant.trackLot ? ["lotCode", ...(kind === "receipt" || kind === "return_in" ? ["expiresOn"] : [])] : []),
+    ...(kind === "receipt" ? ["unitCost"] : []),
+    ...(kind === "count" ? [] : ["note"]),
+    "reference",
+  ]);
+  for (const field of PAYLOAD_FIELDS) if (shown.has(field) && fields[field].trim() !== "") payload[field] = readField(field, fields[field]);
   return payload;
 }
 
@@ -123,11 +98,12 @@ export function MovementForm({
   );
   const [state, setState] = useState<ActionState>(IDLE);
   const [pending, setPending] = useState(false);
-  const [resetAt, setResetAt] = useState(0);
-  const [prefill, setPrefill] = useState<Prefill>(() => ({
-    locationId: initial?.locationId && locations.some((l) => l.id === initial.locationId) ? initial.locationId : undefined,
-    quantity: initial?.quantity,
+  const [fields, setFields] = useState<Fields>(() => ({
+    ...EMPTY,
+    locationId: initial?.locationId && locations.some((l) => l.id === initial.locationId) ? initial.locationId : "",
+    quantity: initial?.quantity ?? "",
   }));
+  const put = (p: Partial<Fields>) => setFields((f) => ({ ...f, ...p }));
   const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string; tick: number } | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
 
@@ -140,21 +116,17 @@ export function MovementForm({
     playCue(result.type === "unknown" ? "error" : "scan");
     if (result.type === "variant") {
       setVariantId(result.variant.id);
-      setPrefill((p) => ({
-        ...p,
-        lotCode: result.lotCode ?? p.lotCode,
-        expiresOn: result.expiresOn ?? p.expiresOn,
-        serialNumber: result.serialNumber ?? p.serialNumber,
+      setFields((f) => ({
+        ...f,
+        lotCode: result.lotCode ?? f.lotCode,
+        expiresOn: result.expiresOn ?? f.expiresOn,
+        serialNumber: result.serialNumber ?? f.serialNumber,
       }));
-      setScanMsg({ ok: true, text: `الصنف: ${result.variant.sku} — ${result.variant.label}`, tick: Date.now() });
+      setScanMsg({ ok: true, text: `الصنف: ${result.variant.label}`, tick: Date.now() });
     } else if (result.type === "location") {
       const id = result.location.id;
-      setPrefill((p) =>
-        kind === "transfer"
-          ? p.fromLocationId && !p.toLocationId
-            ? { ...p, toLocationId: id }
-            : { ...p, fromLocationId: id, toLocationId: undefined }
-          : { ...p, locationId: id },
+      setFields((f) =>
+        kind === "transfer" ? (f.fromLocationId && !f.toLocationId ? { ...f, toLocationId: id } : { ...f, fromLocationId: id, toLocationId: "" }) : { ...f, locationId: id },
       );
       setScanMsg({ ok: true, text: `الموقع: ${result.location.path}`, tick: Date.now() });
     } else {
@@ -171,20 +143,25 @@ export function MovementForm({
     applyScan(value);
   }
 
-  const voiceData = {
-    variants: variants.map((v) => ({ id: v.id, sku: v.sku, label: v.fullName })),
-    locations: locations.map((l) => ({ id: l.id, code: l.code, path: l.path, name: l.name })),
-  };
+  const voiceData = useMemo(
+    () => ({
+      variants: variants.map((v) => ({ id: v.id, sku: v.sku, label: v.fullName })),
+      locations: locations.map((l) => ({ id: l.id, code: l.code, path: l.path, name: l.name })),
+    }),
+    [locations, variants],
+  );
+  const items = useMemo(() => variants.map((v) => ({ value: v.id, label: v.fullName, hint: v.sku, codes: [v.sku, v.barcode] })), [variants]);
+  const places = useMemo(() => locations.map((l) => ({ value: l.id, label: l.name, hint: l.path, codes: [l.code, l.path] })), [locations]);
 
   /** ملخص ما فهمناه من الجملة، يظهر للمستخدم قبل التأكيد. */
   function describeVoice(transcript: string) {
     const intent = interpretVoice(transcript, voiceData);
     const parts = [
       intent.kind && `النوع: ${KINDS.find((k) => k.value === intent.kind)?.label}`,
-      intent.variant && `الصنف: ${intent.variant.sku} — ${intent.variant.label}`,
+      intent.variant && `الصنف: ${intent.variant.label}`,
       intent.quantity !== undefined && `الكمية: ${intent.quantity}`,
-      intent.locationId && `الموقع: ${pathOf(intent.locationId)}`,
-      intent.fromLocationId && `من: ${pathOf(intent.fromLocationId)} ← إلى: ${pathOf(intent.toLocationId)}`,
+      intent.locationId && `الموقع: ${nameOf(intent.locationId)}`,
+      intent.fromLocationId && `من: ${nameOf(intent.fromLocationId)} ← إلى: ${nameOf(intent.toLocationId)}`,
     ].filter(Boolean) as string[];
     if (parts.length === 0) return null;
     return (
@@ -202,31 +179,38 @@ export function MovementForm({
     if (intent.kind) setKind(intent.kind);
     if (intent.variant) setVariantId(intent.variant.id);
     const quantity = intent.quantity === undefined ? undefined : String(intent.quantity);
-    setPrefill((p) => ({
-      ...(nextKind === kind ? p : {}),
+    setFields((f) => ({
+      ...f,
       ...(nextKind === "transfer"
-        ? { fromLocationId: intent.fromLocationId ?? intent.locationId ?? p.fromLocationId, toLocationId: intent.toLocationId ?? p.toLocationId }
-        : { locationId: intent.locationId ?? intent.toLocationId ?? p.locationId }),
-      quantity: quantity ?? p.quantity,
+        ? { fromLocationId: intent.fromLocationId ?? intent.locationId ?? f.fromLocationId, toLocationId: intent.toLocationId ?? f.toLocationId }
+        : { locationId: intent.locationId ?? intent.toLocationId ?? f.locationId }),
+      ...(quantity === undefined ? {} : nextKind === "count" ? { counted: quantity } : { quantity }),
     }));
     setState(IDLE);
-    setScanMsg({ ok: true, text: "طُبّق الإدخال الصوتي — راجع الحقول ثم سجّل", tick: Date.now() });
+    setScanMsg({ ok: true, text: "عُبّئت الخانات من كلامك. راجعها ثم سجّل.", tick: Date.now() });
   }
 
   const variant = variants.find((v) => v.id === variantId);
   const pathOf = (id?: string) => locations.find((l) => l.id === id)?.path ?? "؟";
+  const nameOf = (id?: string) => locations.find((l) => l.id === id)?.name ?? "؟";
+  /** بعد حفظ ناجح: يُفرَّغ ما يخص الصنف، ويبقى المكان والمرجع لما بعده. */
+  const next = () => {
+    setVariantId("");
+    setFields((f) => ({ ...EMPTY, locationId: f.locationId, fromLocationId: f.fromLocationId, toLocationId: f.toLocationId, reference: f.reference }));
+    if (!window.matchMedia("(pointer: coarse)").matches) scanRef.current?.focus();
+  };
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending || !variant) return;
-    const payload = readPayload(kind, variant.id, new FormData(e.currentTarget));
+    const payload = readPayload(kind, variant, { ...fields, quantity: variant.trackSerial ? "1" : fields.quantity });
     const route =
       kind === "transfer"
         ? `${pathOf(payload.fromLocationId)} ← ${pathOf(payload.toLocationId)}`
         : pathOf(payload.locationId);
     const summary = {
       kindLabel: KINDS.find((k) => k.value === kind)?.label ?? kind,
-      item: variant.sku,
+      item: variant.fullName,
       route,
       quantity: kind === "count" ? `معدود: ${payload.counted ?? ""}` : (payload.quantity ?? ""),
     };
@@ -240,16 +224,12 @@ export function MovementForm({
       if (result === "synced") {
         playCue("success");
         setState({ status: "ok", message: entry?.duplicate || (direct?.status === "synced" && direct.duplicate) ? "الحركة مسجلة مسبقاً (لم تتكرر)" : "تم تسجيل الحركة", at });
-        setResetAt(at);
-        setPrefill({});
-        scanRef.current?.focus();
+        next();
       } else if (result === "pending" || result === "syncing") {
         // محفوظة على الجهاز: النموذج يُفرّغ لإدخال الحركة التالية.
         playCue("queued");
         setState({ status: "ok", message: "حُفظت الحركة على هذا الجهاز وستُرسل تلقائياً عند توفر الاتصال", at });
-        setResetAt(at);
-        setPrefill({});
-        scanRef.current?.focus();
+        next();
       } else {
         // رفض فوري والمستخدم أمامه: تبقى القيم ليصححها، ويُخفى السجل الفاشل من القائمة (يبقى محفوظاً).
         const message = entry?.lastError?.message ?? (direct?.status === "rejected" ? direct.error.message : "تعذر تسجيل الحركة");
@@ -284,7 +264,6 @@ export function MovementForm({
         onChange={(k) => {
           setKind(k);
           setState(IDLE); // رسالة النتيجة السابقة لا تخص النوع الجديد
-          setPrefill({});
         }}
       />
 
@@ -336,86 +315,70 @@ export function MovementForm({
       />
 
       <Field label="الصنف">
-        <select
-          name="variantId"
-          required
-          className={inputClass}
-          value={variantId}
-          onChange={(e) => setVariantId(e.target.value)}
-        >
-          <option value="" disabled>
-            — اختر —
-          </option>
-          {variants.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.sku} — {v.label}
-            </option>
-          ))}
-        </select>
+        <Picker options={items} native={0} required value={variantId} onChange={setVariantId} label="الصنف" placeholder="اكتب الصنف أو قله أو امسحه" />
       </Field>
 
-      {/* إعادة ضبط الحقول عند تغيير النوع أو بعد حفظ ناجح أو مسح جديد.
-          لا يُعاد ضبط الموقع عند تغيير الصنف: فقط حقل الكمية يتبع الصنف (يُقفل على 1 للتسلسلي) */}
-      <div key={`${kind}-${resetAt}-${JSON.stringify(prefill)}`} className="space-y-3">
+      <div className="space-y-3">
         {kind === "transfer" ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <LocationSelect name="fromLocationId" label="من موقع" locations={locations} defaultValue={prefill.fromLocationId} />
-            <LocationSelect name="toLocationId" label="إلى موقع" locations={locations} defaultValue={prefill.toLocationId} />
+            <Field label="من موقع">
+              <Picker options={places} native={12} required value={fields.fromLocationId} onChange={(v) => put({ fromLocationId: v })} label="من موقع" placeholder="اختر الموقع" />
+            </Field>
+            <Field label="إلى موقع">
+              <Picker options={places} native={12} required value={fields.toLocationId} onChange={(v) => put({ toLocationId: v })} label="إلى موقع" placeholder="اختر الموقع" />
+            </Field>
           </div>
         ) : (
-          <LocationSelect
-            name="locationId"
-            label={kind === "issue" ? "من موقع" : "الموقع"}
-            locations={locations}
-            defaultValue={prefill.locationId}
-          />
+          <Field label={kind === "issue" ? "من موقع" : "الموقع"}>
+            <Picker options={places} native={12} required value={fields.locationId} onChange={(v) => put({ locationId: v })} label={kind === "issue" ? "من موقع" : "الموقع"} placeholder="اختر الموقع" />
+          </Field>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           {kind === "count" ? (
             <Field label="الكمية المعدودة فعلياً" hint="يُسجَّل الفرق فقط كحركة جرد">
-              <input name="counted" required inputMode="decimal" defaultValue={prefill.quantity} className={`${inputClass} ltr-value`} />
+              <input required inputMode="decimal" autoComplete="off" value={fields.counted} onChange={(e) => put({ counted: e.target.value })} className={`${inputClass} ltr-value`} />
             </Field>
           ) : (
-            <Field label="الكمية" hint={variant?.allowFractional ? "تقبل حتى 4 خانات عشرية" : "عدد صحيح"}>
+            <Field label="الكمية" hint={variant?.trackSerial ? "لكل رقم تسلسلي قطعة واحدة" : variant?.allowFractional ? "تقبل الكسور" : undefined}>
               <input
-                key={variantId}
-                name="quantity"
                 required
                 inputMode={variant?.allowFractional ? "decimal" : "numeric"}
-                defaultValue={variant?.trackSerial ? "1" : (prefill.quantity ?? "")}
+                autoComplete="off"
+                value={variant?.trackSerial ? "1" : fields.quantity}
                 readOnly={variant?.trackSerial}
+                onChange={(e) => put({ quantity: e.target.value })}
                 className={`${inputClass} ltr-value`}
               />
             </Field>
           )}
           {variant?.trackSerial && (
             <Field label="الرقم التسلسلي">
-              <input name="serialNumber" required defaultValue={prefill.serialNumber} className={`${inputClass} ltr-value`} />
+              <input required autoComplete="off" value={fields.serialNumber} onChange={(e) => put({ serialNumber: e.target.value })} className={`${inputClass} ltr-value`} />
             </Field>
           )}
           {variant?.trackLot && (
             <Field label="رمز التشغيلة">
-              <input name="lotCode" required defaultValue={prefill.lotCode} className={`${inputClass} ltr-value`} />
+              <input required autoComplete="off" value={fields.lotCode} onChange={(e) => put({ lotCode: e.target.value })} className={`${inputClass} ltr-value`} />
             </Field>
           )}
           {variant?.trackLot && (kind === "receipt" || kind === "return_in") && (
             <Field label="تاريخ الصلاحية">
-              <input name="expiresOn" type="date" defaultValue={prefill.expiresOn} className={`${inputClass} ltr-value`} />
+              <input type="date" value={fields.expiresOn} onChange={(e) => put({ expiresOn: e.target.value })} className={`${inputClass} ltr-value`} />
             </Field>
           )}
           {kind === "receipt" && (
-            <Field label="تكلفة الوحدة">
-              <input name="unitCost" inputMode="decimal" className={`${inputClass} ltr-value`} />
+            <Field label="تكلفة الوحدة" hint="اختياري">
+              <input inputMode="decimal" autoComplete="off" value={fields.unitCost} onChange={(e) => put({ unitCost: e.target.value })} className={`${inputClass} ltr-value`} />
             </Field>
           )}
           <Field label="المرجع" hint="رقم فاتورة أو أمر">
-            <input name="reference" className={inputClass} />
+            <input autoComplete="off" value={fields.reference} onChange={(e) => put({ reference: e.target.value })} className={inputClass} />
           </Field>
         </div>
         {kind !== "count" && (
           <Field label="ملاحظة">
-            <input name="note" className={inputClass} />
+            <input autoComplete="off" value={fields.note} onChange={(e) => put({ note: e.target.value })} className={inputClass} />
           </Field>
         )}
       </div>

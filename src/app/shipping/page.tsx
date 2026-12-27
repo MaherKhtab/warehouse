@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -53,7 +54,7 @@ async function ShippingContent() {
                   <div key={order.orderRef} className="space-y-3 rounded-xl bg-ink-50/60 p-3 ring-1 ring-ink-900/5">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       طلب <Code>{order.orderRef}</Code>
-                      <span className="text-xs text-ink-500">{order.packages.filter((p) => p.status === "sealed").length} كرتونة مغلقة</span>
+                      <span className="text-xs text-ink-500">مغلقة: {count(order.packages.filter((p) => p.status === "sealed").length, "carton")}</span>
                     </p>
                     <ul className="grid gap-2 sm:grid-cols-2">
                       {q.map((r, i) => (

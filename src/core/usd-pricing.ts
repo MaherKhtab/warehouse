@@ -1,4 +1,5 @@
 // حساب سعر البيع من السعر الدولاري — نقي، يستعمله الخادم والواجهة معاً فلا يختلف المعروض عن المحفوظ.
+import { parseNumber } from "../lib/numbers";
 
 /** خطوات تقريب سعر البيع بعد التحويل (الليرة تحتاج خطوات كبيرة: 100، 500، 1000). */
 export const FX_STEPS = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 5, 10, 50, 100, 500, 1000] as const;
@@ -16,10 +17,6 @@ export function convertedPrice(usd: number, rate: number, step: FxStep): number 
 
 /** رقم كما يكتبه الناس: أرقام عربية أو فارسية، وفواصل آلاف. الفارغ أو غير الصالح = null. */
 export function parseAmount(raw: string | null | undefined): number | null {
-  const s = (raw ?? "")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/[,٬\s]/g, "");
-  return /^\d+(\.\d+)?$|^\.\d+$/.test(s) ? Number(s) : null;
+  const n = parseNumber(raw);
+  return n !== null && n >= 0 ? n : null;
 }

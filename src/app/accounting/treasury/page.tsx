@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { COMMON_CURRENCIES } from "@/core/accounting/currency";
+import { COMMON_CURRENCIES, currencyName } from "@/core/accounting/currency";
+import { today } from "@/core/services/accounting/shared";
 import { latestRates, listCashAccounts, listRevaluations } from "@/core/services/accounting/treasury";
 import { cashTransferAction, countCashAction, createCashAccountAction, revalueCurrencyAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
@@ -9,6 +10,7 @@ import { Field } from "@/components/ui/form";
 import { DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
+import { RateFields, TransferFields } from "@/components/accounting/TreasuryFields";
 import { CashCountFields } from "@/components/accounting/CashCountFields";
 import { AccountingTabs, Amount, GateNotice, StatusPill } from "@/components/accounting/shared";
 
@@ -26,6 +28,7 @@ async function TreasuryContent() {
   const active = boxes.filter((b) => b.isActive);
   const foreign = [...new Set(active.filter((b) => b.currency).map((b) => b.currency as string))];
   const d = settings.decimals;
+  const now = today(settings.timezone);
   const drawers = active.filter((b) => b.kind === "cash");
   const totalBase = active.reduce((s, b) => s + Number(b.baseBalance), 0);
 
@@ -39,7 +42,7 @@ async function TreasuryContent() {
             <p className="flex items-center gap-2 text-xs text-ink-500">
               {b.kind === "bank" ? "بنك" : "صندوق"}
               <span className="ltr-value">{b.code}</span>
-              {b.currency ? <StatusPill tone="emerald">{b.currency}</StatusPill> : null}
+              {b.currency ? <StatusPill tone="emerald">{currencyName(b.currency)}</StatusPill> : null}
             </p>
             <h3 className="mt-1 truncate font-semibold text-ink-900">{b.name}</h3>
             {b.currency ? (
@@ -80,46 +83,9 @@ async function TreasuryContent() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-        <Card title="تحويل وصرافة" icon="arrow" description="بين صندوقين أو بنكين. بين الليرة والدولار: أدخل المبلغين، ويُشتق سعر الصرف منهما.">
+        <Card title="تحويل وصرافة" icon="arrow" description="بين صندوقين أو بنكين. بين عملتين تكتب المبلغين، ويُحسب سعر الصرف منهما.">
           <ActionForm action={cashTransferAction} submitLabel="ترحيل التحويل">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="من">
-                <select name="fromAccountId" required defaultValue="" className={inputClass}>
-                  <option value="" disabled>
-                    اختر
-                  </option>
-                  {active.map((b) => (
-                    <option key={b.accountId} value={b.accountId}>
-                      {b.name} {b.currency ? `(${b.currency})` : `(${settings.baseCurrency})`}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="إلى">
-                <select name="toAccountId" required defaultValue="" className={inputClass}>
-                  <option value="" disabled>
-                    اختر
-                  </option>
-                  {active.map((b) => (
-                    <option key={b.accountId} value={b.accountId}>
-                      {b.name} {b.currency ? `(${b.currency})` : `(${settings.baseCurrency})`}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="المبلغ المرسل" hint="بعملة الصندوق المرسل">
-                <input name="fromAmount" required inputMode="decimal" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="المبلغ المستلم" hint="للصرافة بين عملتين فقط">
-                <input name="toAmount" inputMode="decimal" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="التاريخ">
-                <input type="date" name="date" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="البيان">
-                <input name="memo" className={inputClass} />
-              </Field>
-            </div>
+            <TransferFields boxes={active.map((b) => ({ id: b.accountId, name: b.name, currency: b.currency }))} baseCurrency={settings.baseCurrency} today={now} />
           </ActionForm>
         </Card>
 
@@ -132,23 +98,7 @@ async function TreasuryContent() {
             <EmptyState icon="receipt">لا صناديق بعملة أجنبية بعد. {isOwner ? "أنشئ صندوق دولار من النموذج أدناه." : "يُنشئها المالك."}</EmptyState>
           ) : (
             <ActionForm action={revalueCurrencyAction} submitLabel="إعادة التقييم">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="العملة">
-                  <select name="currency" defaultValue={foreign[0]} className={inputClass}>
-                    {foreign.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label={`السعر بـ ${settings.baseCurrency}`} hint={rates[foreign[0]!] ? `آخر سعر ${rates[foreign[0]!]}` : undefined}>
-                  <input name="rate" required inputMode="decimal" defaultValue={rates[foreign[0]!] ?? ""} className={`${inputClass} ltr-value`} />
-                </Field>
-                <Field label="التاريخ">
-                  <input type="date" name="date" className={`${inputClass} ltr-value`} />
-                </Field>
-              </div>
+              <RateFields currencies={foreign} rates={rates} baseCurrency={settings.baseCurrency} today={now} />
             </ActionForm>
           )}
           {history.length > 0 ? (
@@ -157,7 +107,7 @@ async function TreasuryContent() {
                 {history.map((h, i) => (
                   <tr key={i} className={table.row}>
                     <td className={`${table.td} ltr-value`}>{h.date}</td>
-                    <td className={table.td}>{h.currency}</td>
+                    <td className={table.td}>{currencyName(h.currency)}</td>
                     <td className={`${table.td} ltr-value font-medium`}>{h.rate}</td>
                     <td className={table.td}>{h.entryId ? <StatusPill tone="brand">فرق مُقيَّد</StatusPill> : <StatusPill tone="neutral">بلا فرق</StatusPill>}</td>
                   </tr>
@@ -183,10 +133,10 @@ async function TreasuryContent() {
               </Field>
               <Field label="العملة">
                 <select name="currency" defaultValue="" className={inputClass}>
-                  <option value="">{settings.baseCurrency} (الأساسية)</option>
+                  <option value="">{currencyName(settings.baseCurrency)} (الأساسية)</option>
                   {COMMON_CURRENCIES.filter((c) => c.code !== settings.baseCurrency).map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.name} ({c.code})
+                      {c.name}
                     </option>
                   ))}
                 </select>

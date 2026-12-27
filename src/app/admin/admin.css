@@ -440,7 +440,9 @@ main > .kx { animation: none; }
   .kx-main { flex: 1; }
   .kx-back { display: inline-grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; margin-inline-start: -0.5rem; border-radius: 0.5rem; color: var(--kx-ink3); }
   .kx-back svg { inline-size: 1.25rem; block-size: 1.25rem; }
-  .kx-head { padding: 0.6rem 1rem; min-block-size: 4rem; }
+  .kx-head { padding: 0.6rem 1rem; min-block-size: 4rem; flex-wrap: wrap; }
+  .kx-head .name { flex: 1 1 9rem; }
+  .kx-head .name :is(h1, p) { white-space: normal; }
   .kx-lines { padding: 1rem 1rem 0.5rem; }
   .kx-me, .kx-sys { max-inline-size: 90%; }
   .kx-say { padding: 0.5rem 0.75rem 0.75rem; }

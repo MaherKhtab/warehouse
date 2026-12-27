@@ -5,6 +5,7 @@ import { listReceivingOrders } from "@/core/services/inbound";
 import { listLocations } from "@/core/services/locations";
 import { hasRole } from "@/core/services/memberships";
 import { listAppointments, listCrossDockOpportunities, listDockDoors, nextAppointmentStatuses, type AppointmentStatus } from "@/core/services/yard";
+import { zoneLabel } from "@/lib/format";
 import { formatZonedTime, WAREHOUSE_TZ, zonedDay, zonedMinutes, zonedToUtc } from "@/core/time";
 import { advanceAppointmentAction, createDockDoorAction, crossDockAction, scheduleAppointmentAction } from "@/server/actions/enterprise";
 import { requestTime } from "@/server/clock";
@@ -69,7 +70,7 @@ async function YardContent({ searchParams }: { searchParams: Search }) {
         <Card
           title={`لوحة الأرصفة · ${day}`}
           icon="truck"
-          description={`بتوقيت المستودع (${WAREHOUSE_TZ}) — لا يُحجز رصيف لشاحنتين في نفس النافذة (مفروض في قاعدة البيانات)`}
+          description={`ب${zoneLabel(WAREHOUSE_TZ)} · لا يُحجز رصيف لشاحنتين في الوقت نفسه`}
           action={
             <span className="flex gap-1.5">
               <Link href={`/yard?day=${shift(-1)}`} className={btn("secondary", "xs")}>
@@ -118,7 +119,7 @@ async function YardContent({ searchParams }: { searchParams: Search }) {
                               style={{ insetInlineStart: `${s0}%`, width: `${Math.max(e - s0, 2)}%`, animationDelay: `${i * 60}ms` }}
                               title={`${a.reference} · ${a.carrier ?? ""} · ${formatZonedTime(a.startsAt)}–${formatZonedTime(a.endsAt)} · ${STATUS[a.status].label}`}
                             >
-                              <span className="truncate">{a.reference}</span>
+                              <span data-clip className="truncate">{a.reference}</span>
                             </span>
                           );
                         })}
@@ -231,7 +232,7 @@ async function YardContent({ searchParams }: { searchParams: Search }) {
         ) : null}
 
         {features.has("cross_dock") ? (
-          <Card title="العبور المباشر (Cross-dock)" icon="arrow" description="بضاعة قادمة لطلب ينتظرها: استلام وصرف فوري من منطقة التجهيز — بلا تخزين ولا تجهيز">
+          <Card title="العبور المباشر" icon="arrow" description="بضاعة قادمة لطلب ينتظرها: استلام وصرف فوري من منطقة التجهيز — بلا تخزين ولا تجهيز">
             {opps.length === 0 ? (
               <EmptyState icon="arrow">لا فرص الآن: لا أوامر استلام مفتوحة لأصناف محجوزة لطلبات لم تبدأ تجهيزها.</EmptyState>
             ) : (

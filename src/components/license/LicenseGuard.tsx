@@ -3,8 +3,9 @@
 // وعدم إرجاع الساعة) قبل السماح بالعمل، ويجددها من الخادم عند كل اتصال.
 // عند القفل: شاشة عربية تغطي الموقع كله وتطلب الاتصال وتجديد الاشتراك؛ المحتوى يبقى مُحمَّلاً لكن
 // خاملاً (inert)، والحركات المعلّقة في IndexedDB لا تُحذف وتُرسل تلقائياً بعد التجديد.
+import { count } from "@/lib/arabic";
 import type { ReactNode } from "react";
-import { LOCK_TEXT } from "@/core/license/guard";
+import { LOCK_TEXT, shouldLock } from "@/core/license/guard";
 import { useLicense } from "@/lib/license/license-client";
 import { useOutbox } from "@/lib/offline/outbox-client";
 import { Icon } from "@/components/shell/icons";
@@ -21,14 +22,14 @@ interface Props {
 export function LicenseGuard({ userId, tenantId, serverLocked, children }: Props) {
   const { snapshot, manager } = useLicense(userId, tenantId);
   const verdict = snapshot.verdict;
-  const locked = !serverLocked && snapshot.checked && verdict !== null && !verdict.ok;
+  const locked = !serverLocked && shouldLock(snapshot);
 
   return (
     <>
       <div inert={locked} aria-hidden={locked || undefined}>
         {children}
       </div>
-      {locked && !verdict.ok ? (
+      {locked && verdict && !verdict.ok ? (
         <LicenseLockScreen
           userId={userId}
           tenantId={tenantId}
@@ -74,7 +75,7 @@ function LicenseLockScreen(props: {
 
         <p className="mt-5 w-full rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 ring-1 ring-emerald-600/15">
           {outbox.pending > 0
-            ? `${outbox.pending} حركة معلّقة محفوظة على هذا الجهاز ولن تُحذف؛ تُرسل تلقائياً فور التجديد.`
+            ? `على هذا الجهاز ${count(outbox.pending, "movement")} بانتظار الإرسال. لن يُحذف شيء، ويُرسل تلقائياً فور التجديد.`
             : "بياناتك محفوظة على هذا الجهاز ولن يُحذف منها شيء."}
         </p>
 

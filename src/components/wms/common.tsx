@@ -1,10 +1,13 @@
 // عناصر مشتركة لصفحات منظومة المستودعات (Server-safe): قوائم الأصناف والمواقع، سطور متعددة، وحالة الميزة المقفلة.
+import { WAREHOUSE_TZ } from "@/core/time";
+import { formatDay } from "@/lib/format";
 import { TERMS } from "@/core/edition";
 import type { ReactNode } from "react";
 import { featureLabel, type FeatureId } from "@/core/features";
 import type { StockableVariant } from "@/core/services/catalog";
 import { Field } from "@/components/ui/form";
 import { Notice } from "@/components/ui/layout";
+import { Picker, type PickOption } from "@/components/ui/Picker";
 import { inputClass } from "@/components/ui/styles";
 
 export interface LocationOption {
@@ -13,6 +16,23 @@ export interface LocationOption {
   name: string;
   isVirtual?: boolean;
   onHold?: boolean;
+}
+
+// قائمة واحدة لكل مجموعة: الخانات المتعددة في الصفحة تتشارك الخيارات والفهرس، ولا تُرسل القائمة للمتصفح إلا مرة
+const variantLists = new WeakMap<readonly StockableVariant[], PickOption[]>();
+export function variantOptions(variants: readonly StockableVariant[]): PickOption[] {
+  let list = variantLists.get(variants);
+  if (!list) variantLists.set(variants, (list = variants.map((v) => ({ value: v.id, label: v.fullName, hint: v.sku, codes: [v.sku, v.barcode] }))));
+  return list;
+}
+const locationLists = new WeakMap<readonly LocationOption[], PickOption[]>();
+export function locationOptions(locations: readonly LocationOption[]): PickOption[] {
+  let list = locationLists.get(locations);
+  if (!list) {
+    list = locations.filter((l) => !l.isVirtual).map((l) => ({ value: l.id, label: `${l.name}${l.onHold ? " (محجور)" : ""}`, hint: l.path, codes: [l.path, l.path.split("/").at(-1)] }));
+    locationLists.set(locations, list);
+  }
+  return list;
 }
 
 export function VariantSelect({
@@ -30,17 +50,8 @@ export function VariantSelect({
   defaultValue?: string;
   bare?: boolean;
 }) {
-  const select = (
-    <select name={name} required={required} defaultValue={defaultValue} className={inputClass} aria-label={bare ? label : undefined}>
-      <option value="">{required ? "— اختر —" : "—"}</option>
-      {variants.map((v) => (
-        <option key={v.id} value={v.id}>
-          {v.sku} — {v.fullName}
-        </option>
-      ))}
-    </select>
-  );
-  return bare ? select : <Field label={label}>{select}</Field>;
+  const pick = <Picker name={name} options={variantOptions(variants)} native={0} required={required} defaultValue={defaultValue} label={label} placeholder="اكتب الصنف أو قله أو امسحه" />;
+  return bare ? pick : <Field label={label}>{pick}</Field>;
 }
 
 export function LocationSelect({
@@ -58,20 +69,8 @@ export function LocationSelect({
   defaultValue?: string;
   bare?: boolean;
 }) {
-  const select = (
-    <select name={name} required={required} defaultValue={defaultValue} className={inputClass} aria-label={bare ? label : undefined}>
-      <option value="">{required ? "— اختر —" : "—"}</option>
-      {locations
-        .filter((l) => !l.isVirtual)
-        .map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.path} — {l.name}
-            {l.onHold ? " (محجور)" : ""}
-          </option>
-        ))}
-    </select>
-  );
-  return bare ? select : <Field label={label}>{select}</Field>;
+  const pick = <Picker name={name} options={locationOptions(locations)} native={12} required={required} defaultValue={defaultValue} label={label} placeholder="اكتب الموقع أو قله أو امسحه" />;
+  return bare ? pick : <Field label={label}>{pick}</Field>;
 }
 
 /** سطور أصناف بعدد ثابت (الفارغ يُتجاهل) — بلا حالة على العميل، فتعمل مع أي نموذج إجراء. */
@@ -108,8 +107,7 @@ export function FeatureLocked({ feature }: { feature: FeatureId }) {
   );
 }
 
-const fmt = new Intl.DateTimeFormat("ar", { dateStyle: "medium" });
+/** يوم بتوقيت المحل: «26 كانون الأول 2026». */
 export function formatDate(d: Date | string | null): string {
-  if (!d) return "—";
-  return fmt.format(d instanceof Date ? d : new Date(d));
+  return d ? formatDay(d, WAREHOUSE_TZ) : "—";
 }

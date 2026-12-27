@@ -1,5 +1,6 @@
 // سياق المستأجر والمستخدم داخل المعاملات.
 // set_config(..., true) محلي للمعاملة: ينتهي مع COMMIT/ROLLBACK ولا يتسرب لاتصال آخر في الـ pool.
+import { WAREHOUSE_TZ } from "../time";
 import { DomainError, translateDbError } from "./errors";
 import type { Database, SqlClient } from "./types";
 
@@ -29,7 +30,9 @@ export async function withTenant<T>(db: Database, tenantId: string, fn: (tx: Sql
     throw new DomainError("TENANT_MISMATCH", "المتجر المطلوب لا يطابق المتجر الموثّق في الجلسة");
   }
   return run(db, async (tx) => {
-    await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
+    // التوقيت مع السياق: «اليوم» في قاعدة البيانات (تاريخ الفاتورة، مبيعات اليوم) يوم المحل لا يوم خادم في غرينتش،
+    // وإلا سُجّل بيع ما بعد منتصف الليل على اليوم السابق.
+    await tx.query("SELECT set_config('app.current_tenant_id', $1, true), set_config('TimeZone', $2, true)", [tenantId, WAREHOUSE_TZ]);
     return fn(tx);
   });
 }

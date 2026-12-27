@@ -12,12 +12,12 @@ import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { postReturnAction } from "@/server/actions/accounting";
 import { accountingGate, levelAllows } from "@/server/accounting-page";
 import { ActionForm } from "@/components/ui/ActionForm";
-import { Field } from "@/components/ui/form";
 import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
 import { AccountingTabs, Amount, GateNotice, WhatsAppLink } from "@/components/accounting/shared";
+import { PaymentFields } from "@/components/accounting/PaymentFields";
 import { InstallmentsPanel } from "@/components/accounting/InstallmentsPanel";
 
 export const metadata: Metadata = { title: "فاتورة" };
@@ -49,7 +49,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
         total: inv.total,
         openAmount: inv.paymentMode === "credit" ? inv.openAmount : undefined,
         partyName: inv.partyName,
-        lines: inv.lines.map((l) => ({ label: l.sku, quantity: l.quantity, total: l.lineTotal })),
+        lines: inv.lines.map((l) => ({ label: l.name, quantity: l.quantity, total: l.lineTotal })),
       },
     ),
   );
@@ -77,7 +77,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
             <tr key={l.id} className={table.row}>
               <td className={table.td}>{l.lineNo}</td>
               <td className={table.td}>
-                <Code>{l.sku}</Code>
+                <span className="font-medium text-ink-900">{l.name}</span> <Code muted>{l.sku}</Code>
               </td>
               <td className={`${table.td} ltr-value`}>{Number(l.quantity)}</td>
               <td className={table.td}>
@@ -163,30 +163,22 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
             <input type="hidden" name="locationId" value={inv.locationId ?? ""} />
             <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="طريقة التسوية">
-                <select name="paymentMode" defaultValue={inv.paymentMode} className={inputClass}>
-                  <option value="cash">نقداً من/إلى الصندوق</option>
-                  {inv.partyId ? <option value="credit">على حساب الطرف</option> : null}
-                </select>
-              </Field>
-              <Field label="الصندوق أو البنك">
-                <select name="cashAccountId" defaultValue={inv.cashAccountId ?? cashAccounts[0]?.id ?? ""} className={inputClass}>
-                  {cashAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <PaymentFields
+                cashAccounts={cashAccounts.map((a) => ({ id: a.id, name: a.name }))}
+                defaultMode={inv.paymentMode}
+                defaultCashAccountId={cashAccounts.some((a) => a.id === inv.cashAccountId) ? inv.cashAccountId! : undefined}
+                labels={{ cash: inv.kind === "sale" ? "نعيد له المبلغ نقداً" : "نسترد المبلغ نقداً", credit: "على حسابه" }}
+                creditAllowed={Boolean(inv.partyId)}
+              />
             </div>
             <div className="space-y-2">
               {inv.lines.map((l) => (
                 <div key={l.id} className="grid grid-cols-[1fr_7rem] items-center gap-3">
                   <input type="hidden" name="originalLineId" value={l.id} />
                   <span className="text-sm">
-                    <Code>{l.sku}</Code> <span className="text-ink-500">(من {Number(l.quantity)})</span>
+                    {l.name} <span className="text-ink-500">(من {Number(l.quantity)})</span>
                   </span>
-                  <input name="quantity" inputMode="decimal" placeholder="0" aria-label={`الكمية المرتجعة ${l.sku}`} className={`${inputClass} ltr-value`} />
+                  <input name="quantity" inputMode="decimal" placeholder="0" aria-label={`الكمية المرتجعة من ${l.name}`} className={`${inputClass} ltr-value`} />
                 </div>
               ))}
             </div>

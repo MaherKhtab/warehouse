@@ -1,4 +1,5 @@
 // الطابور المحلي على IndexedDB (fake-indexeddb): العزل بين المستخدمين والمتاجر، والإلحاق فقط.
+import type { MovementPayload } from "../src/lib/offline/types";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -35,7 +36,7 @@ describe.each([
     const store = await open("userA", "storeA");
     const entry = makeEntry("userA", "storeA");
     await store.append(entry);
-    await expect(store.append({ ...entry, payload: { ...entry.payload, quantity: "999" } })).rejects.toSatisfy(
+    await expect(store.append({ ...entry, payload: { ...(entry.payload as MovementPayload), quantity: "999" } })).rejects.toSatisfy(
       isStorageCode("DUPLICATE_KEY"),
     );
     const updated = await store.update(entry.idempotencyKey, {

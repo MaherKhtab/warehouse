@@ -90,6 +90,26 @@ export function isStickyLock(reason: LockReason): boolean {
   return reason === "clock_rollback" || reason === "revoked" || reason === "invalid" || reason === "mismatch";
 }
 
+/** ما يعرفه المتصفح لحظة القرار: نتيجة الفحص المحلي، والاتصال، وهل انتهت أول محاولة تجديد. */
+export interface LockSituation {
+  checked: boolean;
+  verdict: LicenseVerdict | null;
+  online: boolean;
+  /** انتهت أول محاولة تجديد منذ فتح الصفحة (بأي نتيجة). */
+  settled: boolean;
+}
+
+/**
+ * هل تُعرض شاشة القفل الآن؟ الشهادة تخص العمل دون اتصال وحده؛ المتصل يحكمه الخادم في كل طلب:
+ *   - جهاز جديد بلا شهادة بعد: القفل فقط إن كان دون اتصال (المتصل فتح الصفحة بجلسة قبلها الخادم).
+ *   - شهادة منتهية أو تالفة والجهاز متصل: ننتظر رد التجديد قبل القفل، فلا تومض الشاشة لمشترك سليم.
+ */
+export function shouldLock(s: LockSituation): boolean {
+  if (!s.checked || !s.verdict || s.verdict.ok) return false;
+  if (!s.online) return true;
+  return s.settled && s.verdict.reason !== "missing";
+}
+
 /** عنوان ونص عربي لشاشة القفل. */
 export const LOCK_TEXT: Readonly<Record<LockReason, { title: string; body: string }>> = {
   missing: {

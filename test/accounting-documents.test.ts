@@ -1,4 +1,5 @@
 // المستندات (0020): الفواتير الأربع وسندات القبض والصرف — المخزون والتكلفة والقيد المالي في معاملة واحدة.
+import { zonedDay } from "../src/core/time";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DomainError } from "../src/core/db/errors";
 import { memberDatabase, withTenant } from "../src/core/db/tenant-context";
@@ -34,7 +35,7 @@ const isCode = (code: DomainError["code"]) => (e: unknown) => e instanceof Domai
 const rejects = (p: Promise<unknown>, code: DomainError["code"]) => expect(p).rejects.toSatisfy(isCode(code));
 
 function daysAgo(n: number): string {
-  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  return zonedDay(new Date(Date.now() - n * 86_400_000));
 }
 
 /** أسطر قيد المستند بمفاتيح الحسابات: [مفتاح، مدين، دائن، طرف؟]. */

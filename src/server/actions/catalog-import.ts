@@ -8,6 +8,7 @@ import { DomainError } from "@/core/db/errors";
 import { getTenantCustomization } from "@/core/services/customization";
 import { importCatalog } from "@/core/services/catalog-import";
 import type { ActionState } from "@/lib/action-state";
+import { count } from "@/lib/arabic";
 import { fail, ok, optionalText, text, toErrorState } from "../action-utils";
 import { getSession, requireStore } from "../auth/session";
 
@@ -24,7 +25,7 @@ export async function importCatalogAction(_prev: ActionState, fd: FormData): Pro
       return fail("محتوى الملف غير صالح أو أكبر من المسموح");
     }
     const { rows, issues } = buildImportRows(grid as string[][], await getTenantCustomization(ctx.db, ctx.tenant.id));
-    if (issues.length) return fail(`في الملف ${issues.length} خطأ؛ صحّحها ثم أعد الاستيراد`, issues.slice(0, 50).map((i) => ({ key: `السطر ${i.line}`, message: i.message })));
+    if (issues.length) return fail(`أسطر فيها أخطاء: ${issues.length}. صحّحها ثم أعد الاستيراد`, issues.slice(0, 50).map((i) => ({ key: `السطر ${i.line}`, message: i.message })));
     const sector = ctx.tenant.sectors.includes(EDITION.sector) ? EDITION.sector : ctx.tenant.primarySector;
     const session = await getSession();
     const res = await importCatalog(ctx.db, ctx.tenant.id, {
@@ -37,8 +38,8 @@ export async function importCatalogAction(_prev: ActionState, fd: FormData): Pro
     revalidatePath("/catalog");
     revalidatePath("/", "layout");
     return ok(
-      [res.variants ? `استُورد ${res.variants} صنفاً في ${res.templates} منتجاً` : "", res.updated ? `عُبّئت الخانات الإضافية لـ ${res.updated} صنفاً موجوداً` : ""].filter(Boolean).join("، و") +
-        (res.received ? `، وسُجّلت كمياتها الافتتاحية (${res.totalQuantity}) بحركات استلام في الدفتر` : ""),
+      [res.variants ? `أُضيف إلى الدليل: ${count(res.variants, "item")}` : "", res.updated ? `عُبّئت الخانات الإضافية لأصناف موجودة من قبل: ${count(res.updated, "item")}` : ""].filter(Boolean).join("، و") +
+        (res.received ? `، وسُجّلت الكميات الافتتاحية (${res.totalQuantity}) بحركات استلام في الدفتر` : ""),
     );
   } catch (error) {
     if (error instanceof DomainError && error.code === "VALIDATION" && Array.isArray(error.details)) {

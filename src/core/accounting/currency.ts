@@ -41,6 +41,15 @@ export function currencyUnit(code: string): string {
   return currencyName(code).replace(/(^|\s)ال/g, "$1");
 }
 
+const SHORT: Readonly<Record<string, string>> = {
+  SYP: "ل.س", USD: "$", EUR: "€", TRY: "ل.ت", SAR: "ر.س", AED: "د.إ", JOD: "د.أ", LBP: "ل.ل", IQD: "د.ع", EGP: "ج.م", KWD: "د.ك", QAR: "ر.ق", BHD: "د.ب", OMR: "ر.ع",
+};
+
+/** رمز العملة كما يكتبه الناس بجانب المبلغ: «ل.س» لا SYP. */
+export function currencyShort(code: string): string {
+  return SHORT[code] ?? code;
+}
+
 /** "usd " → "USD"، أو null لرمز غير صالح. */
 export function normalizeCurrency(raw: string | null | undefined): string | null {
   const v = (raw ?? "").trim().toUpperCase();

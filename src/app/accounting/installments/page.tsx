@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,7 +27,7 @@ async function InstallmentsContent() {
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/installments" />
       <StatStrip label="ملخص الأقساط">
-        <Stat label="متأخرات" value={<Amount value={sum(overdue)} decimals={d} />} icon="shield" tone={overdue.length ? "rose" : "brand"} hint={`${overdue.length} قسط`} />
+        <Stat label="متأخرات" value={<Amount value={sum(overdue)} decimals={d} />} icon="shield" tone={overdue.length ? "rose" : "brand"} hint={count(overdue.length, "installment")} />
         <Stat label="تستحق خلال أسبوعين" value={<Amount value={sum(due.filter((x) => x.state !== "overdue"))} decimals={d} />} icon="history" tone="brand" />
         <Stat label="خطط قائمة" value={plans.length} icon="members" />
         <Stat label="المتبقي على كل الخطط" value={<Amount value={plans.reduce((s, p) => s + Number(p.remaining), 0)} decimals={d} />} icon="receipt" tone="emerald" />

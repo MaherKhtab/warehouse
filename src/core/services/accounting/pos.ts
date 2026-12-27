@@ -17,7 +17,7 @@ export interface PosItem {
   /** اسم القالب + النسخة، للبحث والمطابقة الصوتية. */
   fullName: string;
   price: string;
-  /** المتوفر في موقع البيع وما تحته. */
+  /** المتوفر في مكان البيع كله (المحل أو المستودع بكل رفوفه): ما نقص عن الرف يُنقل إليه تلقائياً عند البيع. */
   onHand: string;
   unit: string;
   allowFractional: boolean;
@@ -26,7 +26,7 @@ export interface PosItem {
   serials: string[];
 }
 
-/** الأصناف النشطة بسعر البيع والمتوفر في موقع البيع (الموقع وكل ما تحته في الشجرة). */
+/** الأصناف النشطة بسعر البيع والمتوفر في مكان البيع (المكان الأعلى للموقع بكل رفوفه). */
 export async function posCatalog(db: Database, tenantId: string, locationId: string | null): Promise<PosItem[]> {
   if (locationId) assertUuid(locationId, "locationId");
   return withTenant(db, tenantId, async (tx) => {
@@ -37,9 +37,10 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
       `WITH scope AS (
          SELECT l.id FROM stock_locations l
           WHERE NOT l.is_virtual
-            AND ($1::uuid IS NULL OR l.id = $1 OR l.path LIKE (SELECT p.path FROM stock_locations p WHERE p.id = $1) || '/%')
+            AND NOT l.on_hold
+            AND ($1::uuid IS NULL OR split_part(l.path, '/', 1) = (SELECT split_part(p.path, '/', 1) FROM stock_locations p WHERE p.id = $1))
        )
-       SELECT v.id, v.sku, v.barcode, coalesce(v.name, t.name) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
+       SELECT v.id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
               coalesce(v.price, t.base_price)::text AS price,
               coalesce((SELECT sum(s.quantity) FROM stock_items s WHERE s.variant_id = v.id AND s.location_id IN (SELECT id FROM scope)), 0)::text AS on_hand,
               t.unit, t.sector, t.allow_fractional, t.track_serial,

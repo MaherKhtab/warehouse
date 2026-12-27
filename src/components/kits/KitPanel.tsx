@@ -1,10 +1,11 @@
 "use client";
 // لوحة طقم واحد: مكوناته (تعديل للمدير) وتنفيذ التجميع/التفكيك كعملية ذرية.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KitCandidate, KitComponent } from "@/core/services/kits";
 import { removeKitComponentAction, runKitOperationAction, setKitComponentAction } from "@/server/actions/kits";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
+import { Picker } from "@/components/ui/Picker";
 import { btn } from "@/components/ui/styles";
 import { Segmented } from "@/components/ui/Segmented";
 
@@ -33,16 +34,7 @@ function newKey(): string {
 function LocationSelect({ name, label, locations }: { name: string; label: string; locations: readonly KitLocation[] }) {
   return (
     <Field label={label}>
-      <select name={name} required defaultValue="" className={inputClass}>
-        <option value="" disabled>
-          — اختر —
-        </option>
-        {locations.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.path} — {l.name}
-          </option>
-        ))}
-      </select>
+      <Picker name={name} required options={locations.map((l) => ({ value: l.id, label: l.name, hint: l.path, codes: [l.path] }))} native={12} label={label} placeholder="اختر الموقع" />
     </Field>
   );
 }
@@ -75,6 +67,7 @@ export function KitPanel({ templateId, kitVariantId, kitSku, components, candida
     keyRef.current = null;
   }, [op.state]);
   const [kind, setKind] = useState<"assembly" | "disassembly">("assembly");
+  const parts = useMemo(() => candidates.map((c) => ({ value: c.id, label: c.label, hint: c.sku, codes: [c.sku] })), [candidates]);
 
   return (
     <div className="space-y-4">
@@ -119,23 +112,14 @@ export function KitPanel({ templateId, kitVariantId, kitSku, components, candida
           <input type="hidden" name="templateId" value={templateId} />
           <input type="hidden" name="kitVariantId" value={kitVariantId} />
           <Field label="مكوّن">
-            <select name="componentVariantId" required defaultValue="" className={inputClass}>
-              <option value="" disabled>
-                — اختر —
-              </option>
-              {candidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.sku} — {c.label}
-                </option>
-              ))}
-            </select>
+            <Picker name="componentVariantId" required options={parts} native={0} label="مكوّن" placeholder="اكتب الصنف أو قله أو امسحه" />
           </Field>
           <Field label="الكمية">
             <input name="quantity" required inputMode="decimal" defaultValue="1" className={`${inputClass} ltr-value`} />
           </Field>
           <SubmitButton pending={add.pending}>حفظ المكوّن</SubmitButton>
           <div className="sm:col-span-3">
-            <FormStatus state={add.state} />
+            <FormStatus state={add.state} pending={add.pending} />
           </div>
         </form>
       ) : null}
@@ -177,7 +161,7 @@ export function KitPanel({ templateId, kitVariantId, kitSku, components, candida
               locations={locations}
             />
           </div>
-          <FormStatus state={op.state} />
+          <FormStatus state={op.state} pending={op.pending} />
           <SubmitButton pending={op.pending} pendingLabel="جارٍ التنفيذ...">
             {kind === "assembly" ? "تجميع" : "تفكيك"}
           </SubmitButton>

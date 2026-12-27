@@ -3,7 +3,7 @@
 // غياب الجلسة أو المتجر يُعاد كنتيجة "retry" ليبقى السجل محفوظاً ويُرسل لاحقاً.
 import { revalidatePath } from "next/cache";
 import type { SyncResult } from "@/lib/offline/types";
-import { getSession, getStoreContext } from "../auth/session";
+import { getFeatures, getSession, getStoreContext } from "../auth/session";
 import { executeQueuedMovement } from "../outbox-sync";
 
 export async function syncQueuedMovementAction(input: unknown): Promise<SyncResult> {
@@ -21,10 +21,13 @@ export async function syncQueuedMovementAction(input: unknown): Promise<SyncResu
       };
     }
     const result = await executeQueuedMovement(
-      { db: ctx.db, tenantId: ctx.tenant.id, userId: ctx.user.id, role: ctx.role },
+      { db: ctx.db, tenantId: ctx.tenant.id, userId: ctx.user.id, role: ctx.role, accounting: (await getFeatures()).has("accounting") },
       input,
     );
-    if (result.status === "synced") revalidatePath("/stock");
+    if (result.status === "synced") {
+      revalidatePath("/stock");
+      if (result.receipt) revalidatePath("/accounting", "layout");
+    }
     return result;
   } catch (error) {
     console.error("outbox action failed", error);

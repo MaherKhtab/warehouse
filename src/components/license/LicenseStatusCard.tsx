@@ -1,17 +1,10 @@
 "use client";
 // ترخيص هذا الجهاز: الأيام المتبقية للعمل دون اتصال قبل الحاجة لإعادة المزامنة، وآخر تجديد، وزر تجديد يدوي.
+import { count } from "@/lib/arabic";
+import { formatDateTime } from "@/lib/format";
 import { useLicense } from "@/lib/license/license-client";
 import { LOCK_TEXT } from "@/core/license/guard";
 import { btn } from "@/components/ui/styles";
-
-const dateFmt = new Intl.DateTimeFormat("ar", { dateStyle: "medium", timeStyle: "short" });
-
-function daysWord(n: number): string {
-  if (n === 1) return "يوم واحد";
-  if (n === 2) return "يومان";
-  if (n >= 3 && n <= 10) return `${n} أيام`;
-  return `${n} يوماً`;
-}
 
 export function LicenseStatusCard({ userId, tenantId }: { userId: string; tenantId: string }) {
   const { snapshot: s, manager } = useLicense(userId, tenantId);
@@ -30,9 +23,9 @@ export function LicenseStatusCard({ userId, tenantId }: { userId: string; tenant
         {v.ok ? (
           <>
             <p className="text-sm">متبقٍ للعمل دون اتصال على هذا الجهاز:</p>
-            <p className="mt-1 text-3xl font-bold">{daysWord(v.daysLeft)}</p>
+            <p className="mt-1 text-3xl font-bold">{count(v.daysLeft, "day")}</p>
             <p className="mt-1 text-xs opacity-80">
-              حتى <span className="ltr-value">{dateFmt.format(new Date(v.expiresAt))}</span> — يتجدد تلقائياً لـ 35 يوماً عند كل اتصال.
+              حتى {formatDateTime(v.expiresAt)} — يتجدد تلقائياً لـ 35 يوماً عند كل اتصال.
             </p>
           </>
         ) : (
@@ -45,7 +38,7 @@ export function LicenseStatusCard({ userId, tenantId }: { userId: string; tenant
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-xs text-ink-500">آخر تجديد من الخادم</dt>
-          <dd className="font-medium text-ink-900">{s.renewedAt ? <span className="ltr-value">{dateFmt.format(new Date(s.renewedAt))}</span> : "لم يُجدَّد بعد"}</dd>
+          <dd className="font-medium text-ink-900">{s.renewedAt ? formatDateTime(s.renewedAt) : "لم يُجدَّد بعد"}</dd>
         </div>
         <div>
           <dt className="text-xs text-ink-500">الاتصال</dt>

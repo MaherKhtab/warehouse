@@ -24,7 +24,7 @@ async function Accounts({ searchParams }: { searchParams: Search }) {
   const now = new Date(requestTime());
   const idle = all.filter((c) => c.stores.length === 0).length;
   return (
-    <PageFrame title="الحسابات" about={`${all.length} حساباً مسجلاً${idle ? `، منها ${idle} لم ينشئ متجراً بعد` : ""}.`}>
+    <PageFrame title="الحسابات" about={`الحسابات المسجلة: ${all.length}${idle ? `، منها ${idle} بلا متجر بعد` : ""}.`}>
       <form method="get" role="search" className="kx-line">
         <input name="q" type="search" defaultValue={q} placeholder="ابحث باسم أو بريد" aria-label="ابحث في الحسابات" className="kx-input" />
         <button className="kx-btn sm">ابحث</button>

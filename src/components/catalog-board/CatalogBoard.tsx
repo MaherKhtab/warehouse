@@ -16,7 +16,11 @@ import {
   type RoundingStep,
   type StockStatus,
 } from "@/core/catalog-board";
+import { packIds } from "@/core/barcode/labels";
+import { count } from "@/lib/arabic";
+import { chipsOf, understandQuery } from "@/lib/search/query";
 import type { BoardRow, CategoryNode } from "@/core/services/catalog-board";
+import { LiveSearch } from "@/components/catalog/CatalogSearch";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { FormStatus, SubmitButton } from "@/components/ui/form";
 import { btn, inputClass } from "@/components/ui/styles";
@@ -33,7 +37,7 @@ export interface BoardFilterState {
 }
 
 const price = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const count = new Intl.NumberFormat("en-US");
+const whole = new Intl.NumberFormat("en-US");
 
 const TONES: Record<CategoryTone, string> = {
   sky: "bg-sky-500/10 text-sky-600",
@@ -74,9 +78,7 @@ function hrefFor(f: BoardFilterState, patch: Partial<BoardFilterState>): string 
 
 function labelsHref(ids: readonly string[]): string {
   if (ids.length === 0) return "/labels";
-  const p = new URLSearchParams();
-  for (const id of ids) p.append("v", id);
-  return `/labels?${p.toString()}`;
+  return `/labels?v=${packIds(ids)}`;
 }
 
 export function CatalogBoard({
@@ -165,6 +167,62 @@ export function CatalogBoard({
 
   const previewLabels = (chosen.length ? chosen : items).slice(0, 3);
   const activeCat = filter.category;
+  const heard = filter.q ? chipsOf(understandQuery(filter.q).filter) : [];
+  const categoryList = (
+    <ul className="space-y-0.5">
+      <li>
+        <Link
+          href={hrefFor(filter, { category: "" })}
+          aria-current={!activeCat ? "page" : undefined}
+          className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm ${!activeCat ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-700 hover:bg-ink-900/[0.03]"}`}
+        >
+          <span className="flex size-7 items-center justify-center rounded-xl bg-ink-900/5 text-ink-600">
+            <Icon name="folder" className="size-4" />
+          </span>
+          <span className="flex-1">كل الأصناف</span>
+          <span className="ltr-value text-xs text-ink-400">{whole.format(total)}</span>
+        </Link>
+      </li>
+      {tree.map((node, index) => {
+        // الأكبر مفتوح افتراضياً (كما في الصالة: المطبخ أولاً)، وإلا المفتوح هو المختار
+        const open = activeCat === node.name || activeCat.startsWith(`${node.name} › `) || (!activeCat && index === 0);
+        const on = activeCat === node.name;
+        return (
+          <li key={node.name}>
+            <Link
+              href={hrefFor(filter, { category: on ? "" : node.name })}
+              aria-current={on ? "page" : undefined}
+              aria-expanded={node.children.length ? open : undefined}
+              className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${on ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-800 hover:bg-ink-900/[0.03]"}`}
+            >
+              <CategoryTile name={node.name} size="sm" />
+              <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
+              <span className="ltr-value text-xs text-ink-400">{whole.format(node.count)}</span>
+            </Link>
+            {open && node.children.length ? (
+              <ul className="my-1 ms-5 space-y-0.5 border-s border-ink-900/10 ps-2">
+                {node.children.map((c) => {
+                  const childOn = activeCat === c.path;
+                  return (
+                    <li key={c.path}>
+                      <Link
+                        href={hrefFor(filter, { category: childOn ? node.name : c.path })}
+                        aria-current={childOn ? "page" : undefined}
+                        className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${childOn ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-600 hover:bg-ink-900/[0.03] hover:text-ink-900"}`}
+                      >
+                        <span className="truncate">{c.name}</span>
+                        <span className="ltr-value text-[11px] text-ink-400">{whole.format(c.count)}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="hw-board space-y-5 pb-24">
@@ -175,38 +233,24 @@ export function CatalogBoard({
           <p className="text-sm text-ink-500">{subtitle}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <form
-            role="search"
-            className="relative min-w-0 flex-1 sm:w-80 sm:flex-none"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(hrefFor(filter, { q: String(new FormData(e.currentTarget).get("q") ?? "").trim() }));
-            }}
-          >
-            <Icon name="search" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" />
-            <input
-              ref={searchRef}
-              key={filter.q}
-              name="q"
-              type="search"
-              defaultValue={filter.q}
-              aria-label="ابحث بالاسم أو امسح الباركود"
-              placeholder="ابحث بالاسم أو امسح الباركود…"
-              className={`${inputClass} ps-9 pe-12`}
-              autoComplete="off"
-            />
-            <kbd className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 rounded-md bg-ink-900/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-ink-500">F2</kbd>
-          </form>
+          <LiveSearch
+            q={filter.q}
+            hrefFor={(q) => hrefFor(filter, { q })}
+            label="ابحث في الأصناف"
+            placeholder="الاسم أو الباركود، أو قله"
+            inputRef={searchRef}
+            className="w-full sm:w-80"
+          />
           {canManage ? (
             <button type="button" onClick={goPrices} className={btn("secondary", "sm")}>
               <Icon name="percent" className="size-4" />
-              تعديل الأسعار جماعياً
+              تعديل الأسعار
             </button>
           ) : null}
           {canManage ? (
             <Link href="/catalog/import" className={btn("secondary", "sm")}>
               <Icon name="download" className="size-4" />
-              استيراد وتصدير Excel
+              استيراد من ملف
             </Link>
           ) : null}
           <Link href={labelsHref(chosenIds)} className={btn("secondary", "sm")}>
@@ -224,61 +268,19 @@ export function CatalogBoard({
 
       <div className="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:grid-cols-[16.5rem_minmax(0,1fr)] [&>*]:min-w-0">
         {/* ── شجرة التصنيفات ── */}
-        <nav aria-label="التصنيفات" className="self-start rounded-3xl bg-paper p-3 shadow-card ring-1 ring-ink-900/5 lg:sticky lg:top-20">
+        <details key={activeCat} className="group rounded-3xl bg-paper shadow-card ring-1 ring-ink-900/5 lg:hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 text-sm [&::-webkit-details-marker]:hidden">
+            <Icon name="folder" className="size-4 text-ink-500" />
+            <span className="min-w-0 flex-1 font-medium text-ink-900">{activeCat || "كل التصنيفات"}</span>
+            <Icon name="chevron" className="size-4 text-ink-400 transition-transform group-open:rotate-180" />
+          </summary>
+          <nav aria-label="التصنيفات" className="px-3 pb-3">
+            {categoryList}
+          </nav>
+        </details>
+        <nav aria-label="التصنيفات" className="hidden self-start rounded-3xl bg-paper p-3 shadow-card ring-1 ring-ink-900/5 lg:sticky lg:top-20 lg:block">
           <p className="px-2 pb-2 pt-1 text-xs font-semibold text-ink-400">التصنيفات</p>
-          <ul className="space-y-0.5">
-            <li>
-              <Link
-                href={hrefFor(filter, { category: "" })}
-                aria-current={!activeCat ? "page" : undefined}
-                className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm ${!activeCat ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-700 hover:bg-ink-900/[0.03]"}`}
-              >
-                <span className="flex size-7 items-center justify-center rounded-xl bg-ink-900/5 text-ink-600">
-                  <Icon name="folder" className="size-4" />
-                </span>
-                <span className="flex-1">كل الأصناف</span>
-                <span className="ltr-value text-xs text-ink-400">{count.format(total)}</span>
-              </Link>
-            </li>
-            {tree.map((node, index) => {
-              // الأكبر مفتوح افتراضياً (كما في الصالة: المطبخ أولاً)، وإلا المفتوح هو المختار
-              const open = activeCat === node.name || activeCat.startsWith(`${node.name} › `) || (!activeCat && index === 0);
-              const on = activeCat === node.name;
-              return (
-                <li key={node.name}>
-                  <Link
-                    href={hrefFor(filter, { category: on ? "" : node.name })}
-                    aria-current={on ? "page" : undefined}
-                    aria-expanded={node.children.length ? open : undefined}
-                    className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${on ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-800 hover:bg-ink-900/[0.03]"}`}
-                  >
-                    <CategoryTile name={node.name} size="sm" />
-                    <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
-                    <span className="ltr-value text-xs text-ink-400">{count.format(node.count)}</span>
-                  </Link>
-                  {open && node.children.length ? (
-                    <ul className="my-1 ms-5 space-y-0.5 border-s border-ink-900/10 ps-2">
-                      {node.children.map((c) => {
-                        const childOn = activeCat === c.path;
-                        return (
-                          <li key={c.path}>
-                            <Link
-                              href={hrefFor(filter, { category: childOn ? node.name : c.path })}
-                              aria-current={childOn ? "page" : undefined}
-                              className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${childOn ? "bg-brand-500/10 font-semibold text-brand-600" : "text-ink-600 hover:bg-ink-900/[0.03] hover:text-ink-900"}`}
-                            >
-                              <span className="truncate">{c.name}</span>
-                              <span className="ltr-value text-[11px] text-ink-400">{count.format(c.count)}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          {categoryList}
         </nav>
 
         <div className="space-y-5">
@@ -326,8 +328,13 @@ export function CatalogBoard({
                   <span className="sr-only">مسح البحث</span>
                 </Link>
               ) : null}
+              {heard.map((c) => (
+                <span key={c.key} className="rounded-full bg-gold/15 px-3 py-1 text-xs font-medium text-gold-soft">
+                  {c.label}
+                </span>
+              ))}
               <span className="ms-auto text-xs text-ink-400">
-                عرض <span className="ltr-value">{count.format(items.length)}</span> من <span className="ltr-value">{count.format(filteredTotal)}</span>
+                عرض <span className="ltr-value">{whole.format(items.length)}</span> من <span className="ltr-value">{whole.format(filteredTotal)}</span>
               </span>
             </div>
 
@@ -341,11 +348,12 @@ export function CatalogBoard({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[36rem] text-sm">
-                  <thead>
-                    <tr className="text-start text-xs text-ink-400">
-                      <th className="w-9 py-2.5 ps-4">
+                <table className="w-full text-sm max-md:block md:min-w-[36rem]">
+                  <thead className="max-md:block">
+                    <tr className="text-start text-xs text-ink-400 max-md:flex max-md:items-center max-md:px-3 max-md:py-2 max-md:[&>th:not(:first-child)]:hidden">
+                      <th className="py-2.5 ps-4 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-3 max-md:p-0! md:w-9">
                         <input
+                          id="hw-all"
                           type="checkbox"
                           aria-label="تحديد كل الظاهر"
                           checked={allOn}
@@ -355,6 +363,9 @@ export function CatalogBoard({
                           onChange={toggleAll}
                           className="size-4 accent-brand-500"
                         />
+                        <label htmlFor="hw-all" className="font-normal md:hidden">
+                          تحديد الكل
+                        </label>
                       </th>
                       <th className="py-2.5 text-start font-medium">الصنف</th>
                       <th className="py-2.5 text-start font-medium">الباركود</th>
@@ -364,7 +375,7 @@ export function CatalogBoard({
                       <th className="py-2.5 pe-4 text-end font-medium">الحالة</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-md:block">
                     {items.map((r) => {
                       const on = selected.has(r.variantId);
                       return (
@@ -373,23 +384,23 @@ export function CatalogBoard({
                           onClick={(e) => {
                             if (!(e.target instanceof HTMLElement) || !e.target.closest("a,button,input,label")) toggle(r.variantId);
                           }}
-                          className={`cursor-pointer border-t border-ink-900/5 transition-colors ${on ? "bg-brand-500/[0.06]" : "hover:bg-ink-900/[0.02]"}`}
+                          className={`cursor-pointer border-t border-ink-900/5 transition-colors max-md:grid max-md:grid-cols-[1.5rem_minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:px-3 max-md:py-3 max-md:[&>td]:p-0! ${on ? "bg-brand-500/[0.06]" : "hover:bg-ink-900/[0.02]"}`}
                         >
                           <td className="py-3 ps-4">
                             <input type="checkbox" checked={on} onChange={() => toggle(r.variantId)} aria-label={`تحديد ${r.name}`} className="size-4 accent-brand-500" />
                           </td>
-                          <td className="py-3">
+                          <td className="py-3 max-md:col-span-2">
                             <Link href={`/catalog/${r.templateId}`} className="group flex items-center gap-3">
                               <CategoryTile name={r.child ?? r.parent} />
                               <span className="min-w-0">
-                                <span className="block max-w-[13rem] truncate font-semibold text-ink-900 group-hover:text-brand-600 xl:max-w-[16rem]" title={r.name}>{r.name}</span>
-                                <span className="ltr-value block text-[11px] text-ink-400">SKU {r.sku}</span>
+                                <span className="block font-semibold leading-snug text-ink-900 group-hover:text-brand-600">{r.name}</span>
+                                <span className="ltr-value block text-[11px] text-ink-400">{r.sku}</span>
                               </span>
                               {r.isKit ? <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-700">طقم</span> : null}
                               {r.trackSerial ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700">تسلسلي</span> : null}
                             </Link>
                           </td>
-                          <td className="py-3 pe-2">
+                          <td className="py-3 pe-2 max-md:hidden">
                             {r.svg ? (
                               // SVG مولّد على الخادم من مسارات فقط — انظر server/barcode-svg.ts
                               <div className="hw-barcode" aria-hidden="true" dangerouslySetInnerHTML={{ __html: r.svg }} />
@@ -401,13 +412,17 @@ export function CatalogBoard({
                               <span className="whitespace-nowrap rounded-md bg-ink-900/[0.05] px-1.5 py-0.5 text-[11px] text-ink-700">{r.unitLabel}</span>
                               {r.uoms.map((u) => (
                                 <span key={u.label} className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] text-ink-600 ring-1 ring-ink-900/10">
-                                  {u.label} <span className="ltr-value">{count.format(u.factor)}</span>
+                                  {u.label} <span className="ltr-value">{whole.format(u.factor)}</span>
                                 </span>
                               ))}
                             </span>
                           </td>
-                          <td className={`ltr-value py-3 text-end font-bold ${r.onHand <= 0 ? "text-rose-600" : "text-ink-900"}`}>{count.format(r.onHand)}</td>
-                          <td className="py-3 text-end">
+                          <td className={`py-3 text-end font-bold max-md:order-2 max-md:col-start-2 max-md:text-start ${r.onHand <= 0 ? "text-rose-600" : "text-ink-900"}`}>
+                            <span className="me-1.5 text-xs font-normal text-ink-500 md:hidden">الكمية</span>
+                            <span className="ltr-value">{whole.format(r.onHand)}</span>
+                            {r.status !== "in" ? <span className={`ms-2 rounded-full px-2 py-0.5 text-[11px] font-medium md:hidden ${STATUS[r.status]}`}>{STOCK_STATUS_LABELS[r.status]}</span> : null}
+                          </td>
+                          <td className="py-3 text-end max-md:order-3">
                             <span className="inline-flex items-baseline gap-1.5">
                               {r.previousPrice !== null ? <span className="ltr-value text-xs text-ink-400 line-through">{price.format(r.previousPrice)}</span> : null}
                               <span className={`ltr-value font-bold ${r.previousPrice !== null ? (r.price > r.previousPrice ? "text-emerald-700" : "text-rose-700") : "text-ink-900"}`}>
@@ -416,7 +431,7 @@ export function CatalogBoard({
                             </span>
                             {r.priceUsd !== null ? <span className="ltr-value block text-[11px] text-gold">${r.priceUsd}</span> : null}
                           </td>
-                          <td className="py-3 pe-4 text-end">
+                          <td className="py-3 pe-4 text-end max-md:order-1 max-md:col-start-2 max-md:hidden">
                             <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS[r.status]}`}>
                               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                               {STOCK_STATUS_LABELS[r.status]}
@@ -432,7 +447,7 @@ export function CatalogBoard({
             {filteredTotal > items.length ? (
               <div className="border-t border-ink-900/5 px-4 py-3 text-center">
                 <Link href={`${hrefFor(filter, {})}${hrefFor(filter, {}).includes("?") ? "&" : "?"}all=1`} className="text-sm font-medium text-brand-600 hover:underline">
-                  عرض كل الـ <span className="ltr-value">{count.format(filteredTotal)}</span> صنفاً
+                  عرض الكل: {count(filteredTotal, "item")}
                 </Link>
               </div>
             ) : null}
@@ -448,12 +463,12 @@ export function CatalogBoard({
                 <span className="flex items-center gap-2 text-xs text-ink-400">
                   ورق 40×25 مم
                   <span className="rounded-full bg-brand-500/10 px-2 py-0.5 font-medium text-brand-600">
-                    {chosen.length ? `${chosen.length} ملصقات` : "مثال"}
+                    {chosen.length ? count(chosen.length, "label") : "مثال"}
                   </span>
                 </span>
               </div>
               {previewLabels.length ? (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {previewLabels.map((r) => (
                     <figure key={r.variantId} className="flex flex-col items-center gap-1 label-paper rounded-xl border border-dashed border-ink-900/15 bg-paper px-2 py-2.5 text-center">
                       <figcaption className="line-clamp-2 min-h-[2.2em] text-[11px] font-semibold leading-tight text-ink-900">{r.name}</figcaption>
@@ -468,7 +483,7 @@ export function CatalogBoard({
               )}
               <Link href={labelsHref(chosenIds)} className={`${btn("secondary", "sm")} mt-4 w-full`}>
                 <Icon name="printer" className="size-4" />
-                {chosen.length ? `طباعة ${chosen.length} ملصقات` : "اختيار الأصناف والطباعة"}
+                {chosen.length ? `طباعة ${count(chosen.length, "label")}` : "اختيار الأصناف والطباعة"}
               </Link>
             </section>
 
@@ -530,7 +545,7 @@ export function CatalogBoard({
                       })}
                     </ul>
                   )}
-                  <FormStatus state={priceForm.state} />
+                  <FormStatus state={priceForm.state} pending={priceForm.pending} />
                   {chosen.length > 0 && pctValid ? (
                     <SubmitButton pending={priceForm.pending} pendingLabel="جارٍ تعديل الأسعار…">
                       حفظ الأسعار الجديدة ({chosen.length})
@@ -549,10 +564,10 @@ export function CatalogBoard({
       {/* ── شريط الإجراءات العائم ── */}
       {chosen.length > 0 ? (
         <div className="hw-bulkbar fixed inset-x-0 bottom-20 z-30 flex justify-center px-3 lg:bottom-6" role="toolbar" aria-label="إجراءات الأصناف المحددة">
-          <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl bg-night p-1.5 text-sm text-white shadow-lift ring-1 ring-white/10">
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-night p-1.5 text-sm text-white shadow-lift ring-1 ring-white/10">
             <span className="flex items-center gap-2 px-2">
               <span className="ltr-value flex size-7 items-center justify-center rounded-lg bg-brand-500 font-bold">{chosen.length}</span>
-              <span className="whitespace-nowrap text-white/80">أصناف محددة</span>
+              <span className="whitespace-nowrap text-white/80">محدد</span>
             </span>
             {canManage ? (
               <>
@@ -568,7 +583,7 @@ export function CatalogBoard({
             ) : null}
             <Link href={labelsHref(chosenIds)} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-400 px-3.5 py-2 font-semibold text-night hover:bg-brand-300">
               <Icon name="printer" className="size-4" />
-              طباعة {chosen.length} ملصقات باركود
+              طباعة الملصقات
             </Link>
             <button type="button" onClick={() => setSelected(new Set())} aria-label="إلغاء التحديد" className="rounded-xl p-2 text-white/70 hover:bg-white/10 hover:text-white">
               <Icon name="x" className="size-4" />
@@ -603,7 +618,7 @@ export function CatalogBoard({
           <form onSubmit={moveForm.onSubmit} className="space-y-4 p-5">
             <div className="flex items-center justify-between">
               <h2 id="move-title" className="font-bold text-ink-900">
-                نقل {chosen.length} أصناف لتصنيف آخر
+                نقل {count(chosen.length, "item")} لتصنيف آخر
               </h2>
               <button type="button" onClick={() => moveDialog.current?.close()} aria-label="إغلاق" className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-900/5">
                 <Icon name="x" className="size-4" />
@@ -622,7 +637,7 @@ export function CatalogBoard({
               </datalist>
               <span className="block text-xs text-ink-500">التصنيف صفة المنتج: تنتقل كل ألوانه وسعاته معه.</span>
             </label>
-            <FormStatus state={moveForm.state} />
+            <FormStatus state={moveForm.state} pending={moveForm.pending} />
             <SubmitButton pending={moveForm.pending} pendingLabel="جارٍ النقل…">
               نقل
             </SubmitButton>

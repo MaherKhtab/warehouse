@@ -1,3 +1,4 @@
+import { zonedDay } from "@/core/time";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listClients, listStatements, previewCharges, type ChargeSheet } from "@/core/services/billing3pl";
@@ -47,8 +48,8 @@ async function BillingContent({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const [clients, statements, templates] = await Promise.all([listClients(ctx.db, ctx.tenant.id), listStatements(ctx.db, ctx.tenant.id), listTemplates(ctx.db, ctx.tenant.id)]);
   const now = new Date(requestTime());
-  const firstOfMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
-  const tomorrow = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const firstOfMonth = `${zonedDay(now).slice(0, 7)}-01`;
+  const tomorrow = zonedDay(new Date(now.getTime() + 86_400_000));
   const from = typeof sp.from === "string" && DATE_RE.test(sp.from) ? sp.from : firstOfMonth;
   const to = typeof sp.to === "string" && DATE_RE.test(sp.to) ? sp.to : tomorrow;
   const clientId = typeof sp.client === "string" ? sp.client : clients.find((c) => c.rates)?.id;

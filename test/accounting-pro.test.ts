@@ -1,5 +1,6 @@
 // الإصدار الاحترافي (0050): وضع الكاشير، الصناديق بالعملات وإعادة التقييم، الشيكات، التقسيط، عروض الأسعار،
 // الإقفال السنوي، وحارس فاتورة الشراء على أمر الاستلام. كل حالة تنتهي بدفاتر متوازنة ومخزون مطابق.
+import { zonedDay } from "../src/core/time";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DomainError } from "../src/core/db/errors";
 import { memberDatabase, withTenant } from "../src/core/db/tenant-context";
@@ -49,7 +50,7 @@ const rejectsWith = (p: Promise<unknown>, text: string) =>
   expect(p).rejects.toSatisfy((e: unknown) => e instanceof DomainError && e.message.includes(text));
 
 function day(offset: number): string {
-  return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  return zonedDay(new Date(Date.now() + offset * 86_400_000));
 }
 const today = day(0);
 

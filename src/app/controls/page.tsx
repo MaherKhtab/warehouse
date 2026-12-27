@@ -8,7 +8,7 @@ import { createItemHoldAction, releaseItemHoldAction, setCapacityAction, setLoca
 import { getFeatures, requireStore } from "@/server/auth/session";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
-import { Badge, Code, Qty, Stat, StatStrip, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, Stat, StatStrip, table, stackRows } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { FeatureLocked, LocationSelect, VariantSelect, formatDate } from "@/components/wms/common";
@@ -56,7 +56,7 @@ async function ControlsContent() {
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem] [&>*]:min-w-0">
         <Card title="المواقع: الإشغال والحجر" icon="locations" description="الحجر يمنع الصرف والنقل من الموقع في قاعدة البيانات نفسها">
           <div className={table.wrap}>
-            <table className={table.table}>
+            <table className={`stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th className={table.th}>الموقع</th>
@@ -67,7 +67,7 @@ async function ControlsContent() {
                 </tr>
               </thead>
               <tbody>
-                {occupancy.map((o) => (
+                {stackRows(occupancy.map((o) => (
                   <tr key={o.locationId} className={`${table.row} ${o.onHold ? "bg-violet-50/50" : ""}`}>
                     <td className={table.td}>
                       <Code>{o.path}</Code>
@@ -91,7 +91,7 @@ async function ControlsContent() {
                       </td>
                     ) : null}
                   </tr>
-                ))}
+                )), ["الموقع", "الكمية / السعة", "الإشغال", "الحالة", ""])}
               </tbody>
             </table>
           </div>

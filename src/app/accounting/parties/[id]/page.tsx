@@ -93,7 +93,7 @@ async function StatementContent({ params }: { params: Promise<{ id: string }> })
                 <td className={`${table.td} ltr-value`}>{i.date}</td>
                 <td className={`${table.td} ltr-value`}>
                   {i.dueDate}
-                  {i.dueDate && i.dueDate < new Date().toISOString().slice(0, 10) ? <Badge tone="rose">متأخرة</Badge> : null}
+                  {i.dueDate && i.dueDate < today(settings.timezone) ? <Badge tone="rose">متأخرة</Badge> : null}
                 </td>
                 <td className={table.td}>
                   <Amount value={i.total} decimals={d} />

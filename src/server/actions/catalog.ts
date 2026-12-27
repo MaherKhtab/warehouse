@@ -4,11 +4,95 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { normalizeCategory } from "@/core/catalog-board";
 import { isSectorId } from "@/core/presets";
-import { createProductTemplate, createProductVariant, createVariantMatrix, setReorderPoint } from "@/core/services/catalog";
+import {
+  createProduct,
+  createProductTemplate,
+  createProductVariant,
+  createVariantMatrix,
+  removeProduct,
+  restoreProduct,
+  setReorderPoint,
+  updateProductTemplate,
+  updateProductVariant,
+} from "@/core/services/catalog";
+import { count } from "@/lib/arabic";
 import { parseAmount } from "@/core/usd-pricing";
 import type { ActionState } from "@/lib/action-state";
 import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireStore } from "../auth/session";
+
+/** ما يعرض الأصناف يتحدث كله: القائمة، المخزون، نقطة البيع، والملصقات. */
+function refreshCatalog(templateId?: string): void {
+  if (templateId) revalidatePath(`/catalog/${templateId}`);
+  revalidatePath("/catalog", "layout");
+  revalidatePath("/stock");
+  revalidatePath("/labels");
+  revalidatePath("/accounting", "layout");
+}
+
+/** تعديل الصنف: الاسم والفئة والعلامة والسعر والتكلفة. */
+export async function updateTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireStore("manager");
+    const templateId = text(fd, "templateId");
+    const t = await updateProductTemplate(ctx.db, ctx.tenant.id, templateId, {
+      name: text(fd, "name"),
+      category: normalizeCategory(optionalText(fd, "category")),
+      brand: optionalText(fd, "brand") ?? null,
+      basePrice: text(fd, "basePrice") || 0,
+      baseCost: text(fd, "baseCost") || 0,
+    });
+    refreshCatalog(templateId);
+    return ok(`حُفظ «${t.name}»`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+/** تعديل نسخة: الرمز والاسم والباركود والسعر والتكلفة. */
+export async function updateVariantAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireStore("manager");
+    const templateId = text(fd, "templateId");
+    const v = await updateProductVariant(ctx.db, ctx.tenant.id, text(fd, "variantId"), {
+      sku: text(fd, "sku"),
+      name: optionalText(fd, "name") ?? null,
+      barcode: optionalText(fd, "barcode") ?? null,
+      price: optionalText(fd, "price") ?? null,
+      cost: optionalText(fd, "cost") ?? null,
+    });
+    refreshCatalog(templateId);
+    return ok(`حُفظ ${v.sku}`);
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+export async function removeTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let result: "deleted" | "archived";
+  const templateId = text(fd, "templateId");
+  try {
+    const ctx = await requireStore("manager");
+    result = await removeProduct(ctx.db, ctx.tenant.id, templateId);
+    refreshCatalog(templateId);
+  } catch (error) {
+    return toErrorState(error);
+  }
+  if (result === "deleted") redirect("/catalog");
+  return ok("أُوقف الصنف: اختفى من البيع والقوائم، وبقي سجله في الحركات والفواتير");
+}
+
+export async function restoreTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requireStore("manager");
+    const templateId = text(fd, "templateId");
+    await restoreProduct(ctx.db, ctx.tenant.id, templateId);
+    refreshCatalog(templateId);
+    return ok("عاد الصنف إلى البيع والقوائم");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
 
 export async function createTemplateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   let templateId: string;
@@ -19,7 +103,7 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
     const name = text(fd, "name");
     if (!name) return fail("الاسم مطلوب", [{ key: "name", message: "مطلوب" }]);
 
-    const template = await createProductTemplate(ctx.db, ctx.tenant.id, {
+    const input = {
       sector,
       name,
       // «المطبخ/أدوات التقطيع» أو «المطبخ > ...» → الصيغة الموحّدة «المطبخ › أدوات التقطيع»
@@ -34,8 +118,19 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
       isKit: fd.get("isKit") === "on",
       attributes: jsonObject(fd, "attributes"),
       custom: jsonObject(fd, "custom"),
-    });
-    revalidatePath("/catalog");
+    };
+    // الافتراضي: صنف جاهز للبيع والاستلام فوراً بنسخته الأولى. ومن له ألوان أو مقاسات يضيفها من صفحة الصنف
+    const template =
+      fd.get("later") === "on"
+        ? await createProductTemplate(ctx.db, ctx.tenant.id, input)
+        : (
+            await createProduct(ctx.db, ctx.tenant.id, input, {
+              sku: optionalText(fd, "sku"),
+              barcode: optionalText(fd, "barcode"),
+              attributes: Object.fromEntries((["color", "capacity"] as const).flatMap((k) => (optionalText(fd, `first.${k}`) ? [[k, text(fd, `first.${k}`)]] : []))),
+            })
+          ).template;
+    refreshCatalog();
     templateId = template.id;
   } catch (error) {
     return toErrorState(error);
@@ -61,7 +156,7 @@ export async function createVariantAction(_prev: ActionState, fd: FormData): Pro
       attributes: jsonObject(fd, "attributes"),
       custom: jsonObject(fd, "custom"),
     });
-    revalidatePath(`/catalog/${templateId}`);
+    refreshCatalog(templateId);
     return ok(`تمت إضافة ${variant.sku}`);
   } catch (error) {
     return toErrorState(error);
@@ -79,7 +174,8 @@ export async function createMatrixAction(_prev: ActionState, fd: FormData): Prom
     }
     const created = await createVariantMatrix(ctx.db, ctx.tenant.id, templateId, text(fd, "baseSku"), axisValues, jsonObject(fd, "custom"));
     revalidatePath(`/catalog/${templateId}`);
-    return ok(`تم إنشاء ${created.length} نسخة`);
+    refreshCatalog(templateId);
+    return ok(`أُنشئ: ${count(created.length, "variant")}`);
   } catch (error) {
     return toErrorState(error);
   }

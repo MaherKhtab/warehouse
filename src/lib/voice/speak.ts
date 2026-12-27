@@ -1,6 +1,8 @@
 "use client";
 // قراءة نص بالعربية بصوت المتصفح (speechSynthesis) — بلا خادم. يختار صوتاً عربياً إن وُجد.
 
+import { isMuted } from "@/lib/sound";
+
 let cached: SpeechSynthesisVoice | null | undefined;
 
 function arabicVoice(): SpeechSynthesisVoice | null {
@@ -15,8 +17,13 @@ export function canSpeak(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
+/** الجهاز ينطق الآن؟ يُنتظر حتى يسكت قبل فتح الميكروفون، فلا يسمع نفسه. */
+export function isSpeaking(): boolean {
+  return canSpeak() && window.speechSynthesis.speaking;
+}
+
 export function speak(text: string): void {
-  if (!canSpeak()) return;
+  if (!canSpeak() || !text || isMuted()) return; // زر كتم الصوت في الأعلى يسكت النطق أيضاً
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);

@@ -1,6 +1,6 @@
 // مكونات عرض موحّدة بهوية "المستودع" (Server-safe): شارات، أرقام، جداول، صور رمزية، وبطاقات مؤشرات.
 // قاعدة الألوان (DESIGN.md): الذهبي للفعل ولون الموقع للتمييز؛ بقية الألوان دلالية (وارد/صادر/جرد/تجميع/خطأ).
-import type { ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { CountUp } from "@/components/motion/CountUp";
 import { Icon, type IconName } from "@/components/shell/icons";
 
@@ -29,7 +29,7 @@ export function Badge({ tone = "neutral", children, dot = false }: { tone?: Tone
 export function Code({ children, muted = false }: { children: ReactNode; muted?: boolean }) {
   return (
     <span
-      className={`ltr-value inline-block rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+      className={`ltr-value inline-block max-w-full break-all rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
         muted ? "text-ink-500" : "bg-ink-100 text-ink-800"
       }`}
     >
@@ -97,11 +97,11 @@ export function Stat({
         </span>
       ) : null}
       <div className="min-w-0">
-        <p className="truncate text-xs text-ink-500">{label}</p>
-        <p className="ltr-value mt-0.5 text-xl font-bold tabular-nums text-ink-900">
+        <p className="text-xs leading-snug text-ink-500">{label}</p>
+        <p className="ltr-value mt-0.5 text-lg font-bold tabular-nums text-ink-900 [overflow-wrap:anywhere] sm:text-xl">
           {typeof value === "number" ? <CountUp value={value}>{value}</CountUp> : value}
         </p>
-        {hint ? <p className="mt-0.5 truncate text-[11px] text-ink-500">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-[11px] leading-snug text-ink-500">{hint}</p> : null}
       </div>
     </div>
   );
@@ -126,20 +126,38 @@ export const table = {
   td: "px-5 py-2.5 align-middle",
 } as const;
 
+/**
+ * صفوف جدول يعرف كل عمود فيها اسمه: على الهاتف يصير الصف بطاقة (.stack-table في globals.css) تعرض كل خانة بعنوانها،
+ * فلا يُقص عمود ولا يحتاج المستخدم إلى تمرير جانبي. الأدوار الصريحة تُبقيه جدولاً لقارئ الشاشة.
+ */
+export function stackRows(children: ReactNode, head: readonly ReactNode[]): ReactNode {
+  return Children.map(children, (row) => {
+    if (!isValidElement<{ children?: ReactNode }>(row)) return row;
+    if (row.type !== "tr") return row.props.children && typeof row.type === "symbol" ? stackRows(row.props.children, head) : row;
+    let column = 0;
+    return cloneElement(row as ReactElement<Record<string, unknown>>, { role: "row" }, ...Children.map(row.props.children, (cell) => {
+      if (!isValidElement<{ colSpan?: number }>(cell) || (cell.type !== "td" && cell.type !== "th")) return cell;
+      const name = head[column];
+      column += cell.props.colSpan ?? 1;
+      return cloneElement(cell as ReactElement<Record<string, unknown>>, { role: cell.type === "th" ? "rowheader" : "cell", ...(typeof name === "string" && name ? { "data-label": name } : {}) });
+    }) ?? []);
+  });
+}
+
 export function DataTable({ head, children, label }: { head: readonly ReactNode[]; children: ReactNode; label?: string }) {
   return (
     <div className={table.wrap}>
-      <table className={table.table} aria-label={label}>
-        <thead className={table.head}>
-          <tr>
+      <table className={`stack-table ${table.table}`} aria-label={label} role="table">
+        <thead className={table.head} role="rowgroup">
+          <tr role="row">
             {head.map((h, i) => (
-              <th key={i} scope="col" className={table.th}>
+              <th key={i} scope="col" role="columnheader" className={table.th}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody role="rowgroup">{stackRows(children, head)}</tbody>
       </table>
     </div>
   );

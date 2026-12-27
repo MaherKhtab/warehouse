@@ -1,7 +1,8 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { COMMON_CURRENCIES } from "@/core/accounting/currency";
+import { COMMON_CURRENCIES, currencyName, currencyShort } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, UI_LEVELS } from "@/core/accounting/types";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { INVOICE_KIND_LABELS, listInvoices } from "@/core/services/accounting/documents";
@@ -41,10 +42,10 @@ async function Overview() {
   ]);
   const overdueInst = due.filter((x) => x.state === "overdue");
   const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
-    ...(overdueInst.length ? [{ tone: "rose" as const, text: `${overdueInst.length} قسط متأخر بمبلغ ${overdueInst.reduce((x, i) => x + Number(i.remaining), 0).toLocaleString("en-US")}`, href: "/accounting/installments" }] : []),
-    ...(cheques.overdue ? [{ tone: "rose" as const, text: `${cheques.overdue} شيك تجاوز استحقاقه ولم يُحسم`, href: "/accounting/cheques" }] : []),
-    ...(cheques.dueThisWeek ? [{ tone: "amber" as const, text: `${cheques.dueThisWeek} شيك يستحق خلال أسبوع`, href: "/accounting/cheques" }] : []),
-    ...(due.length - overdueInst.length > 0 ? [{ tone: "sky" as const, text: `${due.length - overdueInst.length} قسط يستحق خلال أسبوع`, href: "/accounting/installments" }] : []),
+    ...(overdueInst.length ? [{ tone: "rose" as const, text: `أقساط متأخرة: ${count(overdueInst.length, "installment")} بمبلغ ${overdueInst.reduce((x, i) => x + Number(i.remaining), 0).toLocaleString("en-US")}`, href: "/accounting/installments" }] : []),
+    ...(cheques.overdue ? [{ tone: "rose" as const, text: `شيكات تجاوزت استحقاقها ولم تُحسم: ${count(cheques.overdue, "cheque")}`, href: "/accounting/cheques" }] : []),
+    ...(cheques.dueThisWeek ? [{ tone: "amber" as const, text: `شيكات تستحق خلال أسبوع: ${count(cheques.dueThisWeek, "cheque")}`, href: "/accounting/cheques" }] : []),
+    ...(due.length - overdueInst.length > 0 ? [{ tone: "sky" as const, text: `أقساط تستحق خلال أسبوع: ${count(due.length - overdueInst.length, "installment")}`, href: "/accounting/installments" }] : []),
   ];
   const byKey = (k: string) => accounts.find((a) => a.systemKey === k)?.balance ?? "0";
   const cash = accounts.filter((a) => a.cashKind).reduce((x, a) => x + Number(a.balance), 0);
@@ -83,7 +84,7 @@ async function Overview() {
           </Card>
         ) : (
           <Notice tone="info" title="بانتظار تفعيل المالك">
-            يمكنك استخدام المحاسبة الآن؛ يؤكد المالك العملة الأساسية ({settings.baseCurrency}) عند التفعيل.
+            يمكنك استخدام المحاسبة الآن؛ يؤكد المالك العملة الأساسية ({currencyName(settings.baseCurrency)}) عند التفعيل.
           </Notice>
         )
       ) : null}
@@ -91,7 +92,7 @@ async function Overview() {
       <section aria-label="ملخص الحسابات" className="rounded-[var(--radius-4xl)] bg-night p-4 shadow-card sm:p-8">
         <LiveFlow
           model={moneyFlow({
-            currency: settings.baseCurrency,
+            currency: currencyShort(settings.baseCurrency),
             decimals: d,
             cash,
             netSales: Number(month.netSales),
@@ -105,8 +106,8 @@ async function Overview() {
           className="mx-auto max-w-[46rem]"
           caption="مال المحل: ما يدخل وما يخرج وما في الصناديق"
           stamp={[
-            `${Number(month.netProfit) < 0 ? "خسارة" : "ربح"} هذا الشهر ${isolate(`${Math.abs(Number(month.netProfit)).toLocaleString("en-US", { maximumFractionDigits: d })} ${settings.baseCurrency}`)}`,
-            ...boxes.filter((b) => b.isActive && b.currency && Number(b.foreignBalance) !== 0).map((b) => `في ${b.name} ${isolate(`${Number(b.foreignBalance).toLocaleString("en-US")} ${b.currency}`)}`),
+            `${Number(month.netProfit) < 0 ? "خسارة" : "ربح"} هذا الشهر ${isolate(`${Math.abs(Number(month.netProfit)).toLocaleString("en-US", { maximumFractionDigits: d })} ${currencyShort(settings.baseCurrency)}`)}`,
+            ...boxes.filter((b) => b.isActive && b.currency && Number(b.foreignBalance) !== 0).map((b) => `في ${b.name} ${isolate(`${Number(b.foreignBalance).toLocaleString("en-US")} ${currencyShort(b.currency!)}`)}`),
           ].join(" · ")}
         />
       </section>
@@ -165,7 +166,7 @@ async function Overview() {
         {recent.length === 0 ? (
           <EmptyState icon="receipt">لا فواتير بعد. ابدأ بفاتورة شراء أو بيع.</EmptyState>
         ) : (
-          <DataTable head={["الرقم", "النوع", "الطرف", "التاريخ", "المبلغ", "المتبقي"]} label="آخر الفواتير">
+          <DataTable head={["الرقم", "النوع", "الاسم", "التاريخ", "المبلغ", "المتبقي"]} label="آخر الفواتير">
             {recent.map((i) => (
               <tr key={i.id} className={table.row}>
                 <td className={table.td}>

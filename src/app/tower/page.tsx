@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -31,7 +32,7 @@ async function TowerContent() {
   const lowFaces = rules.filter((r) => r.low && !r.openTask);
   const attention = [
     ...stalled.map((s) => ({ key: `stall-${s.key}`, text: `${STATION_TEXT[s.key].label}: طابور ${fmt(s.value)} بلا أي تدفق خلال ${DAYS} أيام`, href: STATION_TEXT[s.key].href, tone: "amber" as const })),
-    ...(figures.lateTrucks ? [{ key: "late", text: `${figures.lateTrucks} شاحنة تأخرت عن موعدها أكثر من 15 دقيقة`, href: "/yard", tone: "rose" as const }] : []),
+    ...(figures.lateTrucks ? [{ key: "late", text: `شاحنات تأخرت أكثر من 15 دقيقة: ${count(figures.lateTrucks, "truck")}`, href: "/yard", tone: "rose" as const }] : []),
     ...(lowFaces.length ? [{ key: "low", text: `${lowFaces.length} رف تجهيز تحت حده الأدنى بلا مهمة تعبئة`, href: "/tasks", tone: "amber" as const }] : []),
   ];
 

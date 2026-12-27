@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getSlottingPlan } from "@/core/services/tasks";
@@ -36,8 +37,8 @@ async function SlottingContent() {
               <li key={`${m.variantId}-${m.fromLocationId}`} className="space-y-2 rounded-2xl bg-paper p-3 ring-1 ring-ink-900/10">
                 <div className="flex flex-wrap items-center gap-2">
                   <Code muted>{m.sku}</Code>
-                  <span className="min-w-0 flex-1 truncate text-sm">{m.name}</span>
-                  <Badge tone="brand">{m.velocity} سطر صرف</Badge>
+                  <span className="min-w-0 flex-1 basis-44 truncate text-sm">{m.name}</span>
+                  <Badge tone="brand">{count(m.velocity, "pickLine")}</Badge>
                   <ActionButton
                     action={scheduleSlottingAction}
                     fields={{ variantId: m.variantId, fromLocationId: m.fromLocationId, toLocationId: m.toLocationId, quantity: String(m.quantity), lotCode: m.lotCode ?? "" }}
@@ -72,7 +73,7 @@ async function SlottingContent() {
 export default function SlottingPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="locations" title="تحسين مواقع الأصناف (Slotting)" description="الأصناف الأكثر صرفاً تستحق الرفوف الأولى في مسار التجهيز: مشي أقل لكل طلب." />
+      <PageHeader icon="locations" title="تحسين مواقع الأصناف" description="الأصناف الأكثر صرفاً تستحق الرفوف الأولى في مسار التجهيز: مشي أقل لكل طلب." />
       <Suspense fallback={<Loading variant="list" />}>
         <SlottingContent />
       </Suspense>

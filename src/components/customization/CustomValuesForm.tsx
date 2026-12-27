@@ -59,7 +59,7 @@ export function CustomValuesForm({
         ))}
       </div>
       <input type="hidden" name="custom" value={JSON.stringify(values)} />
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending}>حفظ الخانات</SubmitButton>
     </form>
   );

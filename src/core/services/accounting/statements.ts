@@ -183,6 +183,7 @@ export async function cashMovement(db: Database, tenantId: string, opts: { from?
 export interface ItemProfit {
   variantId: string;
   sku: string;
+  name: string;
   quantity: string;
   netSales: string;
   costOfSales: string;
@@ -195,19 +196,20 @@ export interface ItemProfit {
 export async function itemProfitability(db: Database, tenantId: string, opts: { from?: string; to?: string } = {}): Promise<ItemProfit[]> {
   const { from, to } = range(opts.from, opts.to);
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<{ variant_id: string; sku: string; qty: string; sales: string; cost: string }>(
-      `SELECT l.variant_id, v.sku,
+    const { rows } = await tx.query<{ variant_id: string; sku: string; name: string; qty: string; sales: string; cost: string }>(
+      `SELECT l.variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS name,
               sum(CASE WHEN i.kind = 'sale' THEN l.quantity ELSE -l.quantity END)::text AS qty,
               sum(CASE WHEN i.kind = 'sale' THEN l.net_amount ELSE -l.net_amount END)::text AS sales,
               sum(CASE WHEN i.kind = 'sale' THEN coalesce(s.amount, 0) ELSE -coalesce(s.amount, 0) END)::text AS cost
          FROM acc_invoice_lines l
          JOIN acc_invoices i ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id
          JOIN product_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
+         JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
          LEFT JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.idempotency_key = 'acc-inv:' || l.id
          LEFT JOIN acc_stock_valuations s ON s.tenant_id = m.tenant_id AND s.movement_id = m.id
         WHERE i.kind IN ('sale', 'sale_return')
           AND ($1::date IS NULL OR i.invoice_date >= $1::date) AND ($2::date IS NULL OR i.invoice_date <= $2::date)
-        GROUP BY l.variant_id, v.sku
+        GROUP BY l.variant_id, v.sku, t.name, v.name
         ORDER BY sum(CASE WHEN i.kind = 'sale' THEN l.net_amount ELSE -l.net_amount END) DESC`,
       [from, to],
     );
@@ -219,7 +221,7 @@ export async function itemProfitability(db: Database, tenantId: string, opts: { 
       // النسبة المئوية بمقياس 4: (الربح ÷ المبيعات) × 100 × 10^4، ثم تُعرض بخانتين
       const margin = sales === zero ? null : formatMoney((profit * BigInt(1_000_000)) / sales, 2);
       return {
-        variantId: r.variant_id, sku: r.sku, quantity: formatMoney(parseMoney(r.qty)),
+        variantId: r.variant_id, sku: r.sku, name: r.name, quantity: formatMoney(parseMoney(r.qty)),
         netSales: formatMoney(sales), costOfSales: formatMoney(cost), grossProfit: formatMoney(profit),
         marginPercent: margin,
       };
@@ -260,19 +262,21 @@ export async function inventoryByBranch(db: Database, tenantId: string, asOf?: s
 export interface UncostedItem {
   variantId: string;
   sku: string;
+  name: string;
   quantity: string;
 }
 
 /** أصناف في المخزون بلا قيمة (لا تكلفة في الحركة ولا في الكتالوج) — تُصحَّح بإدخال تكلفتها. */
 export async function uncostedItems(db: Database, tenantId: string): Promise<UncostedItem[]> {
   return withTenant(db, tenantId, async (tx) => {
-    const { rows } = await tx.query<{ variant_id: string; sku: string; quantity: string }>(
-      `SELECT c.variant_id, v.sku, c.quantity::text AS quantity
+    const { rows } = await tx.query<{ variant_id: string; sku: string; name: string; quantity: string }>(
+      `SELECT c.variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS name, c.quantity::text AS quantity
          FROM acc_item_costs c JOIN product_variants v ON v.tenant_id = c.tenant_id AND v.id = c.variant_id
+         JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
         WHERE c.quantity > 0 AND c.value <= 0
         ORDER BY v.sku`,
     );
-    return rows.map((r) => ({ variantId: r.variant_id, sku: r.sku, quantity: r.quantity }));
+    return rows.map((r) => ({ variantId: r.variant_id, sku: r.sku, name: r.name, quantity: r.quantity }));
   });
 }
 

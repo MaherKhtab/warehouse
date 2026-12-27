@@ -54,6 +54,8 @@ export interface InvoiceLine {
   lineNo: number;
   variantId: string;
   sku: string;
+  /** اسم الصنف كما يقرؤه الزبون (الصنف + النسخة). */
+  name: string;
   quantity: string;
   unitPrice: string;
   taxRate: string;
@@ -146,11 +148,49 @@ export async function postInvoice(db: Database, tenantId: string, input: Invoice
     lines,
   };
   return withTenant(db, tenantId, async (tx) => {
+    if (doc.kind === "sale" && doc.location_id) await gatherStock(tx, tenantId, doc.location_id, doc.idempotency_key, lines);
     const { rows } = await tx.query<{ id: string }>("SELECT app.acc_post_invoice($1::jsonb) AS id", [JSON.stringify(doc)]);
     const invoice = await readInvoice(tx, rows[0]!.id);
     if (!invoice) throw new DomainError("NOT_FOUND", "تعذر ترحيل الفاتورة");
     return invoice;
   });
+}
+
+/**
+ * البضاعة على أكثر من رف في المكان نفسه: يُنقل النقص إلى موقع البيع بحركة نقل ظاهرة في الدفتر، ضمن معاملة الفاتورة نفسها.
+ * بدونها يُرفض البيع «الرصيد غير كافٍ» والصنف على الرف المجاور. لا يشمل المتتبَّع بتشغيلة أو رقم، ولا فرعاً آخر.
+ */
+async function gatherStock(tx: SqlClient, tenantId: string, locationId: string, key: string | null, lines: readonly { variant_id: string | null; quantity: string | null }[]): Promise<void> {
+  if (key && (await tx.query("SELECT 1 FROM acc_invoices WHERE idempotency_key = $1", [key])).rows.length) return; // إعادة إرسال لفاتورة سُجّلت
+  const need = new Map<string, number>();
+  for (const l of lines) if (l.variant_id) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + Number(l.quantity));
+  for (const [variant, wanted] of need) {
+    const { rows } = await tx.query<{ location_id: string; quantity: string }>(
+      `SELECT s.location_id, s.quantity::text AS quantity
+         FROM stock_items s
+         JOIN stock_locations l ON l.tenant_id = s.tenant_id AND l.id = s.location_id AND NOT l.is_virtual AND NOT l.on_hold
+         JOIN stock_locations here ON here.tenant_id = s.tenant_id AND here.id = $2
+         JOIN product_variants v ON v.tenant_id = s.tenant_id AND v.id = s.variant_id
+         JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id AND NOT t.track_lot AND NOT t.track_serial
+        WHERE s.variant_id = $1 AND s.quantity > 0 AND split_part(l.path, '/', 1) = split_part(here.path, '/', 1)
+        ORDER BY s.quantity DESC`,
+      [variant, locationId],
+    );
+    const have = Number(rows.find((r) => r.location_id === locationId)?.quantity ?? 0);
+    let short = Math.round((wanted - have) * 1e4) / 1e4;
+    const others = rows.filter((r) => r.location_id !== locationId);
+    if (short <= 0 || others.reduce((s, r) => s + Number(r.quantity), 0) < short) continue; // يكفي، أو لا يكفي أصلاً: القرار لقاعدة البيانات
+    for (const o of others) {
+      if (short <= 0) break;
+      const take = Math.min(short, Number(o.quantity));
+      await tx.query(
+        `INSERT INTO stock_movements (tenant_id, movement_type, variant_id, from_location_id, to_location_id, quantity, note)
+         VALUES ($1, 'transfer', $2, $3, $4, $5::numeric, 'نقل تلقائي إلى موقع البيع')`,
+        [tenantId, variant, o.location_id, locationId, take.toFixed(4)],
+      );
+      short = Math.round((short - take) * 1e4) / 1e4;
+    }
+  }
 }
 
 async function readInvoice(tx: SqlClient, id: string): Promise<Invoice | null> {
@@ -172,15 +212,16 @@ async function readInvoice(tx: SqlClient, id: string): Promise<Invoice | null> {
   const r = rows[0];
   if (!r) return null;
   const lines = await tx.query<{
-    id: string; line_no: number; variant_id: string; sku: string; quantity: string; unit_price: string; tax_rate: string;
+    id: string; line_no: number; variant_id: string; sku: string; name: string; quantity: string; unit_price: string; tax_rate: string;
     price_includes_tax: boolean; gross_amount: string; discount: string; net_amount: string; tax_amount: string;
     line_total: string; original_line_id: string | null;
   }>(
-    `SELECT l.id, l.line_no, l.variant_id, v.sku, l.quantity::text AS quantity, l.unit_price::text AS unit_price,
+    `SELECT l.id, l.line_no, l.variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS name, l.quantity::text AS quantity, l.unit_price::text AS unit_price,
             l.tax_rate::text AS tax_rate, l.price_includes_tax, l.gross_amount::text AS gross_amount,
             (l.line_discount + l.invoice_discount)::text AS discount, l.net_amount::text AS net_amount,
             l.tax_amount::text AS tax_amount, l.line_total::text AS line_total, l.original_line_id
        FROM acc_invoice_lines l JOIN product_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
+       JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
       WHERE l.invoice_id = $1 ORDER BY l.line_no`,
     [id],
   );
@@ -209,6 +250,7 @@ async function readInvoice(tx: SqlClient, id: string): Promise<Invoice | null> {
       lineNo: Number(l.line_no),
       variantId: l.variant_id,
       sku: l.sku,
+      name: l.name,
       quantity: l.quantity,
       unitPrice: l.unit_price,
       taxRate: l.tax_rate,
@@ -235,6 +277,7 @@ export interface InvoiceSummary {
   date: string;
   dueDate: string | null;
   paymentMode: PaymentMode;
+  partyId: string | null;
   partyName: string | null;
   total: string;
   openAmount: string;
@@ -249,11 +292,11 @@ export async function listInvoices(
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string; kind: InvoiceKind; display_number: string; invoice_date: string; due_date: string | null;
-      payment_mode: PaymentMode; party_name: string | null; total: string; open_amount: string;
+      payment_mode: PaymentMode; party_id: string | null; party_name: string | null; total: string; open_amount: string;
     }>(
       `SELECT * FROM (
          SELECT i.id, i.kind, i.display_number, i.invoice_date::text AS invoice_date, i.due_date::text AS due_date, i.payment_mode,
-                p.name AS party_name, i.total::text AS total, app.acc_invoice_open_amount(i.id) AS open_num,
+                i.party_id, p.name AS party_name, i.total::text AS total, app.acc_invoice_open_amount(i.id) AS open_num,
                 app.acc_invoice_open_amount(i.id)::text AS open_amount, i.number
            FROM acc_invoices i LEFT JOIN acc_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
           WHERE ($1::text IS NULL OR i.kind = $1) AND ($2::uuid IS NULL OR i.party_id = $2)
@@ -265,7 +308,7 @@ export async function listInvoices(
     );
     return rows.map((r) => ({
       id: r.id, kind: r.kind, displayNumber: r.display_number, date: r.invoice_date, dueDate: r.due_date,
-      paymentMode: r.payment_mode, partyName: r.party_name, total: r.total, openAmount: r.open_amount,
+      paymentMode: r.payment_mode, partyId: r.party_id, partyName: r.party_name, total: r.total, openAmount: r.open_amount,
     }));
   });
 }
@@ -522,5 +565,18 @@ export async function listVouchers(db: Database, tenantId: string, filter: { par
       id: r.id, kind: r.kind, displayNumber: r.display_number, date: r.voucher_date, counterparty: r.counterparty,
       cashAccountName: r.cash_name, amount: r.amount, currency: r.currency, amountCurrency: r.amount_currency, memo: r.memo,
     }));
+  });
+}
+
+/** آخر سعر شراء لكل صنف: يُقترح في فاتورة الشراء الجديدة فلا يُكتب من الذاكرة. */
+export async function lastPurchasePrices(db: Database, tenantId: string): Promise<Map<string, string>> {
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{ variant_id: string; unit_price: string }>(
+      `SELECT DISTINCT ON (l.variant_id) l.variant_id, trim_scale(l.unit_price)::text AS unit_price
+         FROM acc_invoice_lines l JOIN acc_invoices i ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id
+        WHERE i.kind = 'purchase'
+        ORDER BY l.variant_id, i.posted_at DESC`,
+    );
+    return new Map(rows.map((r) => [r.variant_id, r.unit_price]));
   });
 }

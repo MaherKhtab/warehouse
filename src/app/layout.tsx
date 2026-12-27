@@ -18,6 +18,8 @@ import { getFeatures, getSession, getStoreContext, getTrialLock, isPlatformAdmin
 import type { FeatureId } from "@/core/features";
 import { displayArabic, displayLatin, plexArabic, plexLatin } from "./fonts";
 import { MotionRuntime } from "@/components/motion/MotionRuntime";
+import { SectionKeeper } from "@/components/shell/SectionKeeper";
+import { NumericInputs } from "@/components/ui/NumericInputs";
 import { SectionSwitch } from "@/components/shell/SectionSwitch";
 import { BottomTabs } from "@/components/shell/BottomTabs";
 import { TrialBanner } from "@/components/shell/TrialBanner";
@@ -373,7 +375,7 @@ async function TopBar() {
   return (
     <header className="no-print sticky top-0 z-30 border-b border-ink-900/5 bg-canvas/80 backdrop-blur">
       <ServiceWorkerRegistrar scope={offlineScope} warm={offlineWarm} />
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-6">
         {items ? (
           <MobileNav
             items={items}
@@ -387,13 +389,14 @@ async function TopBar() {
             }
           />
         ) : null}
-        <Link href="/" className="flex items-center gap-2 lg:hidden">
+        <Link href="/" aria-label={`${EDITION.name} — الصفحة الرئيسية`} className="flex items-center gap-2 lg:hidden">
           <BrandMark className="size-8" />
         </Link>
-        <span className="ms-auto flex items-center gap-2 sm:gap-3">
+        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
           {ctx ? <SyncIndicator userId={session.user.id} tenantId={ctx.tenant.id} /> : null}
           {ctx && items ? (
             <VoiceAssistant
+              storeId={ctx.tenant.id}
               pages={[
                 ...items.map((i) => ({ href: i.href, label: i.label })),
                 ...(items.some((i) => i.href === "/accounting") ? ACCOUNTING_PAGES : []),
@@ -416,7 +419,7 @@ async function TopBar() {
               {ctx ? `${ctx.tenant.name} · ${ROLE_LABELS[ctx.role]}` : `اختر ${TERMS.placeAcc}`}
             </Link>
           )}
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 max-sm:hidden">
             <span
               className="flex size-8 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600"
               aria-hidden="true"
@@ -426,12 +429,12 @@ async function TopBar() {
             <span className="hidden text-sm text-ink-700 md:inline">{session.user.name}</span>
           </span>
           <form action={signOutAction}>
-            <button className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs text-ink-600 transition-colors hover:bg-rose-50 hover:text-rose-700">
+            <button className="flex items-center gap-1.5 rounded-xl px-2 py-2 text-xs text-ink-600 transition-colors hover:bg-rose-50 hover:text-rose-700">
               <Icon name="logout" className="size-4" />
               <span className="max-sm:sr-only">خروج</span>
             </button>
           </form>
-        </span>
+        </div>
       </div>
     </header>
   );
@@ -445,6 +448,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Suspense fallback={null}>
           <MotionRuntime />
         </Suspense>
+        <SectionKeeper />
+        <NumericInputs />
         <div className="app-frame flex min-h-screen">
           <Suspense fallback={null}>
             <Sidebar />

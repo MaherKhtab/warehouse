@@ -1,5 +1,6 @@
 "use client";
 // محرر مصفوفة النسخ (مقاس × لون...) مع معاينة الرموز. يُستخدم للمعاينة في التهيئة وداخل نموذج الإنشاء.
+import { count } from "@/lib/arabic";
 import { useState } from "react";
 import { buildVariantMatrix, type SectorPreset } from "@/core/presets";
 import { inputClass } from "@/components/ui/form";
@@ -84,7 +85,7 @@ export function MatrixEditor({ preset, defaultBaseSku = "MDL01", formNames }: Pr
           </tbody>
         </table>
       )}
-      <p className="text-xs text-ink-500">{rows.length} نسخة — تُنشأ كلها في معاملة واحدة (كلها أو لا شيء).</p>
+      <p className="text-xs text-ink-500">{count(rows.length, "variant")} — تُنشأ كلها في معاملة واحدة (كلها أو لا شيء).</p>
     </div>
   );
 }

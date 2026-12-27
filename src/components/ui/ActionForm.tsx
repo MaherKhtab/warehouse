@@ -40,7 +40,7 @@ export function ActionForm({
       </div>
       {/* تأكيد الأثر: إعادة الإرسال تحمل بصمة التحذيرات المعروضة (أي تعديل آخر يعيد التحذير) */}
       {state.status === "confirm" ? <input type="hidden" name="confirmToken" value={state.token} /> : null}
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel={pendingLabel}>
         {state.status === "confirm" ? "تأكيد رغم التحذير" : submitLabel}
       </SubmitButton>
@@ -86,7 +86,7 @@ export function ActionButton({
       <button disabled={pending} className={btn(state.status === "confirm" ? "danger" : variant, size)}>
         {pending ? "…" : state.status === "confirm" ? "تأكيد رغم التحذير" : label}
       </button>
-      {state.status === "error" ? (
+      {state.status === "error" && !pending ? (
         <span role="alert" className="shake inline-block text-xs text-rose-700">
           {state.message}
         </span>

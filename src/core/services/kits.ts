@@ -32,7 +32,7 @@ export async function listKitComponents(db: Database, tenantId: string, kitVaria
   assertUuid(kitVariantId, "kitVariantId");
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{ component_variant_id: string; sku: string; label: string; unit: string; quantity: string }>(
-      `SELECT kc.component_variant_id, v.sku, coalesce(v.name, t.name) AS label, t.unit, kc.quantity::text AS quantity
+      `SELECT kc.component_variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, t.unit, kc.quantity::text AS quantity
          FROM kit_components kc
          JOIN product_variants v ON v.tenant_id = kc.tenant_id AND v.id = kc.component_variant_id
          JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
@@ -54,7 +54,7 @@ export async function listKitComponents(db: Database, tenantId: string, kitVaria
 export async function listKitCandidates(db: Database, tenantId: string): Promise<KitCandidate[]> {
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{ id: string; sku: string; label: string; unit: string; allow_fractional: boolean }>(
-      `SELECT v.id, v.sku, coalesce(v.name, t.name) AS label, t.unit, t.allow_fractional
+      `SELECT v.id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, t.unit, t.allow_fractional
          FROM product_variants v
          JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
         WHERE NOT t.is_kit AND NOT t.track_serial AND NOT t.track_lot AND v.status = 'active'

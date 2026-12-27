@@ -1,6 +1,7 @@
 // عناصر مشتركة لصفحات المحاسبة (Server-safe): تبويبات الوحدة حسب المستوى والدور، عرض المبالغ، ورسائل المنع.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { currencyShort } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, type UiLevel } from "@/core/accounting/types";
 import { ROLE_LABELS, type MemberRole } from "@/core/roles";
 import { Notice } from "@/components/ui/layout";
@@ -59,9 +60,9 @@ export function Amount({ value, decimals = 2, currency, tone }: { value: string 
   const n = Number(value);
   const color = tone === "auto" ? (n < 0 ? "text-rose-700" : n > 0 ? "text-ink-900" : "text-ink-400") : "";
   return (
-    <span className={`ltr-value tabular-nums ${color}`}>
-      {formatAmount(value, decimals)}
-      {currency ? <span className="ms-1 text-[0.8em] text-ink-500">{currency}</span> : null}
+    <span className={`whitespace-nowrap tabular-nums ${color}`}>
+      <span className="ltr-value">{formatAmount(value, decimals)}</span>
+      {currency ? <bdi className="ms-1 text-[0.8em] text-ink-500">{currencyShort(currency)}</bdi> : null}
     </span>
   );
 }

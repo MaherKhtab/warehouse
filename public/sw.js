@@ -20,7 +20,7 @@
 // الترويسة X-App-Origin (next.config.ts)؛ صفحة HTML بلا هذه العلامة لا تُخزن أبداً، وإن كانت للصفحة
 // نسخة محفوظة تُعرض النسخة فوراً بدلها.
 
-const VERSION = "v4"; // v4: الهوية الليلية (تُمسح الصفحات المخزّنة بالشكل القديم). منذ v3 لا يُخزَّن إلا ما جاء من التطبيق نفسه
+const VERSION = "v5"; // v4: الهوية الليلية (تُمسح الصفحات المخزّنة بالشكل القديم). منذ v3 لا يُخزَّن إلا ما جاء من التطبيق نفسه
 const STATIC_CACHE = `wh-static-${VERSION}`;
 const PAGES_CACHE = `wh-pages-${VERSION}`;
 const META_CACHE = `wh-meta-${VERSION}`;
@@ -28,6 +28,8 @@ const CURRENT_CACHES = [STATIC_CACHE, PAGES_CACHE, META_CACHE];
 
 const OFFLINE_URL = "/offline.html";
 const SCOPE_KEY = "/__sw/scope";
+/** روابط دخول الأقسام (scripts/sections.mjs). */
+const SECTION_ENTRIES = new Set(["/almustawda", "/manzili", "/kairos-accounting"]);
 const CACHED_AT_HEADER = "x-sw-cached-at";
 /** ترويسة يضعها التطبيق على كل استجاباته (next.config.ts). */
 const APP_HEADER = "x-app-origin";
@@ -344,6 +346,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.mode === "navigate") {
+    if (SECTION_ENTRIES.has(url.pathname.replace(/\/+$/, ""))) {
+      // دخول قسم آخر: صفحات القسم السابق لا تُعرض مكانه مهما تأخر الخادم
+      event.respondWith(caches.delete(PAGES_CACHE).then(() => fetch(request)).catch(() => offlineFallback()));
+      return;
+    }
     event.respondWith(networkFirstPage(event));
   }
   // غير ذلك (طلبات RSC والجلب المسبق والصور الديناميكية): الشبكة مباشرة.

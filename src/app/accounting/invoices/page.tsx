@@ -2,18 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { listAccounts } from "@/core/services/accounting/accounts";
-import { INVOICE_KIND_LABELS, listInvoices, type InvoiceKind } from "@/core/services/accounting/documents";
+import { zonedDay } from "@/core/time";
+import { INVOICE_KIND_LABELS, lastPurchasePrices, listInvoices, type InvoiceKind } from "@/core/services/accounting/documents";
+import { bestSaleLocation, posCatalog } from "@/core/services/accounting/pos";
 import { listParties, listTaxRules } from "@/core/services/accounting/parties";
-import { listStockableVariants } from "@/core/services/catalog";
 import { listLocations } from "@/core/services/locations";
 import { postInvoiceAction } from "@/server/actions/accounting";
 import { accountingGate } from "@/server/accounting-page";
+import { requestTime } from "@/server/clock";
+import { currencyUnit } from "@/core/accounting/currency";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { ListFilter } from "@/components/ui/ListFilter";
 import { btn, inputClass } from "@/components/ui/styles";
-import { LineEditor } from "@/components/accounting/LineEditor";
+import { InvoiceLines, type InvoiceItem } from "@/components/accounting/InvoiceLines";
+import { PaymentFields } from "@/components/accounting/PaymentFields";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "الفواتير" };
@@ -28,18 +33,30 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const kind = KINDS.includes(sp.kind as InvoiceKind) ? (sp.kind as InvoiceKind) : undefined;
   const newKind: "sale" | "purchase" = sp.new === "purchase" ? "purchase" : "sale";
-  const [invoices, variants, locations, parties, accounts, taxes] = await Promise.all([
+  const [invoices, catalog, locations, parties, accounts, taxes, bought] = await Promise.all([
     listInvoices(ctx.db, ctx.tenant.id, { kind, limit: 200 }),
-    listStockableVariants(ctx.db, ctx.tenant.id),
+    posCatalog(ctx.db, ctx.tenant.id, null),
     listLocations(ctx.db, ctx.tenant.id),
     listParties(ctx.db, ctx.tenant.id, { kind: newKind === "sale" ? "customer" : "supplier" }),
     listAccounts(ctx.db, ctx.tenant.id),
     listTaxRules(ctx.db, ctx.tenant.id),
+    newKind === "purchase" ? lastPurchasePrices(ctx.db, ctx.tenant.id) : null,
   ]);
   const places = locations.filter((l) => !l.isVirtual && l.kind !== "container" && !l.onHold);
-  const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive);
+  const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive && !a.currency); // الفاتورة بالعملة الأساسية: صندوق الدولار له السندات
   const scope = newKind === "sale" ? "sales" : "purchase";
   const d = settings.decimals;
+  const shelf = (await bestSaleLocation(ctx.db, ctx.tenant.id, places.map((l) => l.id))) ?? places[0]?.id ?? "";
+  const items: InvoiceItem[] = catalog.map((v) => ({
+    value: v.id,
+    label: v.fullName,
+    hint: newKind === "sale" ? `${v.sku} · متوفر ${Number(v.onHand)}` : v.sku,
+    codes: [v.sku, v.barcode],
+    price: bought ? (bought.get(v.id) ?? "") : v.price,
+    onHand: Number(v.onHand),
+    trackSerial: v.trackSerial,
+    serials: v.serials,
+  }));
 
   return (
     <div className="space-y-6">
@@ -67,9 +84,14 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
           {invoices.length === 0 ? (
             <EmptyState icon="receipt">لا فواتير.</EmptyState>
           ) : (
-            <DataTable head={["الرقم", "النوع", "الطرف", "التاريخ", "الاستحقاق", "المبلغ", "المتبقي"]} label="الفواتير">
+            <ListFilter
+              label="ابحث في الفواتير"
+              placeholder="رقم الفاتورة أو اسم الزبون"
+              entries={invoices.map((i) => ({ key: i.id, name: i.partyName ?? "زبون نقدي", codes: [i.displayNumber, i.displayNumber.replace(/\D/g, "")], extra: [INVOICE_KIND_LABELS[i.kind], i.date] }))}
+            >
+            <DataTable head={["الرقم", "النوع", "الاسم", "التاريخ", "الاستحقاق", "المبلغ", "المتبقي"]} label="الفواتير">
               {invoices.map((i) => (
-                <tr key={i.id} className={table.row}>
+                <tr key={i.id} data-key={i.id} className={table.row}>
                   <td className={table.td}>
                     <Link href={`/accounting/invoices/${i.id}`} className="ltr-value font-medium text-brand-700 hover:underline">
                       {i.displayNumber}
@@ -94,13 +116,14 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
                 </tr>
               ))}
             </DataTable>
+            </ListFilter>
           )}
         </Card>
 
         <Card
           title={newKind === "sale" ? "فاتورة بيع جديدة" : "فاتورة شراء جديدة"}
           icon="plus"
-          description="تُرحَّل فوراً: تتحرك البضاعة، وتُقيَّد التكلفة والإيراد والضريبة. التصحيح بمرتجع من صفحة الفاتورة."
+          description="تُحفظ فوراً: تتحرك البضاعة وتُسجَّل قيمتها. وتصحيحها بمرتجع من صفحتها."
           id="new-invoice"
           className="min-[1700px]:sticky min-[1700px]:top-20 min-[1700px]:self-start"
           action={
@@ -109,37 +132,18 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
             </Link>
           }
         >
-          <ActionForm action={postInvoiceAction} submitLabel="ترحيل الفاتورة">
+          <ActionForm action={postInvoiceAction} submitLabel="حفظ الفاتورة">
             <input type="hidden" name="kind" value={newKind} />
             <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="طريقة الدفع">
-                <select name="paymentMode" defaultValue="cash" className={inputClass}>
-                  <option value="cash">نقدي</option>
-                  <option value="credit">آجل</option>
-                </select>
-              </Field>
-              <Field label={newKind === "sale" ? "العميل" : "المورد"} hint="إلزامي للآجل">
-                <select name="partyId" defaultValue="" className={inputClass}>
-                  <option value="">{newKind === "sale" ? "زبون نقدي" : "—"}</option>
-                  {parties.filter((p) => p.isActive).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="الصندوق أو البنك" hint="للنقدي">
-                <select name="cashAccountId" defaultValue={cashAccounts[0]?.id ?? ""} className={inputClass}>
-                  {cashAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <PaymentFields
+                cashAccounts={cashAccounts.map((a) => ({ id: a.id, name: a.name }))}
+                parties={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone }))}
+                partyLabel={newKind === "sale" ? "العميل" : "المورد"}
+                anonymous={newKind === "sale" ? "زبون نقدي" : "بلا اسم"}
+              />
               <Field label={newKind === "sale" ? "يخرج من" : "يدخل إلى"}>
-                <select name="locationId" required defaultValue={places[0]?.id ?? ""} className={inputClass}>
+                <select name="locationId" required defaultValue={shelf} className={inputClass}>
                   {places.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.path} — {l.name}
@@ -148,28 +152,15 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
                 </select>
               </Field>
               <Field label="التاريخ">
-                <input type="date" name="date" className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label="خصم على الفاتورة">
-                <input name="discount" inputMode="decimal" placeholder="0" className={`${inputClass} ltr-value`} />
+                <input type="date" name="date" defaultValue={zonedDay(new Date(requestTime()))} className={`${inputClass} ltr-value`} />
               </Field>
             </div>
-            <LineEditor
-              columns={[
-                { name: "variantId", label: "الصنف", kind: "select", placeholder: "اختر صنفاً", width: "minmax(0,2fr)", options: variants.map((v) => ({ value: v.id, label: `${v.sku} — ${v.label}` })) },
-                { name: "quantity", label: "الكمية", kind: "number", width: "5rem" },
-                { name: "unitPrice", label: newKind === "sale" ? "سعر البيع" : "سعر الشراء", kind: "number", width: "6rem" },
-                { name: "discount", label: "خصم", kind: "number", width: "5rem" },
-                {
-                  name: "taxRuleId",
-                  label: "ضريبة",
-                  kind: "select",
-                  placeholder: "بلا",
-                  width: "6rem",
-                  options: taxes.filter((t) => t.isActive && t.scope === scope).map((t) => ({ value: t.id, label: `${t.name}` })),
-                },
-                ...(variants.some((v) => v.trackSerial) ? [{ name: "serialNumber", label: "الرقم التسلسلي", kind: "text" as const, width: "7rem" }] : []),
-              ]}
+            <InvoiceLines
+              items={items}
+              taxes={taxes.filter((t) => t.isActive && t.scope === scope).map((t) => ({ id: t.id, name: t.name, rate: t.rate, priceIncludesTax: t.priceIncludesTax }))}
+              mode={newKind}
+              decimals={d}
+              currency={currencyUnit(settings.baseCurrency)}
             />
             <Field label="ملاحظات">
               <input name="notes" className={inputClass} />

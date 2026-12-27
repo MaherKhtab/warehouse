@@ -1,5 +1,6 @@
 "use server";
 // إجراءات منظومة المستودعات. كل إجراء: متجر نشط + دور كافٍ + ميزة مفعّلة، ثم الخدمة (RLS + القيد المزدوج).
+import { count } from "@/lib/arabic";
 import { revalidatePath } from "next/cache";
 import { listAuditEvents, type AuditEvent } from "@/core/services/analytics";
 import {
@@ -29,21 +30,8 @@ import {
   type PickPolicy,
 } from "@/core/services/operations";
 import type { ActionState } from "@/lib/action-state";
-import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
+import { fail, formRows as lines, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireFeature } from "../auth/session";
-
-/** سطور متعددة من نموذج: حقول بنفس الاسم مكررة؛ السطور الفارغة تُتجاهل. */
-function lines(fd: FormData, ...names: string[]): Record<string, string>[] {
-  const cols = names.map((n) => fd.getAll(n).map((v) => (typeof v === "string" ? v.trim() : "")));
-  const count = Math.max(0, ...cols.map((c) => c.length));
-  const out: Record<string, string>[] = [];
-  for (let i = 0; i < count; i++) {
-    const row: Record<string, string> = {};
-    names.forEach((n, j) => (row[n] = cols[j]?.[i] ?? ""));
-    if (row[names[0] as string]) out.push(row);
-  }
-  return out;
-}
 
 function done(paths: readonly string[], message: string): ActionState {
   for (const p of paths) revalidatePath(p);
@@ -57,15 +45,16 @@ export async function createReceivingOrderAction(_prev: ActionState, fd: FormDat
     const ctx = await requireFeature("inbound", "manager");
     const rows = lines(fd, "variantId", "quantity");
     if (rows.length === 0) return fail("أضف صنفاً واحداً على الأقل");
-    const { id } = await createReceivingOrder(ctx.db, ctx.tenant.id, {
-      reference: text(fd, "reference"),
+    const reference = text(fd, "reference");
+    await createReceivingOrder(ctx.db, ctx.tenant.id, {
+      reference,
       supplier: optionalText(fd, "supplier"),
       expectedOn: optionalText(fd, "expectedOn"),
       lines: rows.map((r) => ({ variantId: r.variantId as string, expectedQty: r.quantity || "0" })),
       custom: jsonObject(fd, "custom"),
     });
     revalidatePath("/inbound");
-    return ok(`أُنشئ أمر الاستلام — افتحه: ${id.slice(0, 8)}`);
+    return ok(`أُنشئ أمر الاستلام ${reference}`);
   } catch (e) {
     return toErrorState(e);
   }
@@ -96,7 +85,7 @@ export async function closeReceivingAction(_prev: ActionState, fd: FormData): Pr
     const ctx = await requireFeature("inbound", "manager");
     const order = await closeReceivingOrder(ctx.db, ctx.tenant.id, text(fd, "orderId"));
     const short = order.lines.filter((l) => l.variance < 0).length;
-    return done(["/inbound"], short ? `أُغلق الأمر مع ${short} سطر ناقص` : "أُغلق الأمر مطابقاً");
+    return done(["/inbound"], short ? `أُغلق الأمر، والناقص فيه: ${count(short, "item")}` : "أُغلق الأمر مطابقاً");
   } catch (e) {
     return toErrorState(e);
   }
@@ -288,7 +277,7 @@ export async function createCycleCountAction(_prev: ActionState, fd: FormData): 
       category: optionalText(fd, "category"),
       scheduledOn: optionalText(fd, "scheduledOn"),
     });
-    return done(["/counts"], `أُنشئ الجرد بـ ${n} بطاقة`);
+    return done(["/counts"], `أُنشئ الجرد: ${count(n, "card")} للعدّ`);
   } catch (e) {
     return toErrorState(e);
   }

@@ -31,7 +31,7 @@ export function AddMemberForm() {
           <RoleOptions />
         </select>
       </Field>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending}>إضافة العضو</SubmitButton>
     </form>
   );

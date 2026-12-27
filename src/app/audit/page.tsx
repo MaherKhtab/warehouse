@@ -2,6 +2,7 @@ import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listAuditEvents } from "@/core/services/analytics";
+import { WAREHOUSE_TZ } from "@/core/time";
 import { hasRole, listMembers } from "@/core/services/memberships";
 import { getFeatures, requireStore } from "@/server/auth/session";
 import { AuditFeed } from "@/components/wms/AuditFeed";
@@ -17,8 +18,8 @@ async function AuditContent() {
   const [events, members] = await Promise.all([listAuditEvents(ctx.db, ctx.tenant.id, { limit: 120 }), listMembers(ctx.db, ctx.tenant.id)]);
   const names = Object.fromEntries(members.map((m) => [m.userId, m.name]));
   return (
-    <Card title={`كل تغيير في ${TERMS.thePlace}`} icon="history" description="يُكتب في قاعدة البيانات بمشغّلات (للإلحاق فقط) — لا يمكن تعديله أو حذفه حتى من التطبيق">
-      <AuditFeed initial={events} names={names} />
+    <Card title={`كل تغيير في ${TERMS.thePlace}`} icon="history" description="يُكتب وحده مع كل عملية، ولا يستطيع أحد تعديله أو حذفه">
+      <AuditFeed initial={events} names={names} timeZone={WAREHOUSE_TZ} />
     </Card>
   );
 }

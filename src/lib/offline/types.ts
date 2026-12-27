@@ -22,6 +22,28 @@ export interface MovementPayload {
   note?: string;
 }
 
+/** بيع من نقطة البيع: يُحفظ على الجهاز ثم يُرحَّل فاتورة، فلا يضيع بيع مع اتصال ضعيف. */
+export interface SalePayload {
+  kind: "sale";
+  paymentMode: "cash" | "credit";
+  locationId: string;
+  cashAccountId?: string;
+  partyId?: string;
+  discount?: string;
+  /** يوم البيع على الجهاز (YYYY-MM-DD): بيعٌ أُرسل بعد منتصف الليل يبقى بتاريخه. */
+  soldOn: string;
+  lines: readonly { variantId: string; quantity: string; unitPrice: string; serialNumber?: string }[];
+}
+
+export type OutboxPayload = MovementPayload | SalePayload;
+
+/** المستند الذي صدر على الخادم (الفاتورة ورقمها). */
+export interface OutboxReceipt {
+  id: string;
+  number: string;
+  total: string;
+}
+
 /** وصف مقروء للعرض فقط (لا يُرسل للخادم ولا يُعتمد عليه). */
 export interface MovementSummary {
   kindLabel: string;
@@ -41,7 +63,7 @@ export interface OutboxEntry {
   idempotencyKey: string;
   userId: string;
   tenantId: string;
-  payload: MovementPayload;
+  payload: OutboxPayload;
   summary: MovementSummary;
   status: OutboxStatus;
   attempts: number;
@@ -53,6 +75,8 @@ export interface OutboxEntry {
   dismissed: boolean;
   /** نتيجة الخادم عند النجاح: هل كانت الحركة مسجلة مسبقاً بنفس المفتاح؟ */
   duplicate?: boolean;
+  /** للمبيعات: الفاتورة التي صدرت. */
+  receipt?: OutboxReceipt;
 }
 
 /**
@@ -62,7 +86,7 @@ export interface OutboxEntry {
  *  - retry    : مؤقت (شبكة، خادم، جلسة منتهية، متجر نشط مختلف). يبقى بانتظار المزامنة.
  */
 export type SyncResult =
-  | { status: "synced"; duplicate: boolean; message: string }
+  | { status: "synced"; duplicate: boolean; message: string; receipt?: OutboxReceipt }
   | { status: "rejected"; error: OutboxError }
   | { status: "retry"; error: OutboxError; stop: boolean };
 

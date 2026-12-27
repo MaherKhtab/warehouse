@@ -94,7 +94,7 @@ async function JournalContent() {
               </div>
               <LineEditor
                 columns={[
-                  { name: "accountId", label: "الحساب", kind: "select", placeholder: "اختر حساباً", width: "minmax(0,2fr)", options: postable.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` })) },
+                  { name: "accountId", label: "الحساب", kind: "pick", placeholder: "اختر حساباً", width: "minmax(0,2fr)", options: postable.map((a) => ({ value: a.id, label: a.name, hint: a.code, codes: [a.code] })) },
                   { name: "debit", label: "مدين", kind: "number", width: "6rem" },
                   { name: "credit", label: "دائن", kind: "number", width: "6rem" },
                 ]}

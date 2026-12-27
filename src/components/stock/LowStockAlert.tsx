@@ -2,7 +2,9 @@
 // مكوّن خادم يعرض بيانات listLowStock (المحسوبة من الدفتر).
 import Link from "next/link";
 import type { LowStockRow } from "@/core/services/inventory";
+import { formatQty } from "@/components/ui/kit";
 import { btn } from "@/components/ui/styles";
+import { count } from "@/lib/arabic";
 
 /** رابط نموذج الاستلام معبأً بالصنف والكمية المقترحة وآخر موقع استلام. */
 export function receiveHref(row: LowStockRow): string {
@@ -11,7 +13,7 @@ export function receiveHref(row: LowStockRow): string {
   return `/stock?${q.toString()}#movement-form`;
 }
 
-const fmt = (v: string) => Number(v).toLocaleString("ar", { maximumFractionDigits: 4 });
+const fmt = (v: string) => formatQty(v);
 
 export function LowStockAlert({ rows, compact = false }: { rows: readonly LowStockRow[]; compact?: boolean }) {
   if (rows.length === 0) return null;
@@ -26,7 +28,7 @@ export function LowStockAlert({ rows, compact = false }: { rows: readonly LowSto
           <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-amber-400 text-sm text-amber-950">
             !
           </span>
-          {rows.length} {rows.length === 1 ? "صنف وصل" : "أصناف وصلت"} حد إعادة الطلب
+          وصل حد إعادة الطلب: {count(rows.length, "item")}
         </h2>
         {compact && rows.length > shown.length ? (
           <Link href="/stock#low-stock-title" className="text-sm font-medium text-amber-900 underline underline-offset-2">

@@ -492,7 +492,7 @@ export async function listLowStock(db: Database, tenantId: string): Promise<LowS
           WHERE NOT l.is_virtual
           GROUP BY s.variant_id
        )
-       SELECT v.id AS variant_id, v.sku, coalesce(v.name, t.name) AS label, t.unit,
+       SELECT v.id AS variant_id, v.sku, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, t.unit,
               coalesce(o.qty, 0)::text AS on_hand, v.reorder_point::text AS reorder_point,
               greatest(v.reorder_point * 2 - coalesce(o.qty, 0), 0)::text AS suggested,
               (SELECT m.to_location_id FROM stock_movements m

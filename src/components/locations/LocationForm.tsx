@@ -2,6 +2,8 @@
 import { TERMS } from "@/core/edition";
 import { createLocationAction } from "@/server/actions/locations";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
+import { useMemo } from "react";
+import { Picker } from "@/components/ui/Picker";
 import { useFormAction } from "@/components/ui/use-form-action";
 import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
 import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
@@ -27,17 +29,11 @@ export function LocationForm({
   customization?: TenantCustomization;
 }) {
   const { state, pending, onSubmit } = useFormAction(createLocationAction);
+  const options = useMemo(() => parents.map((p) => ({ value: p.id, label: p.name, hint: p.path, codes: [p.path] })), [parents]);
   const core: CoreRenderers = {
     parent_id: (f) => (
-      <Field label={fieldLabel(f)} hint={f.required ? undefined : "فارغ = موقع جذري"}>
-        <select name="parentId" required={f.required} className={inputClass} defaultValue="">
-          <option value="">— بدون —</option>
-          {parents.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.path} — {p.name}
-            </option>
-          ))}
-        </select>
+      <Field label={fieldLabel(f)} hint={f.required ? undefined : "اتركه فارغاً لموقع مستقل"}>
+        <Picker name="parentId" required={f.required} empty="بلا موقع أعلى" options={options} native={12} label={fieldLabel(f)} />
       </Field>
     ),
     code: (f) => (
@@ -67,7 +63,7 @@ export function LocationForm({
       <div key={state.status === "ok" ? state.at : "form"} className="space-y-4">
         <CustomizedFields form="location" customization={customization} core={core} />
       </div>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending}>إضافة الموقع</SubmitButton>
     </form>
   );

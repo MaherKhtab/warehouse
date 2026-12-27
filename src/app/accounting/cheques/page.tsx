@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -20,7 +21,9 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { DataTable, Stat, StatStrip, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { ListFilter } from "@/components/ui/ListFilter";
 import { btn, inputClass } from "@/components/ui/styles";
+import { ChequePartyFields } from "@/components/accounting/TreasuryFields";
 import { AccountingTabs, Amount, GateNotice, StatusPill, WhatsAppLink } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "الشيكات" };
@@ -64,8 +67,8 @@ async function ChequesContent({ searchParams }: { searchParams: Search }) {
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/cheques" />
       <StatStrip label="ملخص الشيكات">
-        <Stat label="في الحافظة (واردة)" value={<Amount value={summary.inPortfolio.amount} decimals={d} />} icon="receipt" tone="emerald" hint={`${summary.inPortfolio.count} شيك`} />
-        <Stat label="صادرة بانتظار الصرف" value={<Amount value={summary.outIssued.amount} decimals={d} />} icon="truck" hint={`${summary.outIssued.count} شيك`} />
+        <Stat label="في الحافظة (واردة)" value={<Amount value={summary.inPortfolio.amount} decimals={d} />} icon="receipt" tone="emerald" hint={count(summary.inPortfolio.count, "cheque")} />
+        <Stat label="صادرة بانتظار الصرف" value={<Amount value={summary.outIssued.amount} decimals={d} />} icon="truck" hint={count(summary.outIssued.count, "cheque")} />
         <Stat label="تستحق خلال أسبوع" value={summary.dueThisWeek} icon="history" tone="brand" />
         <Stat label="متأخرة لم تُحسم" value={summary.overdue} icon="shield" tone={summary.overdue > 0 ? "rose" : "brand"} />
       </StatStrip>
@@ -94,12 +97,13 @@ async function ChequesContent({ searchParams }: { searchParams: Search }) {
           {cheques.length === 0 ? (
             <EmptyState icon="receipt">لا شيكات {all ? "" : "مفتوحة"} هنا.</EmptyState>
           ) : (
-            <DataTable head={["الشيك", "الطرف", "الاستحقاق", "المبلغ", "الحالة", "إجراء"]} label="الشيكات">
+            <ListFilter label="ابحث في الشيكات" placeholder="الاسم أو رقم الشيك أو البنك" entries={cheques.map((c) => ({ key: c.id, name: c.partyName, codes: [c.chequeNumber, c.displayNumber], extra: [c.bankName, c.endorsedToName, CHEQUE_STATUS_LABELS[c.status]] }))}>
+            <DataTable head={["الشيك", "الاسم", "الاستحقاق", "المبلغ", "الحالة", "إجراء"]} label="الشيكات">
               {cheques.map((c) => {
                 const late = ["portfolio", "deposited", "issued"].includes(c.status) && c.dueDate < now;
                 const actions = chequeActions(c.direction, c.status);
                 return (
-                  <tr key={c.id} className={table.row}>
+                  <tr key={c.id} data-key={c.id} className={table.row}>
                     <td className={table.td}>
                       <span className="ltr-value font-medium">{c.displayNumber}</span>
                       <span className="block text-xs text-ink-500">
@@ -167,30 +171,14 @@ async function ChequesContent({ searchParams }: { searchParams: Search }) {
                 );
               })}
             </DataTable>
+            </ListFilter>
           )}
         </Card>
 
         <Card title="تسجيل شيك" icon="plus" description="الوارد ينقل الدين من العميل إلى «شيكات برسم التحصيل» حتى يُحصَّل. الصادر يسدد المورد حتى يُصرف من البنك." className="xl:sticky xl:top-20 xl:self-start">
           <ActionForm action={registerChequeAction} submitLabel="تسجيل الشيك">
             <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
-            <Field label="الاتجاه">
-              <select name="direction" defaultValue="in" className={inputClass}>
-                <option value="in">وارد من عميل</option>
-                <option value="out">صادر لمورد</option>
-              </select>
-            </Field>
-            <Field label="العميل أو المورد">
-              <select name="partyId" required defaultValue="" className={inputClass}>
-                <option value="" disabled>
-                  اختر
-                </option>
-                {parties.filter((p) => p.isActive).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <ChequePartyFields parties={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone, kind: p.kind }))} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="رقم الشيك">
                 <input name="chequeNumber" required className={`${inputClass} ltr-value`} />
@@ -202,7 +190,7 @@ async function ChequesContent({ searchParams }: { searchParams: Search }) {
                 <input type="date" name="dueDate" required className={`${inputClass} ltr-value`} />
               </Field>
               <Field label="تاريخ الاستلام">
-                <input type="date" name="issueDate" className={`${inputClass} ltr-value`} />
+                <input type="date" name="issueDate" defaultValue={now} className={`${inputClass} ltr-value`} />
               </Field>
             </div>
             <Field label="البنك المسحوب عليه">

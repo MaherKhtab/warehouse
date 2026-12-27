@@ -29,7 +29,7 @@ export function DeleteStore({ site, tenantId, name, lost }: { site: string; tena
           <span>
             <button disabled={!match || pending} className={btn("danger", "sm")}>{pending ? "جارٍ الحذف…" : "احذف المتجر نهائياً"}</button>
           </span>
-          <FormStatus state={state} />
+          <FormStatus state={state} pending={pending} />
         </form>
       </div>
     </section>

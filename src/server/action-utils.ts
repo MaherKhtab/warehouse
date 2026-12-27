@@ -6,6 +6,7 @@ import { DomainError } from "@/core/db/errors";
 import { domainErrorMessage } from "@/core/db/error-messages";
 import { ImpactConfirmationRequired } from "@/core/services/customization-impact";
 import type { ActionState, FieldIssue } from "@/lib/action-state";
+import { readField } from "@/lib/numbers";
 
 
 
@@ -56,6 +57,8 @@ export function toErrorState(error: unknown): ActionState {
   }
   if (error instanceof DomainError) {
     if (error.code === "VALIDATION") {
+      // قيمة تجاوزت تحقق الخدمة ورفضتها قاعدة البيانات: الرسالة واضحة للمستخدم، والتفصيل في سجل الخادم لنا
+      if (error.cause) console.warn("value rejected by the database:", error.details);
       return fail(error.message, isIssueList(error.details) ? error.details : undefined);
     }
     return fail(domainErrorMessage(error));
@@ -69,9 +72,23 @@ export function toErrorState(error: unknown): ActionState {
   return fail("حدث خطأ غير متوقع. حاول مرة أخرى.");
 }
 
+/** قيمة خانة من النموذج: مقصوصة، وأرقامها لاتينية مهما كانت لوحة المفاتيح (انظر lib/numbers). */
 export function text(fd: FormData, key: string): string {
   const v = fd.get(key);
-  return typeof v === "string" ? v.trim() : "";
+  return typeof v === "string" ? readField(key, v) : "";
+}
+
+/** سطور متعددة: خانات بالاسم نفسه مكررة لكل سطر. السطر الذي خانته الأولى فارغة يُتجاهل. */
+export function formRows(fd: FormData, ...names: string[]): Record<string, string>[] {
+  const cols = names.map((n) => fd.getAll(n).map((v) => (typeof v === "string" ? readField(n, v) : "")));
+  const count = Math.max(0, ...cols.map((c) => c.length));
+  const out: Record<string, string>[] = [];
+  for (let i = 0; i < count; i++) {
+    const row: Record<string, string> = {};
+    names.forEach((n, j) => (row[n] = cols[j]?.[i] ?? ""));
+    if (row[names[0] as string]) out.push(row);
+  }
+  return out;
 }
 
 export function optionalText(fd: FormData, key: string): string | undefined {

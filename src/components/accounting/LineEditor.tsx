@@ -1,10 +1,13 @@
 "use client";
-// محرر سطور متعددة (فاتورة أو قيد يدوي): كل عمود حقل بالاسم نفسه مكرراً، والخادم يقرأها بـ getAll.
+// محرر سطور متعددة (القيد اليدوي): كل عمود حقل بالاسم نفسه مكرراً، والخادم يقرأها بـ getAll.
 // يتكيّف مع عرض مكانه لا عرض الشاشة: جدول حين يتسع، وبطاقة لكل سطر حين يضيق (الجوال أو عمود جانبي).
 import { useState, type CSSProperties } from "react";
+import { Picker, type PickOption } from "@/components/ui/Picker";
 import { inputClass } from "@/components/ui/styles";
 
 export type LineColumn =
+  /** قائمة طويلة يُبحث فيها بالكتابة أو الصوت. */
+  | { name: string; label: string; kind: "pick"; options: readonly PickOption[]; placeholder?: string; width?: string }
   | { name: string; label: string; kind: "select"; options: readonly { value: string; label: string }[]; placeholder?: string; width?: string }
   | { name: string; label: string; kind: "number" | "text"; placeholder?: string; width?: string };
 
@@ -57,7 +60,9 @@ export function LineEditor({
               <span aria-hidden="true" className={`mb-1 block text-xs text-ink-500 ${ui.label}`}>
                 {c.label}
               </span>
-              {c.kind === "select" ? (
+              {c.kind === "pick" ? (
+                <Picker name={c.name} options={c.options} label={c.label} placeholder={c.placeholder} defaultValue={initialValues?.[id]?.[c.name] ?? ""} />
+              ) : c.kind === "select" ? (
                 <select name={c.name} aria-label={c.label} defaultValue={initialValues?.[id]?.[c.name] ?? ""} className={inputClass}>
                   <option value="">{c.placeholder ?? "—"}</option>
                   {c.options.map((o) => (

@@ -1,5 +1,6 @@
 "use server";
 // متاجر/مستودعات المستخدم الموثّق: إنشاء متجر يملكه (مع بيانات تجريبية اختيارية)، اختيار النشط، وحفظ قطاعاته.
+import { count } from "@/lib/arabic";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { memberDatabase } from "@/core/db/tenant-context";
@@ -58,7 +59,7 @@ export async function seedDemoAction(): Promise<ActionState> {
     const ctx = await requireStore("manager");
     const result = await seedDemo(ctx.db, ctx.tenant.id);
     revalidatePath("/", "layout");
-    return ok(`أُضيف ${TERMS.place} تجريبي: ${result.locations} مواقع، ${result.variants} صنفاً، و${result.movements} حركة متوازنة`);
+    return ok(`أُضيف ${TERMS.place} تجريبي: ${count(result.locations, "location")}، ${count(result.variants, "item")}، ${count(result.movements, "movement")}`);
   } catch (error) {
     return toErrorState(error);
   }

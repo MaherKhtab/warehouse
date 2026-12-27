@@ -194,7 +194,7 @@ describe("assembly and disassembly", () => {
           [tenantId, kit, shelfA, shelfB],
         ),
       ),
-    ).rejects.toThrow(/operation_link|check constraint/);
+    ).rejects.toMatchObject({ code: "VALIDATION", details: { database: expect.stringMatching(/operation_link|check constraint/) } });
   });
 
   it("operations are isolated per store", async () => {

@@ -5,6 +5,8 @@ const edition = process.env.NEXT_PUBLIC_APP_EDITION?.trim();
 
 const nextConfig: NextConfig = {
   distDir: edition && edition !== "warehouse" ? `.next-${edition}` : ".next",
+  // الصفحة المفتوحة تعلن نسختها مع كل طلب: الموزّع يعرف قسمها (scripts/sections.mjs)، والنسخة القديمة تُحدَّث بعد كل نشر.
+  deploymentId: `${edition || "warehouse"}-${(process.env.RENDER_GIT_COMMIT ?? "local").slice(0, 12)}`,
   cacheComponents: true,
   partialPrefetching: true,
   // PGlite يحمّل ملفات WASM/البيانات من حزمته؛ يُترك خارج الحزمة ليعمل في Node مباشرة.

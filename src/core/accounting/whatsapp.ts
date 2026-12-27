@@ -1,14 +1,13 @@
 // رسائل واتساب جاهزة للعميل والمورد: فاتورة، كشف حساب، تذكير قسط، شيك مستحق، عرض سعر.
 // بلا خادم ولا مفاتيح: رابط wa.me يفتح محادثة الرقم برسالة مكتوبة، والمرسل يراجعها قبل الإرسال.
 // وحدة نقية (تعمل في الخادم والمتصفح).
+import { latinDigits } from "../../lib/numbers";
+import { currencyShort } from "./currency";
 
 /** يوحّد رقم الهاتف للصيغة الدولية بلا +: «0933 123 456» ← 963933123456. الرمز الافتراضي سوريا. */
 export function normalizePhone(raw: string | null | undefined, defaultCountry = "963"): string | null {
   if (!raw) return null;
-  const digits = raw
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[^\d+]/g, "");
+  const digits = latinDigits(raw).replace(/[^\d+]/g, "");
   if (!digits) return null;
   let n = digits.startsWith("+") ? digits.slice(1) : digits.startsWith("00") ? digits.slice(2) : digits;
   n = n.replace(/\D/g, "");
@@ -38,7 +37,7 @@ export interface MessageContext {
 }
 
 const sign = (ctx: MessageContext) => `\n\n— ${ctx.storeName}`;
-const amount = (v: string | number, ctx: MessageContext) => `${moneyWords(v, ctx.decimals ?? 0)} ${ctx.currency}`;
+const amount = (v: string | number, ctx: MessageContext) => `${moneyWords(v, ctx.decimals ?? 0)} ${currencyShort(ctx.currency)}`;
 
 export function invoiceMessage(
   ctx: MessageContext,

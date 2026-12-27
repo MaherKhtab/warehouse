@@ -36,7 +36,7 @@ export function StoreForm() {
           </span>
         </span>
       </label>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel={`نجهّز ${TERMS.yourPlace}…`}>
         إنشاء {TERMS.thePlace}
       </SubmitButton>

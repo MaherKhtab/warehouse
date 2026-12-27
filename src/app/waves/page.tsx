@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listWaveCandidates, listWaves, type Wave } from "@/core/services/outbound";
@@ -31,7 +32,7 @@ function WaveRoute({ w }: { w: Wave }) {
     <Card
       title={`${STRATEGY[w.strategy].label} ${w.reference}`}
       icon="waves"
-      description={`${w.orders.length} طلبات · ${w.stops.length} محطة سحب · ${STRATEGY[w.strategy].hint}`}
+      description={`${count(w.orders.length, "order")} · ${count(w.stops.length, "stop")} · ${STRATEGY[w.strategy].hint}`}
       action={w.status === "picked" ? <Badge tone="emerald" dot>مكتملة</Badge> : <Badge tone="brand" dot>{picked}/{w.stops.length}</Badge>}
     >
       <div className="h-1.5 overflow-hidden rounded-full bg-ink-100">
@@ -65,7 +66,7 @@ function WaveRoute({ w }: { w: Wave }) {
                 >
                   <span className={`absolute -start-[1.4rem] top-1/2 size-3 -translate-y-1/2 rounded-full ring-4 ring-paper ${s.pickedAt ? "bg-emerald-500" : "bg-ink-300"}`} aria-hidden="true" />
                   <Code>{s.path}</Code>
-                  <span className="min-w-0 flex-1 truncate text-sm">
+                  <span className="min-w-0 flex-1 basis-44 truncate text-sm">
                     <Code muted>{s.sku}</Code> {s.name}
                   </span>
                   {s.lotCode ? <Badge tone="violet">{s.lotCode}</Badge> : null}
@@ -148,7 +149,7 @@ async function WavesContent() {
                   <label key={c.orderRef} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 ring-1 ring-ink-900/10 has-[:checked]:bg-brand-400/10 has-[:checked]:ring-brand-400">
                     <input type="checkbox" name="orderRef" value={c.orderRef} defaultChecked className="accent-brand-500" />
                     <Code>{c.orderRef}</Code>
-                    <span className="min-w-0 flex-1 truncate text-xs text-ink-500">{c.customer ?? "—"}</span>
+                    <span className="min-w-0 flex-1 basis-44 truncate text-xs text-ink-500">{c.customer ?? "—"}</span>
                     <span className="text-xs text-ink-600">
                       {c.lines} صنف · <Qty value={c.units} />
                     </span>

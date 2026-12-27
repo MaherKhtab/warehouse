@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { IDLE, type ActionState } from "@/lib/action-state";
 import { reverseMovementAction } from "@/server/actions/stock";
-import { OFFLINE_ACTION_MESSAGE, isNetworkFailure } from "@/components/ui/use-form-action";
+import { isNetworkFailure, networkFailureState } from "@/components/ui/use-form-action";
 import { btn } from "@/components/ui/styles";
 
 export function ReverseButton({ movementId }: { movementId: string }) {
@@ -13,7 +13,7 @@ export function ReverseButton({ movementId }: { movementId: string }) {
       return await reverseMovementAction(prev, fd);
     } catch (error) {
       if (!isNetworkFailure(error)) throw error;
-      return { status: "error", message: OFFLINE_ACTION_MESSAGE, at: Date.now() };
+      return networkFailureState(error);
     }
   }, IDLE);
   return (

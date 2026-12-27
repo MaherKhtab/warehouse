@@ -11,6 +11,7 @@ import {
   uncostedItems,
   type StatementRow,
 } from "@/core/services/accounting/statements";
+import { today } from "@/core/services/accounting/shared";
 import { accountingGate, levelAllows } from "@/server/accounting-page";
 import { Field } from "@/components/ui/form";
 import { Code, DataTable, table } from "@/components/ui/kit";
@@ -57,9 +58,9 @@ async function ReportsContent({ searchParams }: { searchParams: Search }) {
   if (!gate.ok) return <GateNotice gate={gate} />;
   const { ctx, settings, isOwner } = gate;
   const sp = await searchParams;
-  const today = new Date().toISOString().slice(0, 10);
-  const from = iso(sp.from) ?? `${today.slice(0, 4)}-01-01`;
-  const to = iso(sp.to) ?? today;
+  const now = today(settings.timezone); // يوم المتجر لا يوم الخادم
+  const from = iso(sp.from) ?? `${now.slice(0, 4)}-01-01`;
+  const to = iso(sp.to) ?? now;
   const t = ctx.tenant.id;
   const full = levelAllows(settings.uiLevel, "standard");
   const [income, balance, cash, receivables, payables, profit, branches, uncosted, tb] = await Promise.all([
@@ -95,7 +96,7 @@ async function ReportsContent({ searchParams }: { searchParams: Search }) {
 
       {uncosted.length > 0 ? (
         <Notice tone="warning" title="أصناف في المخزون بلا تكلفة">
-          {uncosted.map((u) => u.sku).join("، ")} — قيمتها صفر في الدفاتر فيظهر ربح بيعها أكبر من الحقيقي. أدخل تكلفتها في الكتالوج أو مع الاستلام.
+          {uncosted.map((u) => u.name).join("، ")} — قيمتها صفر في الدفاتر فيظهر ربح بيعها أكبر من الحقيقي. أدخل تكلفتها في الكتالوج أو مع الاستلام.
         </Notice>
       ) : null}
 
@@ -170,7 +171,7 @@ async function ReportsContent({ searchParams }: { searchParams: Search }) {
               {rows.length === 0 ? (
                 <EmptyState icon="history">لا مبالغ مفتوحة.</EmptyState>
               ) : (
-                <DataTable head={["الطرف", "غير مستحق", "1–30", "31–60", "61–90", "+90", "المجموع"]} label="أعمار الذمم">
+                <DataTable head={["الاسم", "غير مستحق", "1–30", "31–60", "61–90", "+90", "المجموع"]} label="أعمار الذمم">
                   {rows.map((r) => (
                     <tr key={r.partyId} className={table.row}>
                       <td className={table.td}>{r.partyName}</td>
@@ -196,7 +197,7 @@ async function ReportsContent({ searchParams }: { searchParams: Search }) {
           <DataTable head={["الصنف", "الكمية", "صافي المبيعات", "التكلفة", "الربح", "النسبة"]} label="ربحية الأصناف">
             {profit.map((p) => (
               <tr key={p.variantId} className={table.row}>
-                <td className={table.td}><Code>{p.sku}</Code></td>
+                <td className={table.td}>{p.name} <Code muted>{p.sku}</Code></td>
                 <td className={`${table.td} ltr-value`}>{Number(p.quantity)}</td>
                 <td className={table.td}><Amount value={p.netSales} decimals={d} /></td>
                 <td className={table.td}><Amount value={p.costOfSales} decimals={d} /></td>

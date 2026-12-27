@@ -6,10 +6,12 @@ import { quoteMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { listParties, listTaxRules } from "@/core/services/accounting/parties";
 import { getQuote, QUOTE_STATUS_LABELS } from "@/core/services/accounting/quotes";
-import { listStockableVariants } from "@/core/services/catalog";
+import { posCatalog } from "@/core/services/accounting/pos";
 import { listLocations } from "@/core/services/locations";
 import { convertQuoteAction, setQuoteStatusAction } from "@/server/actions/accounting";
+import { zonedDay } from "@/core/time";
 import { accountingGate } from "@/server/accounting-page";
+import { requestTime } from "@/server/clock";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { Code, DataTable, table } from "@/components/ui/kit";
@@ -17,6 +19,7 @@ import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
 import { AccountingTabs, Amount, GateNotice, StatusPill, WhatsAppLink } from "@/components/accounting/shared";
+import { PaymentFields } from "@/components/accounting/PaymentFields";
 import { QUOTE_TONE, QuoteForm } from "@/components/accounting/QuoteForm";
 
 export const metadata: Metadata = { title: "عرض سعر" };
@@ -29,11 +32,11 @@ async function QuoteContent({ params }: { params: Promise<{ id: string }> }) {
   const q = await getQuote(ctx.db, ctx.tenant.id, id).catch(() => null);
   if (!q) notFound();
   const open = q.status === "draft" || q.status === "sent";
-  const [accounts, parties, variants, taxes, locations] = open
+  const [accounts, parties, catalog, taxes, locations] = open
     ? await Promise.all([
         listAccounts(ctx.db, ctx.tenant.id),
         listParties(ctx.db, ctx.tenant.id, { kind: "customer" }),
-        listStockableVariants(ctx.db, ctx.tenant.id),
+        posCatalog(ctx.db, ctx.tenant.id, null),
         listTaxRules(ctx.db, ctx.tenant.id),
         listLocations(ctx.db, ctx.tenant.id),
       ])
@@ -108,35 +111,13 @@ async function QuoteContent({ params }: { params: Promise<{ id: string }> }) {
             <ActionForm action={convertQuoteAction} submitLabel="تحويل إلى فاتورة">
               <input type="hidden" name="id" value={q.id} />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="طريقة الدفع">
-                  <select name="paymentMode" defaultValue="cash" className={inputClass}>
-                    <option value="cash">نقدي</option>
-                    <option value="credit">آجل</option>
-                  </select>
-                </Field>
-                <Field label="الصندوق" hint="للنقدي">
-                  <select name="cashAccountId" defaultValue={cash[0]?.id ?? ""} className={inputClass}>
-                    {cash.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {!q.partyId ? (
-                  <Field label="العميل" hint="إلزامي للآجل">
-                    <select name="partyId" defaultValue="" className={inputClass}>
-                      <option value="">—</option>
-                      {parties.filter((p) => p.isActive).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                ) : null}
+                <PaymentFields
+                  cashAccounts={cash.map((a) => ({ id: a.id, name: a.name }))}
+                  parties={q.partyId ? undefined : parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone }))}
+                  anonymous={q.customerName ?? "زبون نقدي"}
+                />
                 <Field label="التاريخ">
-                  <input type="date" name="date" className={`${inputClass} ltr-value`} />
+                  <input type="date" name="date" defaultValue={zonedDay(new Date(requestTime()))} className={`${inputClass} ltr-value`} />
                 </Field>
               </div>
             </ActionForm>
@@ -149,9 +130,11 @@ async function QuoteContent({ params }: { params: Promise<{ id: string }> }) {
             <QuoteForm
               quote={q}
               parties={parties.filter((p) => p.isActive)}
-              variants={variants}
+              catalog={catalog}
               taxes={taxes.filter((t) => t.isActive && t.scope === "sales")}
               places={places}
+            decimals={d}
+            currency={settings.baseCurrency}
             />
           </Card>
         </div>

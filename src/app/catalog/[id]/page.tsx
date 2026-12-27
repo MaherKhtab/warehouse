@@ -1,6 +1,9 @@
+import { packIds } from "@/core/barcode/labels";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { EDITION } from "@/core/edition";
 import { PRESETS } from "@/core/presets";
 import { getTemplateDetail } from "@/core/services/catalog";
 import { listKitCandidates, listKitComponents } from "@/core/services/kits";
@@ -8,11 +11,12 @@ import { getUsdPricing } from "@/core/services/usd-pricing";
 import { getStockOnHand } from "@/core/services/inventory";
 import { listLocations } from "@/core/services/locations";
 import { Icon } from "@/components/shell/icons";
-import { Badge, Code, Qty, formatQty, table } from "@/components/ui/kit";
+import { Badge, Code, Qty, formatQty, stackRows, table } from "@/components/ui/kit";
 import { KitPanel } from "@/components/kits/KitPanel";
 import { AttributeList } from "@/components/catalog/AttributeList";
+import { EditTemplate, EditVariant, RemoveTemplate } from "@/components/catalog/EditForms";
 import { MatrixForm, ReorderPointForm, VariantForm } from "@/components/catalog/VariantForms";
-import { Card, EmptyState, Loading } from "@/components/ui/layout";
+import { Card, EmptyState, Loading, Notice } from "@/components/ui/layout";
 import { requireStore } from "@/server/auth/session";
 import { coreField, resolveForm } from "@/core/customization";
 import { fieldsOfRecord, getCustomValues, getTenantCustomization } from "@/core/services/customization";
@@ -20,6 +24,8 @@ import { CustomValueList } from "@/components/customization/CustomValueList";
 import { CustomValuesForm } from "@/components/customization/CustomValuesForm";
 import { hasRole } from "@/core/services/memberships";
 import { btn } from "@/components/ui/styles";
+
+export const metadata: Metadata = { title: "تفاصيل الصنف" };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,12 +73,41 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
   for (const r of onHand) qtyOf.set(r.variantId, (qtyOf.get(r.variantId) ?? 0) + Number(r.quantity));
   const totalQty = variants.reduce((n, v) => n + (qtyOf.get(v.id) ?? 0), 0);
   const unit = preset.units.find((u) => u.id === t.unit)?.label ?? t.unit;
+  const columns = [
+    vLabel("sku", term.sku),
+    ...(vShown("barcode") ? [vLabel("barcode", "الباركود")] : []),
+    vLabel("price", "السعر"),
+    "الرصيد",
+    ...(vShown("reorder_point") ? [vLabel("reorder_point", "حد إعادة الطلب")] : []),
+    "الخصائص",
+    ...(hasVariantFields ? ["خانات إضافية"] : []),
+    "",
+  ];
 
   return (
     <div className="space-y-6">
-      <Link href="/catalog" className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition-colors hover:text-ink-900">
-        <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> الكتالوج
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/catalog" className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition-colors hover:text-ink-900">
+          <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> {EDITION.id === "homeware" ? "الأصناف" : "الكتالوج"}
+        </Link>
+        {canManage ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {t.archived ? null : (
+              <EditTemplate
+                template={t}
+                labels={{ name: `اسم ${term.template}`, price: tBasePrice?.label ?? "السعر الأساسي", cost: coreField(tForm, "base_cost")?.label ?? "التكلفة الأساسية" }}
+              />
+            )}
+            <RemoveTemplate template={t} />
+          </div>
+        ) : null}
+      </div>
+
+      {t.archived ? (
+        <Notice tone="warning" title="هذا الصنف موقوف">
+          لا يظهر في البيع ولا في القوائم، وسجله محفوظ في الحركات والفواتير.
+        </Notice>
+      ) : null}
 
       <header className="relative overflow-hidden rounded-3xl bg-night p-6 text-white shadow-lift sm:p-8">
         <div className="relative flex flex-wrap items-end justify-between gap-6">
@@ -95,7 +130,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10">
             {[
               { k: "الرصيد", v: `${formatQty(totalQty)}`, s: unit },
-              { k: term.variantPlural, v: String(variants.length), s: "نسخة" },
+              { k: term.variantPlural, v: String(variants.length), s: "لهذا الصنف" },
               { k: tBasePrice && tBasePrice.label !== tBasePrice.defaultLabel ? tBasePrice.label : "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
             ].map((x) => (
               <div key={x.k} className="bg-night/85 px-4 py-3">
@@ -134,7 +169,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         action={
           variants.length > 0 ? (
             <Link
-              href={`/labels?${variants.map((v) => `v=${v.id}`).join("&")}`}
+              href={`/labels?v=${packIds(variants.map((v) => v.id))}`}
               className={btn("primary", "sm")}
             >
               <Icon name="labels" className="size-4" /> طباعة الملصقات
@@ -143,10 +178,10 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         }
       >
         {variants.length === 0 ? (
-          <EmptyState icon="tag">لا توجد نسخ بعد. أضف أول نسخة من النموذج أدناه.</EmptyState>
+          <EmptyState icon="tag">الصنف غير جاهز للبيع والاستلام بعد: أضف أول {term.variant} له من النموذج أدناه.</EmptyState>
         ) : (
           <div className={table.wrap}>
-            <table className={table.table}>
+            <table className={`stack-table ${table.table}`}>
               <thead className={table.head}>
                 <tr>
                   <th scope="col" className={table.th}>{vLabel("sku", term.sku)}</th>
@@ -156,10 +191,15 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                   {vShown("reorder_point") ? <th scope="col" className={table.th}>{vLabel("reorder_point", "حد إعادة الطلب")}</th> : null}
                   <th scope="col" className={table.th}>الخصائص</th>
                   {hasVariantFields ? <th scope="col" className={table.th}>خانات إضافية</th> : null}
+                  {canManage && !t.archived ? (
+                    <th scope="col" className={table.th}>
+                      <span className="sr-only">تعديل</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
-                {variants.map((v) => {
+                {stackRows(variants.map((v) => {
                   const qty = qtyOf.get(v.id) ?? 0;
                   const low = v.reorderPoint !== null && qty <= Number(v.reorderPoint);
                   return (
@@ -200,9 +240,14 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                           <CustomValueList form="variant" fields={customization.customFields} values={variantValues.get(v.id)} />
                         </td>
                       ) : null}
+                      {canManage && !t.archived ? (
+                        <td className={`${table.td} text-end`}>
+                          <EditVariant variant={v} labels={{ sku: vLabel("sku", term.sku), barcode: vLabel("barcode", "الباركود"), price: vLabel("price", "السعر") }} />
+                        </td>
+                      ) : null}
                     </tr>
                   );
-                })}
+                }), columns)}
               </tbody>
             </table>
           </div>
@@ -215,7 +260,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
         </Card>
       ) : null}
 
-      {canManage && (
+      {canManage && !t.archived && (
       <div className={`grid gap-6 ${preset.features.variantMatrix ? "lg:grid-cols-2" : ""}`}>
         <Card title={`إضافة ${term.variant}`} icon="plus">
           <VariantForm templateId={t.id} sector={t.sector} customization={customization} fx={fx.rate ? { rate: fx.rate, step: fx.roundTo } : null} />

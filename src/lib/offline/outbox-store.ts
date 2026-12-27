@@ -1,7 +1,7 @@
 // تخزين طابور الحركات محلياً في IndexedDB.
 // العزل: قاعدة IndexedDB مستقلة لكل (مستخدم + متجر) على نفس الجهاز، وكل سجل يحمل معرّفيه أيضاً.
 // الإلحاق فقط: الحركة تُضاف مرة واحدة بمفتاحها الأصلي، ولا يتغير منها إلا حقول الحالة.
-import type { OutboxEntry, OutboxError, OutboxStatus } from "./types";
+import type { OutboxEntry, OutboxError, OutboxReceipt, OutboxStatus } from "./types";
 
 const DB_PREFIX = "warehouse-outbox:v1";
 const STORE = "entries";
@@ -16,6 +16,7 @@ export type OutboxPatch = Partial<{
   syncedAt: number | null;
   dismissed: boolean;
   duplicate: boolean;
+  receipt: OutboxReceipt;
 }>;
 
 export interface OutboxStore {
@@ -65,6 +66,7 @@ function applyPatch(entry: OutboxEntry, patch: OutboxPatch): OutboxEntry {
   if (patch.syncedAt !== undefined) next.syncedAt = patch.syncedAt;
   if (patch.dismissed !== undefined) next.dismissed = patch.dismissed;
   if (patch.duplicate !== undefined) next.duplicate = patch.duplicate;
+  if (patch.receipt !== undefined) next.receipt = patch.receipt;
   next.updatedAt = patch.updatedAt ?? Date.now();
   return next;
 }

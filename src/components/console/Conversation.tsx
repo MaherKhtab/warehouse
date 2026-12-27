@@ -80,7 +80,7 @@ export function Conversation({
 
   // ── الصوت ──
   const supported = useSpeechSupported();
-  const { state: speech, transcript, error: speechError, start: startSpeech, stop: stopSpeech, reset: resetSpeech } = useSpeechRecognition("ar-LB");
+  const { state: speech, transcript, error: speechError, start: startSpeech, stop: stopSpeech, reset: resetSpeech } = useSpeechRecognition();
   const listening = speech === "listening";
   const level = useMicLevel(listening, transcript);
   const meter = useRef<HTMLSpanElement>(null);

@@ -1,6 +1,7 @@
 "use server";
 // إجراءات العمليات المؤسسية. كل إجراء: متجر نشط + دور كافٍ + ميزة مفعّلة، ثم الخدمة (RLS + القيد المزدوج).
 // إعدادات الهيكل (شركات النقل، الأرصفة، القواعد، المفاتيح، الفوترة) للمدير؛ التشغيل اليومي لأي عضو.
+import { count } from "@/lib/arabic";
 import { revalidatePath } from "next/cache";
 import { assignTemplateToClient, createClient, issueStatement, setBillingRates } from "@/core/services/billing3pl";
 import {
@@ -238,7 +239,7 @@ export async function generateReplenishmentAction(): Promise<ActionState> {
   try {
     const ctx = await requireFeature("replenishment");
     const r = await generateReplenishmentTasks(ctx.db, ctx.tenant.id);
-    return done(["/tasks", "/tower"], r.created ? `أُنشئت ${r.created} مهمة تعبئة` : "كل رفوف التجهيز فوق حدها الأدنى");
+    return done(["/tasks", "/tower"], r.created ? `مهام تعبئة جديدة: ${r.created}` : "كل رفوف التجهيز فوق حدها الأدنى");
   } catch (e) {
     return toErrorState(e);
   }
@@ -436,7 +437,7 @@ export async function importAsnAction(_prev: ActionState, fd: FormData): Promise
     const ctx = await requireFeature("api", "manager");
     const asn = parseAsn(text(fd, "document"), { reference: optionalText(fd, "reference"), supplier: optionalText(fd, "supplier") });
     const r = await importAsn(ctx.db, ctx.tenant.id, asn);
-    return done(["/inbound", "/integrations"], `أصبح الإشعار ${asn.reference} أمر استلام بـ ${r.lines} صنف`);
+    return done(["/inbound", "/integrations"], `أصبح الإشعار ${asn.reference} أمر استلام فيه ${count(r.lines, "item")}`);
   } catch (e) {
     return toErrorState(e);
   }

@@ -1,3 +1,4 @@
+import { count } from "@/lib/arabic";
 import { TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
@@ -24,7 +25,7 @@ async function MembersContent() {
   const isOwner = ctx.role === "owner";
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_22rem] [&>*]:min-w-0">
-      <Card title={`فريق ${ctx.tenant.name}`} icon="members" description={`${members.length} عضواً · الدور يحدد ما يراه كل عضو ويفعله`}>
+      <Card title={`فريق ${ctx.tenant.name}`} icon="members" description={`${count(members.length, "member")} · الدور يحدد ما يراه كل عضو ويفعله`}>
         <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5 text-sm">
           {members.map((m) => (
             <li key={m.userId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">

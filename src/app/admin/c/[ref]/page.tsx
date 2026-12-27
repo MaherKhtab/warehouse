@@ -1,4 +1,5 @@
 // محادثة زبون واحد: ما طلبته عنه وما نُفّذ، وشريط الكلام، وقرص نظامه. كل أمر هنا بلا اسم يخصه وحده.
+import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -99,7 +100,7 @@ async function Talk({ params }: { params: Promise<{ ref: string }> }) {
           <Link href={`${edit}?tab=features`}><KxIcon name="grid" />عدّل الميزات يدوياً<em className="num">{card.featuresOn}/{card.featuresTotal}</em></Link>
           <Link href={`${edit}?tab=fields`}><KxIcon name="form" />خانات النماذج<em>{fields ? `${fields} معدّلة` : "على الافتراضي"}</em></Link>
           <Link href={`${edit}?tab=history`}><KxIcon name="clock" />سجل التغييرات</Link>
-          <Link href={`/admin/billing#${customerSlug(card.ref, card.no)}`}><KxIcon name="card" />الاشتراك<em>{card.daysLeft !== null ? `${card.daysLeft} يوماً` : card.statusText}</em></Link>
+          <Link href={`/admin/billing#${customerSlug(card.ref, card.no)}`}><KxIcon name="card" />الاشتراك<em>{card.daysLeft !== null ? count(card.daysLeft, "day") : card.statusText}</em></Link>
         </nav>
       }
     />
