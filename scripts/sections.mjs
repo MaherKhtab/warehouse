@@ -2,7 +2,8 @@
 //   node scripts/sections.mjs build   → يبني النسخ الثلاث واحدة تلو الأخرى
 //   node scripts/sections.mjs start   → موزّع على PORT يوجّه كل زائر إلى نسخة قسمه
 // القسم يُختار برابطه (/manzili، /kairos-accounting، /almustawda) ويُحفظ في كوكي. كل قسم عملية Next مستقلة بهويتها
-// وجلستها، تبدأ عند أول زيارة وتنام بعد خمول. السيرفر الصغير يحمل قسمين معاً أياً كانا: يُغلق الأقدم استعمالاً
+// وجلستها، تبدأ عند أول زيارة وتنام بعد خمول. الثلاثة تبقى عاملة معاً ما دامت الذاكرة تكفي
+// (قيس على الخادم: قسمان ≈ 220–300 من 512 م.ب)، لأن تشغيل قسم يخنق المعالج الصغير. وإن ضاقت يُغلق الأقدم استعمالاً
 // بعد أن تنتهي طلباته، ولا يُقطع قسم أثناء العمل. والأقسام تبدأ بالدور، واحداً بعد الآخر، ومن بدأ لتوّه يأخذ وقته
 // قبل أن يُغلق لغيره: ثلاثة زبائن في ثلاثة أقسام ينتظرون قليلاً، ولا يُسقطون الخدمة. والصفحة المفتوحة تعلن قسمها، فلا يختلط تبويبان من قسمين.
 // للفصل لاحقاً: يُشغَّل كل إصدار وحده بـ NEXT_PUBLIC_APP_EDITION (انظر DEPLOY.md) ولا يُستعمل هذا الملف.
@@ -33,6 +34,8 @@ const HOLD_MS = Number(process.env.SECTION_HOLD_MS ?? 20_000);
 const FIRST_MS = 40_000;
 /** قسم بلا طلبات منذ هذه المدة يُخلي مكانه فوراً لمن ينتظر. */
 const QUIET_MS = Math.min(8_000, HOLD_MS);
+/** هدوء يسبق تجهيز قسم لم يُطلب بعد. */
+const WARM_MS = 10_000;
 /** من ترك الانتظار يخرج من الدور. */
 const LEFT_MS = 30_000;
 /** ما يحتاجه قسم جديد ليبدأ (ميغابايت). */
@@ -117,7 +120,7 @@ export function toEvict(extras, max) {
  * @param {{ active: { id: string, open: number, last: number, upAt: number }[], max: number, used?: number | null, limit?: number | null, now: number, hold?: number, quiet?: number }} state
  */
 export function nextTurn({ active, max, used = null, limit = null, now, hold = HOLD_MS, quiet = QUIET_MS }) {
-  const tight = used !== null && limit !== null && used + START_MB > limit;
+  const tight = used !== null && limit !== null && used + START_MB > limit * 0.9;
   if (active.length === 0 || (active.length < max && !tight)) return "go";
   const free = active.filter((s) => now - s.upAt >= hold || (s.open === 0 && now - s.last >= quiet));
   const evict = toEvict(free, 1);
@@ -170,7 +173,9 @@ function start() {
   const children = new Set();
   let gate = Promise.resolve(); // الدور: قسم واحد يبدأ في كل مرة
   const limit = memoryLimitMb();
-  const max = Number(process.env.SECTION_MAX ?? (limit !== null && limit <= 700 ? 2 : Object.keys(SECTIONS).length));
+  // بلا قياس للذاكرة على خادم صغير: قسمان احتياطاً
+  const max = Number(process.env.SECTION_MAX ?? (limit !== null && limit <= 700 && memoryUsedMb() === null ? 2 : Object.keys(SECTIONS).length));
+  const roomy = (share) => limit === null || (memoryUsedMb() ?? limit) < limit * share;
   const live = () => [...running].filter(([, s]) => s.up && !s.stopped).map(([id, s]) => ({ id, open: s.open, last: s.last, upAt: s.served ? s.upAt : s.upAt + FIRST_MS }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let closing = false;
@@ -369,7 +374,12 @@ function start() {
   server.headersTimeout = 125_000;
 
   setInterval(() => {
-    for (const { id, open, last } of live()) if (open === 0 && Date.now() - last > IDLE_MS) void stop(id);
+    if (!roomy(0.7)) for (const { id, open, last } of live()) if (open === 0 && Date.now() - last > IDLE_MS) void stop(id);
+    // وقت هدوء ومتسع: يُجهَّز قسم لم يبدأ بعد، فلا ينتظر زائره
+    const now = Date.now();
+    const all = live();
+    const rest = Object.keys(SECTIONS).find((id) => !running.has(id));
+    if (!closing && rest && running.size === all.length && all.length > 0 && all.length < max && roomy(0.65) && all.every((x) => x.open === 0 && now - x.last > WARM_MS)) ensure(rest);
     // قبل أن تقتل الاستضافة الخدمة كلها: يُغلق القسم الأقدم ويعود عند الزيارة التالية
     if (limit !== null && live().length > 1) {
       const total = memoryUsedMb() ?? 0;
