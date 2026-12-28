@@ -53,3 +53,5 @@ next-env.d.ts
 /mobile/build/
 /mobile/dist/
 /mobile/keys/
+/mobile/offline/build/
+/mobile/offline/packages/

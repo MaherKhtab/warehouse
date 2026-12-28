@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كايروس</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; padding: 2rem 1.5rem; display: grid; place-items: center; background: #08132d; color: #dbe6f3; font: 1.0625rem/1.75 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  main { width: 100%; max-width: 24rem; display: grid; gap: 1.25rem; }
+  svg { width: 4.5rem; }
+  h1 { margin: 0; font-size: 1.6rem; line-height: 1.4; color: #eef3fa; }
+  p { margin: 0; color: #b3c3d8; }
+  progress { width: 100%; height: .5rem; accent-color: #f1c682; }
+  button { width: 100%; min-height: 3.25rem; padding: .7rem 1rem; border: 1px solid #355277; border-radius: .75rem; background: #0d2344; color: #eef3fa; font: inherit; font-weight: 600; }
+  button.gold { background: #f1c682; border-color: #f1c682; color: #08132d; }
+  #failed { display: grid; gap: .75rem; } [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #f1c682; outline-offset: 2px; }
+</style>
+<main>
+  <svg viewBox="0 0 40 32" fill="none" stroke-linecap="round" stroke-width="3.6" aria-hidden="true"><path d="M3 27C9 18 21 21 28 13c3-3.4 4.5-6.5 5-10" stroke="#68b3c9"/><path d="M7 29.5C15 24 26 25 32.5 17c2.4-3 3.900-5.900 4.500-9" stroke="#f1c682"/></svg>
+  <h1 id="title">نفتح محلك</h1>
+  <p id="say" role="status">لحظات…</p>
+  <progress id="bar" aria-label="التقدم"></progress>
+  <div id="failed" hidden>
+    <button class="gold" onclick="KairosPhone.retry()">حاول مجدداً</button>
+    <button onclick="KairosPhone.report()">أرسل تقرير العطل إلى كايروس</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  /** حالة البدء من التطبيق: { state, percent, message } */
+  window.show = (s) => {
+    const failed = s.state === "failed";
+    $("failed").hidden = !failed;
+    $("bar").hidden = failed;
+    if (failed) { $("title").textContent = "تعذر فتح التطبيق"; $("say").textContent = s.message; return; }
+    $("title").textContent = s.state === "unpack" ? "نجهّز التطبيق لأول مرة" : "نفتح محلك";
+    $("say").textContent = s.state === "unpack" ? "مرة واحدة فقط بعد التثبيت أو التحديث. أبقِ التطبيق مفتوحاً." : "لحظات…";
+    if (s.state === "unpack") { $("bar").max = 100; $("bar").value = s.percent; } else $("bar").removeAttribute("value");
+  };
+  KairosPhone.ask();
+</script>
+</html>

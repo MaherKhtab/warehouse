@@ -3,6 +3,7 @@
 //   node desktop/build.mjs accounting         → مثبّت «كايروس للمحاسبة»
 //   node desktop/build.mjs warehouse --dir    → نسخة مفكوكة للتجربة بلا مثبّت
 //   --skip-next يعيد استعمال آخر بناء Next
+//   --site-only يتوقف قبل تحزيم ويندوز: الموقع في desktop/app لتطبيق الهاتف (mobile/offline/build.mjs)
 // ELECTRON_DIST: مجلد فيه ملف electron-vX-win32-x64.zip منزّلاً مسبقاً (حين ينقطع التنزيل التلقائي).
 // خادم التفعيل: KAIROS_SERVER، والافتراضي الموقع المنشور. مفتاحه العام يُؤخذ منه ويُبنى داخل التطبيق، فانشر الموقع أولاً.
 // KAIROS_TEST=1: مجلد بيانات منفصل، لتجربة لا تلمس بيانات النسخة المثبتة على هذا الجهاز.
@@ -93,7 +94,9 @@ console.log("packaged site starts correctly");
 
 // بعد الفحص: البصمة تُحسب على ما سيُحزَم فعلاً، وتُحفظ مع الإعدادات داخل asar
 const digest = await createRequire(import.meta.url)("./digest.cjs").siteDigest(target);
-writeFileSync(path.join(out, "config.json"), JSON.stringify({ name: spec.name, dataDir: spec.dataDir, port: spec.port, server, publicKey, digest }, null, 2));
+writeFileSync(path.join(out, "config.json"), JSON.stringify({ id, name: spec.name, dataDir: spec.dataDir, port: spec.port, server, publicKey, digest }, null, 2));
+
+if (process.argv.includes("--site-only")) process.exit(0);
 
 const { version } = JSON.parse(readFileSync(path.join(HERE, "package.json"), "utf8"));
 const builderConfig = path.join(HERE, "dist", `builder-${id}.json`);

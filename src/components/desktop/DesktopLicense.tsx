@@ -13,6 +13,9 @@ import { lanEnabled, lanUrls } from "@/server/desktop-lan";
 import { supportLink } from "@/server/support";
 import { ActivateForm, BackupTools, CheckLicense, LanSwitch } from "./DesktopForms";
 
+/** التطبيق كله على هاتف (mobile/offline): لا هواتف تتصل به، والنسخة تُحفظ خارج الهاتف. */
+const onPhone = () => process.env.DESKTOP_PHONE === "1";
+
 export async function DesktopLock() {
   const { verdict, support, message } = await desktopState();
   const reason = verdict.ok ? "expired" : verdict.reason;
@@ -59,7 +62,7 @@ export async function DesktopSettings({ owner }: { owner: boolean }) {
         <CheckLicense />
         {cert.email ? null : <p className="text-sm text-ink-600">وصلك بريد وكلمة مرور؟ <Link href="/activate" className="font-medium text-ink-900 underline">افتح النسخة بهما</Link></p>}
       </Card>
-      {owner ? (
+      {owner && !onPhone() ? (
         <Card title="هواتف المحل" icon="scan" description="كل هاتف على واي فاي المحل يدخل بالبريد وكلمة المرور نفسيهما، ويرى بيانات هذا الجهاز نفسها ويعمل عليها مباشرة، بلا إنترنت.">
           {cert.email === "" ? <p className="text-sm text-ink-600">تتاح بعد أن تفتح لك كايروس النسخة ببريد وكلمة مرور.</p> : (
             <>
@@ -80,7 +83,7 @@ export async function DesktopSettings({ owner }: { owner: boolean }) {
         </Card>
       ) : null}
       {owner ? (
-        <Card title="النسخ الاحتياطي" icon="history" description="يحفظ التطبيق نسخة كل يوم على هذا الجهاز ويبقي آخر سبع. احفظ أيضاً نسخة على فلاشة: إن تعطل الجهاز تعود بها على غيره.">
+        <Card title="النسخ الاحتياطي" icon="history" description={onPhone() ? "بياناتك على هذا الهاتف وحده: حذف التطبيق أو ضياع الهاتف يحذفها. احفظ نسخة كل أسبوع خارج الهاتف (Google Drive مثلاً)، فتعود بها على أي هاتف." : "يحفظ التطبيق نسخة كل يوم على هذا الجهاز ويبقي آخر سبع. احفظ أيضاً نسخة على فلاشة: إن تعطل الجهاز تعود بها على غيره."}>
           <BackupTools />
         </Card>
       ) : null}
