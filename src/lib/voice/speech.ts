@@ -1,7 +1,8 @@
 "use client";
 // واجهة مبسطة فوق محرّك الاستماع (recognizer.ts) لمن يحتاج جملة واحدة ونصها: محادثة غرفة التحكم والإدخال الصوتي.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FAILURE_TEXT, voiceSupported, type Heard } from "./recognizer";
+import { DESKTOP } from "@/core/edition";
+import { FAILURE_TEXT, voiceSupported, voiceViaBrowser, type Heard } from "./recognizer";
 import { useVoice } from "./useVoice";
 
 export type SpeechState = "idle" | "listening" | "done" | "error";
@@ -12,6 +13,15 @@ export function useSpeechSupported(): boolean {
     () => () => {},
     voiceSupported,
     () => false,
+  );
+}
+
+/** أزرار الميكروفون: دائماً في الموقع، وفي التطبيقات حيث توجد وصلة الصوت وحدها (ويندوز، لا الهاتف). */
+export function useVoiceButtons(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => !DESKTOP || voiceViaBrowser(),
+    () => !DESKTOP,
   );
 }
 

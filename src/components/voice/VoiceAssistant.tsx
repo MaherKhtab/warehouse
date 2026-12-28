@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DESKTOP, EDITION } from "@/core/edition";
+import { EDITION } from "@/core/edition";
 import { currencyUnit } from "@/core/accounting/currency";
 import type { AssistantAnswer, AssistantInvoice, AssistantItem, AssistantParty } from "@/core/services/assistant";
 import { count } from "@/lib/arabic";
@@ -16,6 +16,7 @@ import { SearchIndex } from "@/lib/search/engine";
 import { applyFilter, chipsOf, hasFilter, isFollowUp, pickedNumber, refineQuery, understandQuery, withoutChip, type ItemQuery } from "@/lib/search/query";
 import { normalizeArabic } from "@/lib/search/text";
 import { playCue } from "@/lib/sound";
+import { useVoiceButtons } from "@/lib/voice/speech";
 import { loadAssistItems, type AssistItems } from "@/lib/voice/assist-data";
 import { calculate, spokenResult } from "@/lib/voice/calculator";
 import { recall, remember } from "@/lib/voice/memory";
@@ -63,6 +64,7 @@ export function VoiceAssistant({ pages, storeId }: { pages: readonly AssistantPa
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const mic = useVoiceButtons();
   const show = (how: "keyboard" | "voice") => {
     setOpenWith(how);
     setOpen(true);
@@ -70,12 +72,12 @@ export function VoiceAssistant({ pages, storeId }: { pages: readonly AssistantPa
   return (
     <>
       <div className="flex items-center rounded-full bg-paper shadow-card ring-1 ring-ink-900/5 transition hover:ring-brand-500/30">
-        <button type="button" onClick={() => show("keyboard")} className={`flex h-9 items-center gap-2 ps-3 text-xs text-ink-600 hover:text-ink-900 ${DESKTOP ? "rounded-full pe-3" : "rounded-s-full pe-1.5"}`} aria-label="ابحث أو اسأل (Ctrl+K)">
+        <button type="button" onClick={() => show("keyboard")} className={`flex h-9 items-center gap-2 ps-3 text-xs text-ink-600 hover:text-ink-900 ${!mic ? "rounded-full pe-3" : "rounded-s-full pe-1.5"}`} aria-label="ابحث أو اسأل (Ctrl+K)">
           <Icon name="search" className="size-4" />
           <span className="hidden sm:inline">ابحث أو اسأل…</span>
           <kbd className="hidden rounded-md bg-ink-900/5 px-1.5 py-0.5 font-sans text-[10px] text-ink-500 md:inline">Ctrl K</kbd>
         </button>
-        {DESKTOP ? null : (
+        {!mic ? null : (
           <button type="button" onClick={() => show("voice")} className="flex h-9 w-9 items-center justify-center rounded-e-full text-brand-600 hover:bg-ink-900/5" aria-label="اسأل بالصوت">
             <MicGlyph className="size-4" />
           </button>
@@ -88,6 +90,7 @@ export function VoiceAssistant({ pages, storeId }: { pages: readonly AssistantPa
 
 function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: readonly AssistantPage[]; storeId: string; startWithVoice: boolean; onClose: () => void }) {
   const router = useRouter();
+  const mic = useVoiceButtons();
   const [text, setText] = useState("");
   const [context, setContext] = useState<ItemQuery | null>(null);
   const [data, setData] = useState<AssistItems | null>(null);
@@ -315,7 +318,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
         role="dialog"
         tabIndex={-1}
         aria-modal="true"
-        aria-label={DESKTOP ? "المساعد: بحث وسؤال" : "المساعد: بحث وسؤال بالكتابة أو الصوت"}
+        aria-label={!mic ? "المساعد: بحث وسؤال" : "المساعد: بحث وسؤال بالكتابة أو الصوت"}
         onKeyDown={onKeyDown}
         className="assistant-in flex h-dvh w-full max-w-2xl flex-col overflow-hidden bg-paper text-ink-900 shadow-2xl outline-none sm:h-auto sm:max-h-[78vh] sm:rounded-3xl sm:ring-1 sm:ring-ink-900/10"
       >
@@ -358,7 +361,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
                 <Icon name="x" className="size-4" />
               </button>
             ) : null}
-            {DESKTOP ? null : (
+            {!mic ? null : (
               <button
                 type="button"
                 onClick={() => (listening ? voice.stop() : voice.start())}
@@ -510,7 +513,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-900/5 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          {DESKTOP ? null : (
+          {!mic ? null : (
             <button
               type="button"
               onClick={() => {

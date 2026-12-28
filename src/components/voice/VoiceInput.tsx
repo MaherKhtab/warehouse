@@ -1,9 +1,8 @@
 "use client";
 // زر الميكروفون: يستمع بالعربية، يعرض النص المسموع، ثم يطلب تأكيد المستخدم قبل تطبيق أي شيء.
 import type { ReactNode } from "react";
-import { DESKTOP } from "@/core/edition";
 import { playCue } from "@/lib/sound";
-import { useSpeechRecognition, useSpeechSupported } from "@/lib/voice/speech";
+import { useSpeechRecognition, useSpeechSupported, useVoiceButtons } from "@/lib/voice/speech";
 import { btn } from "@/components/ui/styles";
 
 function MicIcon({ className = "size-4" }: { className?: string }) {
@@ -52,11 +51,12 @@ export function VoiceInput({
   unknown?: string | ((transcript: string) => string);
 }) {
   const supported = useSpeechSupported();
+  const buttons = useVoiceButtons();
   // من احتمالات المتعرّف: أول ما تفهمه هذه الشاشة، لا أول ما سمعه
   const speech = useSpeechRecognition((alternatives) => alternatives.find((a) => describe(a) !== null) ?? alternatives[0] ?? "");
   const listening = speech.state === "listening";
   const summary = speech.state === "done" ? describe(speech.transcript) : null;
-  if (DESKTOP) return null; // التعرف على الكلام خدمة على الإنترنت غير متاحة في التطبيق
+  if (!buttons) return null;
 
   return (
     <div className="space-y-2">

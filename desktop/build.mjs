@@ -109,7 +109,7 @@ writeFileSync(
     // مجلد التثبيت يأخذ اسم الحزمة: اسم لكل تطبيق، وإلا كُتب أحدهما فوق الآخر على الجهاز نفسه
     extraMetadata: { name: spec.file.toLowerCase() },
     directories: { output: `dist/${id}`, buildResources: "app" },
-    files: ["main.cjs", "preload.cjs", "server.cjs", "digest.cjs", "splash.html", "app/config.json", "app/icon.png"],
+    files: ["main.cjs", "preload.cjs", "server.cjs", "digest.cjs", "voice.cjs", "splash.html", "app/config.json", "app/icon.png"],
     // الموقع نفسه ينسخه after-pack.cjs
     afterPack: path.join(HERE, "after-pack.cjs"),
     asar: true,

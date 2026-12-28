@@ -1,6 +1,6 @@
 // تطبيق كايروس لسطح المكتب: نافذة + خادم Next على 127.0.0.1 + قاعدة بيانات في مجلد المستخدم. يعمل بلا إنترنت.
 // المستودع والمحاسبة تطبيقان منفصلان من هذا الملف نفسه (app/config.json يحدد أيهما).
-const { app, BrowserWindow, Menu, dialog, session, shell, utilityProcess } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell, utilityProcess } = require("electron");
 const { execFile } = require("node:child_process");
 const { createHash, randomBytes } = require("node:crypto");
 const fs = require("node:fs");
@@ -10,6 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { siteDigest } = require("./digest.cjs");
+const { createVoice } = require("./voice.cjs");
 
 // config.json داخل asar الذي يتحقق Electron من سلامته: الخادم ومفتاحه العام وبصمة الموقع لا تتغير بعد البناء
 const config = require("./app/config.json");
@@ -197,6 +198,26 @@ function openWindow() {
   });
 }
 
+/** الميكروفون في صفحات التطبيق ← نافذة الاستماع في Chrome. */
+let voice = null;
+function connectVoice(own) {
+  let target = null;
+  voice = createVoice({
+    name: config.name,
+    port: config.port + 20,
+    profile: path.join(app.getPath("userData"), "voice"),
+    emit: (m) => target && !target.isDestroyed() && target.send("voice", m),
+    granted: () => win?.focus(),
+  });
+  ipcMain.on("voice", (e, m) => {
+    if (!own(e.senderFrame?.url ?? "") || !Number.isSafeInteger(m?.id)) return;
+    target = e.sender;
+    if (m.type === "start" && /^ar-[A-Z]{2}$/.test(m.lang)) void voice.start(m.id, m.lang);
+    else if (m.type === "stop") voice.stop(m.id);
+    else if (m.type === "abort") voice.abort(m.id);
+  });
+}
+
 let guarded = false;
 function guard(origin) {
   if (guarded) return;
@@ -211,6 +232,7 @@ function guard(origin) {
   const outside = (url) => {
     if (/^(https:|mailto:|tel:)/.test(url)) void shell.openExternal(url);
   };
+  connectVoice(own);
   // واتساب والروابط الخارجية في متصفح الجهاز؛ والنافذة لا تغادر التطبيق
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (own(url)) return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true } };
@@ -283,6 +305,7 @@ else {
     if (quitting) return;
     e.preventDefault();
     quitting = true;
+    voice?.close();
     // خروج فوري بعد إغلاق القاعدة: الخروج العادي يُبقي العملية ثواني، فلا يستجيب التطبيق لمن يفتحه خلالها
     void stopServer()
       .then(() => session.defaultSession.cookies.flushStore())
