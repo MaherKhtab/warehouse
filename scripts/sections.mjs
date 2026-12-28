@@ -8,12 +8,12 @@
 // قبل أن يُغلق لغيره: ثلاثة زبائن في ثلاثة أقسام ينتظرون قليلاً، ولا يُسقطون الخدمة. والصفحة المفتوحة تعلن قسمها، فلا يختلط تبويبان من قسمين.
 // للفصل لاحقاً: يُشغَّل كل إصدار وحده بـ NEXT_PUBLIC_APP_EDITION (انظر DEPLOY.md) ولا يُستعمل هذا الملف.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createGzip } from "node:zlib";
+import { brotliCompressSync, constants, createGzip } from "node:zlib";
 
 export const SECTIONS = {
   warehouse: { path: "/almustawda", dist: ".next", name: "المستودع" },
@@ -129,6 +129,15 @@ export function nextTurn({ active, max, used = null, limit = null, now, hold = H
   return evict ? { evict } : "wait";
 }
 
+/** يضغط النصوص الثابتة مرة واحدة وقت البناء (أصغر من ضغط كل طلب، وبلا عمل على معالج الخادم). */
+export function compressStatic(dir) {
+  for (const name of readdirSync(dir, { recursive: true })) {
+    if (!/\.(js|css)$/.test(name)) continue;
+    const file = path.join(dir, name);
+    writeFileSync(`${file}.br`, brotliCompressSync(readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
+  }
+}
+
 function build() {
   const ids = Object.keys(SECTIONS);
   const next = () => {
@@ -136,7 +145,11 @@ function build() {
     if (!id) return;
     console.log(`\n── ${id} ──`);
     const env = { ...process.env, NEXT_PUBLIC_APP_EDITION: id, NEXT_PUBLIC_COMBINED: "1" };
-    spawn(process.execPath, [NEXT, "build"], { stdio: "inherit", env }).on("exit", (code) => (code === 0 ? next() : process.exit(code ?? 1)));
+    spawn(process.execPath, [NEXT, "build"], { stdio: "inherit", env }).on("exit", (code) => {
+      if (code !== 0) process.exit(code ?? 1);
+      compressStatic(path.join(SECTIONS[id].dist, "static"));
+      next();
+    });
   };
   next();
 }
@@ -145,16 +158,19 @@ const TYPES = { js: "application/javascript; charset=UTF-8", css: "text/css; cha
 
 const READY_FILES = ["woff2", "woff", "png", "jpg", "webp", "avif", "ico"];
 
-/** ملفات الخط والصور من القرص مباشرة: لا توقظ قسماً ولا تشغل واحداً يعمل. النصوص لـNext لأنه يضغطها، إلا إن كان القسم نائماً. */
+/** ملفات الخط والصور من القرص مباشرة: لا توقظ قسماً ولا تشغل واحداً يعمل. وكذلك النصوص المضغوطة وقت البناء، وما لم يُضغط فلـNext إلا إن كان القسم نائماً. */
 function serveFile(url, id, req, res, asleep) {
   const pathname = decodeURIComponent(url.split("?")[0]);
   const ext = path.extname(pathname).slice(1);
   const text = ext === "js" || ext === "css";
-  if (!pathname.startsWith("/_next/static/") || pathname.includes("..") || !(READY_FILES.includes(ext) || (asleep && text))) return false;
-  const file = path.join(SECTIONS[id].dist, pathname.slice("/_next/".length));
+  if (!pathname.startsWith("/_next/static/") || pathname.includes("..") || !(READY_FILES.includes(ext) || text)) return false;
+  const plain = path.join(SECTIONS[id].dist, pathname.slice("/_next/".length));
+  const br = text && /\bbr\b/.test(req.headers["accept-encoding"] ?? "") && existsSync(`${plain}.br`);
+  if (text && !br && !asleep) return false;
+  const file = br ? `${plain}.br` : plain;
   if (!existsSync(file)) return false;
-  const gzip = text && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
-  res.writeHead(200, { "Content-Type": TYPES[ext], ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": statSync(file).size }), ...(text ? { Vary: "Accept-Encoding" } : {}), "Cache-Control": "public, max-age=31536000, immutable", "X-App-Origin": "1" });
+  const gzip = text && !br && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+  res.writeHead(200, { "Content-Type": TYPES[ext], ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": statSync(file).size, ...(br ? { "Content-Encoding": "br" } : {}) }), ...(text ? { Vary: "Accept-Encoding" } : {}), "Cache-Control": "public, max-age=31536000, immutable", "X-App-Origin": "1" });
   const body = createReadStream(file).on("error", () => res.destroy());
   (gzip ? body.pipe(createGzip()) : body).pipe(res);
   return true;

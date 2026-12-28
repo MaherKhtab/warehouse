@@ -1,6 +1,10 @@
 // الأقسام الثلاثة على خدمة واحدة: التوجيه، وعزل متاجر كل قسم، ووسم المتجر بقسمه.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ownerOfAsset, route, toEvict } from "../scripts/sections.mjs";
+import { compressStatic, ownerOfAsset, route, toEvict } from "../scripts/sections.mjs";
 import { withTenant, memberDatabase } from "../src/core/db/tenant-context";
 import { inThisSection, storeSection } from "../src/core/edition";
 import { createTenant } from "../src/core/services/tenants";
@@ -73,5 +77,17 @@ describe("store sections", () => {
     const t = await createTenant(db.app, { slug: "sec-a", name: "حسابات", sectors: ["warehouse"], ownerUserId: u.id, section: "accounting" });
     const { rows } = await withTenant(memberDatabase(db.app, u.id, t.id), t.id, (tx) => tx.query<{ s: string }>("SELECT settings->>'section' AS s FROM tenants"));
     expect(rows[0]!.s).toBe("accounting");
+  });
+});
+
+describe("compressStatic", () => {
+  it("compresses scripts and styles once, readable by the browser, and leaves the originals", () => {
+    const dir = mkdtempSync(join(tmpdir(), "static-"));
+    mkdirSync(join(dir, "chunks"));
+    writeFileSync(join(dir, "chunks", "a.js"), "كايروس();".repeat(200));
+    writeFileSync(join(dir, "b.woff2"), "font");
+    compressStatic(dir);
+    expect(brotliDecompressSync(readFileSync(join(dir, "chunks", "a.js.br"))).toString()).toBe(readFileSync(join(dir, "chunks", "a.js"), "utf8"));
+    expect(existsSync(join(dir, "b.woff2.br"))).toBe(false);
   });
 });
