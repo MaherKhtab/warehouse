@@ -30,8 +30,11 @@ describe("nextTurn", () => {
   });
 });
 
-describe("ثلاثة زبائن معاً", () => {
-  const port = 20_000 + (process.pid % 20_000);
+describe.each([
+  { name: "مكان لقسمين", max: "2", least: 3, most: 10 },
+  { name: "مكان للثلاثة: يبدأ كل قسم مرة واحدة", max: "3", least: 3, most: 3 },
+])("ثلاثة زبائن معاً — $name", ({ max, least, most }) => {
+  const port = 20_000 + (process.pid % 20_000) + Number(max) * 10;
   let child: ChildProcess;
   let log = "";
   const get = (path: string, section: string) =>
@@ -51,7 +54,7 @@ describe("ثلاثة زبائن معاً", () => {
       `const id=process.env.NEXT_PUBLIC_APP_EDITION;let first=1;console.log("START "+id);
 setTimeout(()=>require("http").createServer((q,r)=>setTimeout(()=>r.end(id),first?(first=0,2500):20)).listen(+process.env.PORT,"127.0.0.1"),200);`,
     );
-    child = spawn(process.execPath, ["scripts/sections.mjs", "start"], { env: { ...process.env, PORT: String(port), SECTION_BIN: bin, SECTION_MAX: "2", SECTION_HOLD_MS: "800" } });
+    child = spawn(process.execPath, ["scripts/sections.mjs", "start"], { env: { ...process.env, PORT: String(port), SECTION_BIN: bin, SECTION_MAX: max, SECTION_HOLD_MS: "800", SECTION_GAP_MS: "100" } });
     child.stdout?.on("data", (d) => (log += d));
     child.stderr?.on("data", (d) => (log += d));
     for (let i = 0; i < 100 && !log.includes("sections on"); i++) await new Promise((r) => setTimeout(r, 100));
@@ -70,8 +73,8 @@ setTimeout(()=>require("http").createServer((q,r)=>setTimeout(()=>r.end(id),firs
     await Promise.all(["warehouse", "homeware", "accounting"].map(visitor));
     const starts = log.match(/START/g)?.length ?? 0;
     expect(served).toBe(120);
-    expect(starts).toBeGreaterThanOrEqual(3);
-    expect(starts).toBeLessThanOrEqual(10); // بلا دور: عشرات مرات البدء
+    expect(starts).toBeGreaterThanOrEqual(least);
+    expect(starts).toBeLessThanOrEqual(most); // بلا دور: عشرات مرات البدء
     expect((await get("/api/health", "warehouse")).body).toBe("ok");
     expect(log).not.toContain("launcher:");
   }, 60_000);

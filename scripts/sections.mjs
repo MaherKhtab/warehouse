@@ -36,6 +36,8 @@ const FIRST_MS = 40_000;
 const QUIET_MS = Math.min(8_000, HOLD_MS);
 /** هدوء يسبق تجهيز قسم لم يُطلب بعد. */
 const WARM_MS = 10_000;
+/** راحة بين بدء قسم وبدء الذي يليه: بدايات متلاصقة تجعل Render يردّ 502 عن الخدمة كلها ثواني (قيس على الموقع). */
+const GAP_MS = Number(process.env.SECTION_GAP_MS ?? 10_000);
 /** من ترك الانتظار يخرج من الدور. */
 const LEFT_MS = 30_000;
 /** ما يحتاجه قسم جديد ليبدأ (ميغابايت). */
@@ -175,6 +177,15 @@ function start() {
   const limit = memoryLimitMb();
   // بلا قياس للذاكرة على خادم صغير: قسمان احتياطاً
   const max = Number(process.env.SECTION_MAX ?? (limit !== null && limit <= 700 && memoryUsedMb() === null ? 2 : Object.keys(SECTIONS).length));
+  let lastUp = 0;
+  let starts = 0;
+  let lag = 0; // أطول توقف للموزّع نفسه منذ بدأ (مللي ثانية): يفرّق بين خادم مخنوق وخطأ من الاستضافة
+  let tick = performance.now();
+  setInterval(() => {
+    const t = performance.now();
+    lag = Math.max(lag, Math.round(t - tick - 500));
+    tick = t;
+  }, 500).unref();
   const roomy = (share) => limit === null || (memoryUsedMb() ?? limit) < limit * share;
   const live = () => [...running].filter(([, s]) => s.up && !s.stopped).map(([id, s]) => ({ id, open: s.open, last: s.last, upAt: s.served ? s.upAt : s.upAt + FIRST_MS }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -227,11 +238,16 @@ function start() {
       if (closing) throw new Error("closing");
       const now = Date.now();
       if (s.open === 0 && now - s.asked > LEFT_MS) throw new Error("visitor left the queue");
+      if (live().length > 0 && now - lastUp < GAP_MS) {
+        await sleep(300);
+        continue;
+      }
       const turn = nextTurn({ active: live(), max, used: memoryUsedMb(), limit, now });
       if (turn === "go") break;
       if (turn === "wait") await sleep(300);
       else await stop(turn.evict);
     }
+    starts++;
     launch(id, s);
     try {
       await waitReady(s);
@@ -240,7 +256,7 @@ function start() {
       throw e;
     }
     s.up = true;
-    s.upAt = s.last = Date.now();
+    s.upAt = s.last = lastUp = Date.now();
   }
 
   function launch(id, s) {
@@ -316,7 +332,7 @@ function start() {
     const s = ensure(id);
     if (plain === "/api/section-ready") {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      return res.end(JSON.stringify({ ready: s.up, uptime: Math.round(process.uptime()), memory: memoryUsedMb(), limit, active: live().map((x) => x.id) }));
+      return res.end(JSON.stringify({ ready: s.up, uptime: Math.round(process.uptime()), memory: memoryUsedMb(), limit, active: live().map((x) => x.id), starts, lag }));
     }
     s.open++;
     s.last = Date.now();
