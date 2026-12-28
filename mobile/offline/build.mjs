@@ -15,11 +15,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 const APPS = {
   accounting: { id: "com.kairos.accounting", file: "Kairos-Accounting-Phone", icon: "public/brand/accounting/icon-maskable-512.png" },
+  warehouse: { id: "com.kairos.warehouse", file: "Kairos-Warehouse-Phone", icon: "public/icon-maskable-512.png" },
 };
 const id = process.argv[2];
 const spec = Object.hasOwn(APPS, id ?? "") ? APPS[id] : null;
 if (!spec) {
-  console.error("usage: node mobile/offline/build.mjs accounting");
+  console.error("usage: node mobile/offline/build.mjs <accounting|warehouse>");
   process.exit(1);
 }
 const packed = path.join(ROOT, "desktop", "app");
