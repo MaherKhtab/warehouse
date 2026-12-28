@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { buildApk } from "../apk.mjs";
 import { buildEngine } from "./engine.mjs";
 
-const VERSION = "1.0.1";
-const CODE = 2; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
+const VERSION = "1.0.2";
+const CODE = 3; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 const APPS = {
