@@ -1,4 +1,5 @@
 import { count } from "@/lib/arabic";
+import { DESKTOP } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
@@ -166,7 +167,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
             </ListFilter>
           )}
         </Card>
-        <Card title="حركة جديدة" icon="scan" description="بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال" id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
+        <Card title="حركة جديدة" icon="scan" description={DESKTOP ? "بالكتابة أو المسح أو الكاميرا" : "بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال"} id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
           <MovementForm
             key={initial ? `${initial.kind ?? ""}-${initial.variantId ?? ""}-${initial.quantity ?? ""}` : "blank"}
             variants={variants}

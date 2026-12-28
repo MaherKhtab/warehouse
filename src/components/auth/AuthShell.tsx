@@ -1,10 +1,10 @@
 // غلاف صفحات الدخول والتسجيل: النموذج في جهة، ولوحة العلامة الداكنة في الأخرى (ثابتة، بلا ادعاء أرقام).
 import type { ReactNode } from "react";
 import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
-import { EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, TERMS } from "@/core/edition";
 
 const POINTS: readonly { icon: IconName; title: string; text: string }[] = [
-  { icon: "scan", title: "مسح وصوت", text: "قارئ USB أو كاميرا الهاتف، أو جملة عربية واحدة." },
+  DESKTOP ? { icon: "scan", title: "مسح الباركود", text: "قارئ USB أو كاميرا الجهاز، أو اكتب أول حروف الصنف." } : { icon: "scan", title: "مسح وصوت", text: "قارئ USB أو كاميرا الهاتف، أو جملة عربية واحدة." },
   { icon: "shield", title: "دفتر لا يكذب", text: "كل رصيد ناتج حركات مسجلة بقيد مزدوج." },
   { icon: "history", title: "يعمل دون اتصال", text: "الحركات تُحفظ على الجهاز وتتزامن بلا تكرار." },
 ];

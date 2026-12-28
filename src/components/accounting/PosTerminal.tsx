@@ -3,6 +3,7 @@
 // وسلة بكميات وأسعار قابلة للتعديل، والباقي للزبون، والدفع نقداً أو آجلاً.
 // البيع يُحفظ على الجهاز أولاً ثم يُرحَّل فاتورة (طابور outbox بمفتاح ثابت): اتصال ضعيف لا يوقف الكاشير، ولا بيع يضيع أو يتكرر.
 import Link from "next/link";
+import { DESKTOP } from "@/core/edition";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
@@ -426,7 +427,7 @@ export function PosTerminal({
             ) : null}
           </div>
           {cart.length === 0 ? (
-            <p className="py-8 text-center text-sm text-ink-400">اضغط صنفاً، أو امسح باركوده، أو قله بالصوت.</p>
+            <p className="py-8 text-center text-sm text-ink-400">{DESKTOP ? "اضغط صنفاً، أو امسح باركوده، أو اكتب اسمه." : "اضغط صنفاً، أو امسح باركوده، أو قله بالصوت."}</p>
           ) : (
             <ul className="space-y-2 lg:max-h-[22rem] lg:overflow-y-auto">
               {cart.map((l) => {

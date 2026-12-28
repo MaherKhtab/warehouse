@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { EDITION } from "@/core/edition";
+import { DESKTOP, EDITION } from "@/core/edition";
 import { currencyUnit } from "@/core/accounting/currency";
 import type { AssistantAnswer, AssistantInvoice, AssistantItem, AssistantParty } from "@/core/services/assistant";
 import { count } from "@/lib/arabic";
@@ -70,14 +70,16 @@ export function VoiceAssistant({ pages, storeId }: { pages: readonly AssistantPa
   return (
     <>
       <div className="flex items-center rounded-full bg-paper shadow-card ring-1 ring-ink-900/5 transition hover:ring-brand-500/30">
-        <button type="button" onClick={() => show("keyboard")} className="flex h-9 items-center gap-2 rounded-s-full ps-3 pe-1.5 text-xs text-ink-600 hover:text-ink-900" aria-label="ابحث أو اسأل (Ctrl+K)">
+        <button type="button" onClick={() => show("keyboard")} className={`flex h-9 items-center gap-2 ps-3 text-xs text-ink-600 hover:text-ink-900 ${DESKTOP ? "rounded-full pe-3" : "rounded-s-full pe-1.5"}`} aria-label="ابحث أو اسأل (Ctrl+K)">
           <Icon name="search" className="size-4" />
           <span className="hidden sm:inline">ابحث أو اسأل…</span>
           <kbd className="hidden rounded-md bg-ink-900/5 px-1.5 py-0.5 font-sans text-[10px] text-ink-500 md:inline">Ctrl K</kbd>
         </button>
-        <button type="button" onClick={() => show("voice")} className="flex h-9 w-9 items-center justify-center rounded-e-full text-brand-600 hover:bg-ink-900/5" aria-label="اسأل بالصوت">
-          <MicGlyph className="size-4" />
-        </button>
+        {DESKTOP ? null : (
+          <button type="button" onClick={() => show("voice")} className="flex h-9 w-9 items-center justify-center rounded-e-full text-brand-600 hover:bg-ink-900/5" aria-label="اسأل بالصوت">
+            <MicGlyph className="size-4" />
+          </button>
+        )}
       </div>
       {open ? <AssistantPanel pages={pages} storeId={storeId} startWithVoice={openWith === "voice"} onClose={() => setOpen(false)} /> : null}
     </>
@@ -313,7 +315,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
         role="dialog"
         tabIndex={-1}
         aria-modal="true"
-        aria-label="المساعد: بحث وسؤال بالكتابة أو الصوت"
+        aria-label={DESKTOP ? "المساعد: بحث وسؤال" : "المساعد: بحث وسؤال بالكتابة أو الصوت"}
         onKeyDown={onKeyDown}
         className="assistant-in flex h-dvh w-full max-w-2xl flex-col overflow-hidden bg-paper text-ink-900 shadow-2xl outline-none sm:h-auto sm:max-h-[78vh] sm:rounded-3xl sm:ring-1 sm:ring-ink-900/10"
       >
@@ -356,15 +358,17 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
                 <Icon name="x" className="size-4" />
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => (listening ? voice.stop() : voice.start())}
-              aria-pressed={listening}
-              aria-label={listening ? "إنهاء الاستماع" : "تكلّم"}
-              className={`flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 font-semibold transition-colors ${listening ? "bg-gold text-night" : "bg-brand-500/15 text-brand-700 hover:bg-brand-500/25"}`}
-            >
-              {listening ? <VoiceWave level={voice.level} bars={7} className="h-5" /> : <MicGlyph className="size-5" />}
-            </button>
+            {DESKTOP ? null : (
+              <button
+                type="button"
+                onClick={() => (listening ? voice.stop() : voice.start())}
+                aria-pressed={listening}
+                aria-label={listening ? "إنهاء الاستماع" : "تكلّم"}
+                className={`flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 font-semibold transition-colors ${listening ? "bg-gold text-night" : "bg-brand-500/15 text-brand-700 hover:bg-brand-500/25"}`}
+              >
+                {listening ? <VoiceWave level={voice.level} bars={7} className="h-5" /> : <MicGlyph className="size-5" />}
+              </button>
+            )}
             <button type="button" onClick={close} aria-label="إغلاق المساعد" className="flex size-10 items-center justify-center rounded-xl text-ink-500 hover:text-ink-900 sm:hidden">
               <Icon name="close" className="size-5" />
             </button>
@@ -506,17 +510,19 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-900/5 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            onClick={() => {
-              setTalk((t) => !t);
-              if (!talk && !listening) voice.start();
-            }}
-            aria-pressed={talk}
-            className={btn(talk ? "primary" : "ghost", "xs")}
-          >
-            {talk ? "محادثة متواصلة: تعمل" : "محادثة متواصلة"}
-          </button>
+          {DESKTOP ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                setTalk((t) => !t);
+                if (!talk && !listening) voice.start();
+              }}
+              aria-pressed={talk}
+              className={btn(talk ? "primary" : "ghost", "xs")}
+            >
+              {talk ? "محادثة متواصلة: تعمل" : "محادثة متواصلة"}
+            </button>
+          )}
           <span className="hidden text-[11px] text-ink-500 sm:inline">الأسهم للتنقل · Enter للفتح · Esc للإغلاق</span>
         </div>
       </div>

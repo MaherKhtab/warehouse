@@ -24,7 +24,7 @@ import { getSession, getStoreContext, isPlatformAdmin } from "@/server/auth/sess
 import { getUiMode } from "@/server/ui-mode";
 
 const ACTIONS: readonly { href: string; title: string; text: string; icon: IconName; min: MemberRole }[] = [
-  { href: "/stock", title: "تسجيل حركة", text: "استلام، صرف، نقل، جرد — بالمسح أو الكاميرا أو الصوت، ودون اتصال.", icon: "scan", min: "staff" },
+  { href: "/stock", title: "تسجيل حركة", text: DESKTOP ? "استلام، صرف، نقل، جرد — بالكتابة أو المسح أو الكاميرا." : "استلام، صرف، نقل، جرد — بالمسح أو الكاميرا أو الصوت، ودون اتصال.", icon: "scan", min: "staff" },
   EDITION.id === "homeware"
     ? { href: "/catalog", title: "الأصناف", text: "الأصناف بألوانها وسعاتها ووحداتها، والباركود والسعر لكل نسخة.", icon: "box", min: "staff" }
     : { href: "/catalog", title: "الكتالوج", text: "الأصناف ونسخها بالعبوة والمقاس، والباركود لكل نسخة.", icon: "catalog", min: "staff" },
