@@ -1,6 +1,6 @@
 "use client";
 // عناصر نماذج مشتركة: حالة الإرسال، زر الإرسال، وغلاف الحقل.
-import { cloneElement, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/lib/action-state";
 import { primaryButtonClass } from "./styles";
@@ -17,6 +17,9 @@ function Spinner() {
   );
 }
 
+const noopSubscribe = () => () => {};
+
+/** زر الإرسال مقفل حتى تجهز الصفحة: قبلها لا يعمل onSubmit، فيرسل المتصفح الحقول بنفسه وتضيع. */
 export function SubmitButton({
   children,
   pendingLabel = "جارٍ الحفظ...",
@@ -29,8 +32,9 @@ export function SubmitButton({
 }) {
   const status = useFormStatus();
   const pending = pendingProp ?? status.pending;
+  const ready = useSyncExternalStore(noopSubscribe, () => true, () => false);
   return (
-    <button type="submit" disabled={pending} className={primaryButtonClass}>
+    <button type="submit" disabled={pending || !ready} className={primaryButtonClass}>
       {pending ? (
         <>
           <Spinner />

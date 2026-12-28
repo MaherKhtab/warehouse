@@ -1,4 +1,5 @@
 "use client";
+// method="post": إن أُرسل النموذج قبل جهوز الصفحة فلا تظهر كلمة المرور في العنوان ولا في سجلات الخادم.
 import { useRef, useState } from "react";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { btn } from "@/components/ui/styles";
@@ -10,7 +11,7 @@ const WAIT = "نتصل بكايروس، قد يأخذ دقيقة…";
 export function TrialForm() {
   const { state, pending, onSubmit } = useFormAction(startTrialAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form method="post" onSubmit={onSubmit} className="space-y-4">
       <p className="leading-relaxed text-ink-600">جرّب كل شيء ثلاثة أيام مجاناً. ما تسجله في التجربة يبقى معك حين تشترك.</p>
       <Field label="اسمك"><input name="name" required maxLength={120} autoComplete="name" className={inputClass} /></Field>
       <Field label="اسم محلك"><input name="store" required maxLength={120} className={inputClass} /></Field>
@@ -36,7 +37,7 @@ export function ResumeTrial() {
 export function ActivateForm() {
   const { state, pending, onSubmit } = useFormAction(activateAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-4 text-start">
+    <form method="post" onSubmit={onSubmit} className="space-y-4 text-start">
       <Field label="البريد الإلكتروني">
         <input name="email" type="email" required autoComplete="email" className={`${inputClass} ltr-value`} />
       </Field>
