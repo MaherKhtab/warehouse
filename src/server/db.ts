@@ -35,12 +35,18 @@ const desktopStore = globalThis as typeof globalThis & { __desktopDb?: { dump: (
 /** قاعدة نسخة سطح المكتب للنسخ الاحتياطي، بعد فتحها. */
 export const desktopDatabase = () => desktopStore.__desktopDb ?? null;
 
+/** القاعدة السحابية تقطع الاتصال الخامل حين تنام: يُفتح غيره عند الطلب التالي، ولا يُعد عطلاً. */
+function quiet(pool: Pool): Pool {
+  pool.on("error", () => undefined);
+  return pool;
+}
+
 /**
  * pool يضبط الدور كمعامل بدء للاتصال (-c role=...) فيسري قبل أي استعلام، دون سباق.
  * يتطلب أن يكون مستخدم الدخول عضواً في الدور (انظر db/bootstrap.sql).
  */
 function rolePool(PoolCtor: typeof Pool, url: string, role: string, max: number): Pool {
-  return new PoolCtor({ connectionString: url, max, options: `-c role=${role}` });
+  return quiet(new PoolCtor({ connectionString: url, max, options: `-c role=${role}` }));
 }
 
 async function createRuntime(): Promise<DbRuntime> {
@@ -56,7 +62,7 @@ async function createRuntime(): Promise<DbRuntime> {
         schemaName: AUTH_SCHEMA,
       },
       admin: process.env.MIGRATION_DATABASE_URL
-        ? createPgDatabase(new Pool({ connectionString: process.env.MIGRATION_DATABASE_URL, max: 2 }))
+        ? createPgDatabase(quiet(new Pool({ connectionString: process.env.MIGRATION_DATABASE_URL, max: 2 })))
         : null,
     };
   }

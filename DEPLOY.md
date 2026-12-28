@@ -126,5 +126,5 @@ npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .
 ## الأقسام الثلاثة على خدمة واحدة (الإعداد الحالي في render.yaml)
 
 `scripts/sections.mjs` يشغّلها كلها على خدمة وقاعدة واحدة وتبقى الخدمات المنفصلة في `render.separate.yaml`.
-أوامر الخدمة على Render: البناء `npm ci && npm run build:all`، والتشغيل `npm run db:migrate && npm run start:all`.
+أوامر الخدمة على Render: البناء `npm ci && npm run build:all`، والتشغيل `npm run db:migrate && node scripts/sections.mjs start`.
 على 512MB يعمل قسم إضافي واحد في الوقت نفسه، فيتأخر التنقل بين قسمين إضافيين ثواني. الروابط: `/almustawda` و`/manzili` و`/kairos-accounting`.

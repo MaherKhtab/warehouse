@@ -3,13 +3,16 @@
 //   node scripts/sections.mjs start   → موزّع على PORT يوجّه كل زائر إلى نسخة قسمه
 // القسم يُختار برابطه (/manzili، /kairos-accounting، /almustawda) ويُحفظ في كوكي. كل قسم عملية Next مستقلة بهويتها
 // وجلستها، تبدأ عند أول زيارة وتنام بعد خمول. السيرفر الصغير يحمل قسمين معاً أياً كانا: يُغلق الأقدم استعمالاً
-// بعد أن تنتهي طلباته، ولا يُقطع قسم أثناء العمل. والصفحة المفتوحة تعلن قسمها، فلا يختلط تبويبان من قسمين.
+// بعد أن تنتهي طلباته، ولا يُقطع قسم أثناء العمل. والأقسام تبدأ بالدور، واحداً بعد الآخر، ومن بدأ لتوّه يأخذ وقته
+// قبل أن يُغلق لغيره: ثلاثة زبائن في ثلاثة أقسام ينتظرون قليلاً، ولا يُسقطون الخدمة. والصفحة المفتوحة تعلن قسمها، فلا يختلط تبويبان من قسمين.
 // للفصل لاحقاً: يُشغَّل كل إصدار وحده بـ NEXT_PUBLIC_APP_EDITION (انظر DEPLOY.md) ولا يُستعمل هذا الملف.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createGzip } from "node:zlib";
 
 export const SECTIONS = {
   warehouse: { path: "/almustawda", dist: ".next", name: "المستودع" },
@@ -24,7 +27,17 @@ const DRAIN_MS = 10_000;
 const REPLAY_BYTES = 2 * 1024 * 1024;
 const IDLE_MS = 15 * 60_000;
 const START_TIMEOUT_MS = 90_000;
-const NEXT = path.join("node_modules", "next", "dist", "bin", "next");
+/** أقل مدة يبقى فيها قسم مشغول قبل أن يأخذ غيره مكانه. */
+const HOLD_MS = Number(process.env.SECTION_HOLD_MS ?? 20_000);
+/** مهلة إضافية لأول صفحة بعد البدء (تتصل بالقاعدة وقد توقظها): لا تُقطع قبل أن تصل. */
+const FIRST_MS = 40_000;
+/** قسم بلا طلبات منذ هذه المدة يُخلي مكانه فوراً لمن ينتظر. */
+const QUIET_MS = Math.min(8_000, HOLD_MS);
+/** من ترك الانتظار يخرج من الدور. */
+const LEFT_MS = 30_000;
+/** ما يحتاجه قسم جديد ليبدأ (ميغابايت). */
+const START_MB = Number(process.env.SECTION_START_MB ?? 130);
+const NEXT = process.env.SECTION_BIN ?? path.join("node_modules", "next", "dist", "bin", "next");
 /** زواحف معاينة الروابط لا تحمل كوكي: تأخذ صفحة القسم مباشرة بلا تحويل، فتظهر صورته واسمه. */
 const CRAWLER = /bot|crawl|spider|facebookexternalhit|whatsapp|telegram|preview|embed/i;
 
@@ -67,12 +80,29 @@ function memoryLimitMb() {
   return process.env.RENDER ? 512 : null;
 }
 
-/** ذاكرة عملية بالميغابايت (لينكس)، وصفر حيث لا تُعرف. */
-function rssMb(pid) {
+/** ذاكرة الخدمة كلها الآن بالميغابايت كما تحسبها الاستضافة (كل العمليات، بلا ذاكرة الملفات القابلة للإخلاء)، أو null. */
+function memoryUsedMb() {
+  for (const [usage, stat, key] of [
+    ["/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat", "inactive_file"],
+    ["/sys/fs/cgroup/memory/memory.usage_in_bytes", "/sys/fs/cgroup/memory/memory.stat", "total_inactive_file"],
+  ]) {
+    try {
+      const cache = Number(new RegExp(`^${key} (\\d+)`, "m").exec(readFileSync(stat, "utf8"))?.[1] ?? 0);
+      const mb = (Number(readFileSync(usage, "utf8")) - cache) / 1024 / 1024;
+      if (mb > 0) return Math.round(mb);
+    } catch {}
+  }
   try {
-    return Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024;
+    let kb = 0;
+    for (const pid of readdirSync("/proc")) {
+      if (!/^\d+$/.test(pid)) continue;
+      try {
+        kb += Number(/RssAnon:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0);
+      } catch {}
+    }
+    return kb > 0 ? Math.round(kb / 1024) : null;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -80,6 +110,18 @@ function rssMb(pid) {
 export function toEvict(extras, max) {
   if (extras.length < max) return null;
   return [...extras].sort((a, b) => Number(a.open > 0) - Number(b.open > 0) || a.last - b.last)[0]?.id ?? null;
+}
+
+/**
+ * دور القسم التالي: "go" يبدأ الآن، { evict } يُغلق هذا أولاً، "wait" كل العاملين بدؤوا لتوّهم وعليهم زبائن.
+ * @param {{ active: { id: string, open: number, last: number, upAt: number }[], max: number, used?: number | null, limit?: number | null, now: number, hold?: number, quiet?: number }} state
+ */
+export function nextTurn({ active, max, used = null, limit = null, now, hold = HOLD_MS, quiet = QUIET_MS }) {
+  const tight = used !== null && limit !== null && used + START_MB > limit;
+  if (active.length === 0 || (active.length < max && !tight)) return "go";
+  const free = active.filter((s) => now - s.upAt >= hold || (s.open === 0 && now - s.last >= quiet));
+  const evict = toEvict(free, 1);
+  return evict ? { evict } : "wait";
 }
 
 function build() {
@@ -96,15 +138,20 @@ function build() {
 
 const TYPES = { js: "application/javascript; charset=UTF-8", css: "text/css; charset=UTF-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", webp: "image/webp", avif: "image/avif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", json: "application/json", txt: "text/plain", wasm: "application/wasm" };
 
-/** ملفات الخط والصور من القرص مباشرة: لا توقظ قسماً ولا تشغل واحداً يعمل. النصوص تبقى لـNext لأنه يضغطها. */
-function serveFile(url, id, res) {
+const READY_FILES = ["woff2", "woff", "png", "jpg", "webp", "avif", "ico"];
+
+/** ملفات الخط والصور من القرص مباشرة: لا توقظ قسماً ولا تشغل واحداً يعمل. النصوص لـNext لأنه يضغطها، إلا إن كان القسم نائماً. */
+function serveFile(url, id, req, res, asleep) {
   const pathname = decodeURIComponent(url.split("?")[0]);
   const ext = path.extname(pathname).slice(1);
-  if (!pathname.startsWith("/_next/static/") || pathname.includes("..") || !["woff2", "woff", "png", "jpg", "webp", "avif", "ico"].includes(ext)) return false;
+  const text = ext === "js" || ext === "css";
+  if (!pathname.startsWith("/_next/static/") || pathname.includes("..") || !(READY_FILES.includes(ext) || (asleep && text))) return false;
   const file = path.join(SECTIONS[id].dist, pathname.slice("/_next/".length));
   if (!existsSync(file)) return false;
-  res.writeHead(200, { "Content-Type": TYPES[ext], "Content-Length": statSync(file).size, "Cache-Control": "public, max-age=31536000, immutable", "X-App-Origin": "1" });
-  createReadStream(file).on("error", () => res.destroy()).pipe(res);
+  const gzip = text && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+  res.writeHead(200, { "Content-Type": TYPES[ext], ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": statSync(file).size }), ...(text ? { Vary: "Accept-Encoding" } : {}), "Cache-Control": "public, max-age=31536000, immutable", "X-App-Origin": "1" });
+  const body = createReadStream(file).on("error", () => res.destroy());
+  (gzip ? body.pipe(createGzip()) : body).pipe(res);
   return true;
 }
 
@@ -118,10 +165,13 @@ function start() {
   const heap = Number(process.env.SECTION_HEAP_MB ?? 160);
   // مهلة الخامل هنا أقصر من مهلة القسم: لا يُستعمل اتصال أغلقه الطرف الآخر لتوّه
   const agent = new http.Agent({ keepAlive: true, timeout: 60_000 });
-  const running = new Map(); // id → { child, port, ready, up, last, open, stopped }
+  const running = new Map(); // id → { child, port, ready, up, upAt, asked, last, open, stopped }
+  const stopping = new Set(); // أقسام تُغلق الآن: تشغل ذاكرتها ومنفذها حتى تخرج
+  const children = new Set();
+  let gate = Promise.resolve(); // الدور: قسم واحد يبدأ في كل مرة
   const limit = memoryLimitMb();
   const max = Number(process.env.SECTION_MAX ?? (limit !== null && limit <= 700 ? 2 : Object.keys(SECTIONS).length));
-  const live = () => [...running].filter(([, s]) => !s.stopped).map(([id, s]) => ({ id, open: s.open, last: s.last }));
+  const live = () => [...running].filter(([, s]) => s.up && !s.stopped).map(([id, s]) => ({ id, open: s.open, last: s.last, upAt: s.served ? s.upAt : s.upAt + FIRST_MS }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let closing = false;
 
@@ -129,54 +179,92 @@ function start() {
   function stop(id) {
     const s = running.get(id);
     if (!s) return Promise.resolve();
-    s.stopped ??= (async () => {
-      for (const until = Date.now() + DRAIN_MS; s.open > 0 && Date.now() < until; ) await sleep(100);
-      await s.launched;
-      s.child?.kill();
-      const hard = setTimeout(() => s.child?.kill("SIGKILL"), 5000);
-      await s.exited;
-      clearTimeout(hard);
-      if (running.get(id) === s) running.delete(id);
-    })();
+    if (!s.stopped) {
+      s.stopped = (async () => {
+        for (const until = Date.now() + DRAIN_MS; s.open > 0 && Date.now() < until; ) await sleep(100);
+        await kill(s);
+        if (running.get(id) === s) running.delete(id);
+      })();
+      stopping.add(s.stopped);
+      void s.stopped.finally(() => stopping.delete(s.stopped));
+    }
     return s.stopped;
+  }
+
+  async function kill(s) {
+    s.child?.kill();
+    const hard = setTimeout(() => s.child?.kill("SIGKILL"), 5000);
+    await s.exited;
+    clearTimeout(hard);
   }
 
   function ensure(id) {
     const existing = running.get(id);
-    if (existing && !existing.stopped) return existing;
-    const wait = existing ? [existing.stopped] : [];
-    const victim = toEvict(live(), max);
-    if (victim) wait.push(stop(victim));
-    // قسم يُغلق الآن يشغل ذاكرته حتى يخرج
-    for (const s of running.values()) if (s.stopped && !wait.includes(s.stopped)) wait.push(s.stopped);
-    const s = { child: null, port: port + 1 + Object.keys(SECTIONS).indexOf(id), up: false, last: Date.now(), open: 0, stopped: null, exited: Promise.resolve() };
-    s.launched = Promise.all(wait).then(() => launch(id, s));
-    s.ready = s.launched.then(() => waitReady(s)).then(() => {
-      s.up = true;
-    });
-    s.ready.catch(() => s.child?.kill());
+    if (existing && !existing.stopped) {
+      existing.asked = Date.now();
+      return existing;
+    }
+    const now = Date.now();
+    const s = { child: null, port: port + 1 + Object.keys(SECTIONS).indexOf(id), up: false, upAt: 0, asked: now, last: now, open: 0, stopped: null, exited: Promise.resolve() };
     running.set(id, s);
+    s.ready = gate.then(() => admit(id, s));
+    gate = s.ready.catch((e) => {
+      if (running.get(id) === s) running.delete(id);
+      if (!closing) console.log(`section ${id}: ${e.message}`);
+    });
     return s;
   }
 
+  /** ينتظر مكاناً، ثم يشغّل القسم حتى يجهز. */
+  async function admit(id, s) {
+    for (;;) {
+      await Promise.all(stopping);
+      if (closing) throw new Error("closing");
+      const now = Date.now();
+      if (s.open === 0 && now - s.asked > LEFT_MS) throw new Error("visitor left the queue");
+      const turn = nextTurn({ active: live(), max, used: memoryUsedMb(), limit, now });
+      if (turn === "go") break;
+      if (turn === "wait") await sleep(300);
+      else await stop(turn.evict);
+    }
+    launch(id, s);
+    try {
+      await waitReady(s);
+    } catch (e) {
+      await kill(s);
+      throw e;
+    }
+    s.up = true;
+    s.upAt = s.last = Date.now();
+  }
+
   function launch(id, s) {
-    if (closing) return;
     const env = { ...process.env, NODE_ENV: "production", NEXT_PUBLIC_APP_EDITION: id, NEXT_PUBLIC_COMBINED: "1", PORT: String(s.port), MALLOC_ARENA_MAX: "2" };
-    s.child = spawn(process.execPath, [`--max-old-space-size=${heap}`, "--max-semi-space-size=4", NEXT, "start", "-H", "127.0.0.1", "-p", String(s.port), "--keepAliveTimeout", "125000"], { stdio: ["ignore", "inherit", "inherit"], env });
-    s.exited = new Promise((resolve) =>
-      s.child.on("exit", (code) => {
-        if (running.get(id) === s && !s.stopped) running.delete(id); // تعطّل: يبدأ من جديد عند الزيارة التالية
-        if (!closing) console.log(`section ${id} stopped (${code})`);
+    const child = spawn(process.execPath, [`--max-old-space-size=${heap}`, "--max-semi-space-size=4", NEXT, "start", "-H", "127.0.0.1", "-p", String(s.port), "--keepAliveTimeout", "125000"], { stdio: ["ignore", "inherit", "inherit"], env });
+    s.child = child;
+    children.add(child);
+    // بدء قسم يستهلك المعالج كله: الموزّع يبقى أسبق منه، فيردّ على فحص الاستضافة وعلى بقية الزوار
+    try {
+      os.setPriority(child.pid, 5);
+    } catch {}
+    s.exited = new Promise((resolve) => {
+      const gone = (why) => {
+        children.delete(child);
+        s.gone = true;
+        if (running.get(id) === s && s.up && !s.stopped) running.delete(id); // تعطّل: يبدأ من جديد عند الزيارة التالية
+        if (!closing) console.log(`section ${id} stopped (${why})`);
         resolve();
-      }),
-    );
+      };
+      child.on("exit", (code, signal) => gone(code ?? signal));
+      child.on("error", (e) => child.pid === undefined && gone(e.message));
+    });
   }
 
   function waitReady(s) {
     const until = Date.now() + START_TIMEOUT_MS;
     return new Promise((resolve, reject) => {
       const attempt = () => {
-        if (!s.child || s.child.exitCode !== null || Date.now() > until) return reject(new Error("section did not start"));
+        if (s.gone || Date.now() > until) return reject(new Error("section did not start"));
         const again = () => setTimeout(attempt, 250);
         http
           .get({ host: "127.0.0.1", port: s.port, path: "/api/health", timeout: 5000 }, (r) => {
@@ -215,7 +303,7 @@ function start() {
     let id;
     try {
       id = ownerOfAsset(url, picked.section);
-      if (serveFile(url, id, res)) return;
+      if (serveFile(url, id, req, res, !running.get(id)?.up)) return;
     } catch {
       res.writeHead(400);
       return res.end();
@@ -223,13 +311,18 @@ function start() {
     const s = ensure(id);
     if (plain === "/api/section-ready") {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      return res.end(JSON.stringify({ ready: s.up }));
+      return res.end(JSON.stringify({ ready: s.up, uptime: Math.round(process.uptime()), memory: memoryUsedMb(), limit, active: live().map((x) => x.id) }));
     }
     s.open++;
     s.last = Date.now();
     res.on("close", () => {
       s.open--;
       s.last = Date.now();
+      // أول صفحة بعد البدء بطيئة: مدة القسم تُحسب من وصولها إلى الزبون
+      if (s.up && !s.served) {
+        s.served = true;
+        s.upAt = s.last;
+      }
     });
     const page = req.method === "GET" && !req.headers.rsc && (req.headers.accept ?? "").includes("text/html");
     const waiting = () => {
@@ -279,18 +372,24 @@ function start() {
     for (const { id, open, last } of live()) if (open === 0 && Date.now() - last > IDLE_MS) void stop(id);
     // قبل أن تقتل الاستضافة الخدمة كلها: يُغلق القسم الأقدم ويعود عند الزيارة التالية
     if (limit !== null && live().length > 1) {
-      const total = rssMb(process.pid) + [...running.values()].reduce((n, s) => n + (s.child ? rssMb(s.child.pid) : 0), 0);
-      const victim = total > limit * 0.92 ? toEvict(live(), 1) : null;
+      const total = memoryUsedMb() ?? 0;
+      const victim = total > limit * 0.94 ? toEvict(live(), 1) : null;
       if (victim) {
-        console.log(`memory ${Math.round(total)}/${limit} MB: closing ${victim}`);
+        console.log(`memory ${total}/${limit} MB: closing ${victim}`);
         void stop(victim);
       }
     }
-  }, 15_000).unref();
+  }, 5_000).unref();
+  // خطأ في اتصال واحد لا يُسقط الأقسام كلها
+  process.on("uncaughtException", (e) => {
+    console.error("launcher:", e);
+    if (e.code === "EADDRINUSE" && !server.listening) process.exit(1);
+  });
+  process.on("unhandledRejection", (e) => console.error("launcher:", e));
   for (const signal of ["SIGTERM", "SIGINT"])
     process.on(signal, () => {
       closing = true;
-      for (const s of running.values()) s.child?.kill();
+      for (const child of children) child.kill();
       server.close();
       setTimeout(() => process.exit(0), 3000).unref();
     });
