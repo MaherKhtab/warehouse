@@ -34,7 +34,7 @@ export function proxy(request: NextRequest) {
   }
   // صفحات ميزات ليست من هذا الإصدار: «غير موجودة» لا «مقفلة»
   if (isRouteOutsideEdition(pathname) || isOtherShell(pathname)) return notFound(request);
-  if (PUBLIC_PATHS.has(pathname) || getSessionCookie(request, { cookiePrefix: AUTH_COOKIE_PREFIX })) return NextResponse.next();
+  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/templates/") || getSessionCookie(request, { cookiePrefix: AUTH_COOKIE_PREFIX })) return NextResponse.next();
   const login = new URL("/login", request.url);
   login.searchParams.set("next", `${pathname}${search}`);
   return NextResponse.redirect(login);

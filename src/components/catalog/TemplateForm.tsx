@@ -11,9 +11,7 @@ import { createTemplateAction } from "@/server/actions/catalog";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
 import { CustomizedFields, fieldLabel, type CoreRenderers } from "@/components/customization/CustomizedFields";
-
-/** خصائص النسخة التي تُسأل مع الصنف الجديد (إن كانت من خصائص القطاع). */
-const FIRST_FIELDS = ["color", "capacity"] as const;
+import { firstVariant } from "./first-variant";
 
 export function TemplateForm({
   sectors,
@@ -29,9 +27,12 @@ export function TemplateForm({
 }) {
   const { state, pending, onSubmit } = useFormAction(createTemplateAction);
   const [sector, setSector] = useState<SectorId>(defaultSector);
-  const [later, setLater] = useState(false);
+  const [several, setSeveral] = useState(false);
   const preset = PRESETS[sector];
   const f = preset.features;
+  const { ask, missing } = firstVariant(preset, customization);
+  // خانة إلزامية للنسخة لا تُسأل هنا: لا يُطلب باركود يضيع
+  const later = several || missing.length > 0;
 
   const core: CoreRenderers = {
     name: (fd) => (
@@ -95,14 +96,11 @@ export function TemplateForm({
             )}
           </div>
         );
-  const firstFields = FIRST_FIELDS.map((key) => {
-                const def = preset.fields.find((x) => x.level === "variant" && x.key === key && x.type === "text");
-                return def && f.variantMatrix ? (
-                  <Field key={key} label={def.required ? `${def.label} *` : def.label}>
-                    <input name={`first.${key}`} required={def.required} maxLength={def.maxLength} className={inputClass} />
-                  </Field>
-                ) : null;
-              });
+  const firstFields = ask.map((x) => (
+    <Field key={x.key} label={fieldLabel(x)}>
+      <input name={`first.${x.key}`} required={x.required} maxLength={x.def?.maxLength} className={inputClass} />
+    </Field>
+  ));
   const barcode = (
               <Field label="الباركود" hint="امسحه أو اتركه فارغاً">
                 {/* قارئ الباركود يضغط Enter بعد الرمز: لا يُرسل النموذج قبل أن يكتمل */}
@@ -114,9 +112,9 @@ export function TemplateForm({
                 <input name="sku" maxLength={64} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
               </Field>
   );
-  const several = (
+  const laterChoice = missing.length ? <input type="hidden" name="later" value="on" /> : (
           <label className="flex items-center gap-2 text-sm text-ink-700">
-            <input type="checkbox" name="later" checked={later} onChange={(e) => setLater(e.target.checked)} />
+            <input type="checkbox" name="later" checked={several} onChange={(e) => setSeveral(e.target.checked)} />
             له عدة {f.variantMatrix ? "ألوان أو مقاسات" : "عبوات أو مقاسات"}، أضيفها بعد الإنشاء
           </label>
   );
@@ -139,7 +137,7 @@ export function TemplateForm({
 
       {/* key: إعادة بناء الحقول عند تبديل القطاع، وبعد كل إنشاء ناجح */}
       <div key={`${sector}-${state.status === "ok" ? state.at : "form"}`} className="space-y-4">
-        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} basic={PLAIN ? ["name", "base_price", "base_cost"] : undefined} after={PLAIN && !later ? <>{firstFields}{barcode}</> : undefined} extra={PLAIN ? <>{later ? null : sku}{flags}{several}</> : undefined} />
+        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} basic={PLAIN ? ["name", "base_price", "base_cost"] : undefined} after={PLAIN && !later ? <>{firstFields}{barcode}</> : undefined} extra={PLAIN ? <>{later ? null : sku}{flags}{laterChoice}</> : undefined} />
 
         {PLAIN ? null : flags}
 
@@ -148,7 +146,9 @@ export function TemplateForm({
         <fieldset className="space-y-3 rounded-2xl bg-canvas/60 p-3.5 ring-1 ring-ink-900/5">
           <legend className="float-start mb-2 w-full text-sm font-medium text-ink-800">الباركود والرمز</legend>
           {later ? (
-            <p className="clear-both text-xs text-ink-500">تفتح صفحة الصنف بعد الإنشاء لتضيف كل {preset.terminology.variant} برمزه وباركوده وسعره.</p>
+            <p className="clear-both text-sm leading-relaxed text-ink-600">
+              بعد الإنشاء تفتح صفحة الصنف لتضيف كل {preset.terminology.variant}: {[...missing, "الرمز", "الباركود", "السعر"].join("، ")}.
+            </p>
           ) : (
             <div className="clear-both grid gap-3 sm:grid-cols-2">
               {firstFields}
@@ -156,7 +156,7 @@ export function TemplateForm({
               {sku}
             </div>
           )}
-          {several}
+          {laterChoice}
         </fieldset>
         )}
       </div>

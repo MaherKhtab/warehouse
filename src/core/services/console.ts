@@ -480,6 +480,7 @@ async function buildSteps(
     const { card, site } = base;
     const already: string[] = [];
     const refused: string[] = [];
+    const absent: string[] = [];
     const items: PlanItem[] = [];
     let before = base.draft ?? base.live;
     let after = before;
@@ -507,6 +508,7 @@ async function buildSteps(
       after = r.after;
       already.push(...r.already);
       refused.push(...r.refused);
+      absent.push(...r.absent);
     }
 
     const changes = diffSnapshots(before, after, base.presets, site.edition);
@@ -541,7 +543,7 @@ async function buildSteps(
     if (note) items.push({ tone: "edit", title: "ملاحظة", detail: note, group: null });
 
     const warnings = settingsChanged
-      ? (await site.admin.transaction((tx) => analyzeImpact(tx, card.tenantId, before, after, base.presets, site.edition))).map((w) => w.text)
+      ? (await site.admin.transaction((tx) => analyzeImpact(tx, card.tenantId, before, after, base.presets, site.edition))).map((w) => w.text).concat(absent)
       : [];
     const title = settingsChanged
       ? restoreOf ? `سأتراجع عن آخر تغيير عند ${card.name}` : planTitle(split, card.name)

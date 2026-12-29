@@ -14,6 +14,7 @@
     "start:accounting": "node scripts/edition.mjs accounting start",
     "build:all": "node scripts/sections.mjs build",
     "start:all": "node scripts/sections.mjs start",
+    "gallery": "node scripts/gallery.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

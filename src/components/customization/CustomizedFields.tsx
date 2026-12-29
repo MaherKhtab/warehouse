@@ -103,7 +103,7 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
           const values = isCustom ? custom : attrs;
           const errors = isCustom ? customErrors : attrErrors;
           return (
-            <div key={f.id} className={f.def.type === "dimensions" ? "sm:col-span-2" : undefined}>
+            <div key={f.id} data-when={f.custom?.rules?.when ? "" : undefined} className={f.def.type === "dimensions" ? "sm:col-span-2" : undefined}>
               <FieldInput
                 // مفتاح مميز للخانة المخصصة حتى لا يتصادم معرّف عنصرها مع خاصية قطاع
                 field={isCustom ? { ...f.def, key: `cf_${f.key}` } : f.def}

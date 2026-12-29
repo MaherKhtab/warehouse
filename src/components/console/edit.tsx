@@ -8,6 +8,7 @@ import { clock, dayLabel } from "@/core/console/when";
 import type { EditionDef } from "@/core/editions";
 import { describeRules } from "@/core/field-rules";
 import { getPreset, isSectorId } from "@/core/presets";
+import { galleryFor } from "@/core/template-gallery";
 import { REVISION_KIND_LABELS, type AdminDraftView, type CustomizationRevision } from "@/core/services/customization";
 import type { CustomizationTemplate } from "@/core/services/customization-templates";
 import {
@@ -18,6 +19,7 @@ import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
 import { inputClass } from "@/components/ui/styles";
 import { RuleFields, type ConditionSource } from "./RuleFields";
+import { SayButton } from "./SayButton";
 
 export interface EditTarget {
   site: string;
@@ -25,6 +27,9 @@ export interface EditTarget {
   name: string;
   edition: EditionDef;
   sectors: readonly string[];
+  /** مرجعه في غرفة التحكم، وهل فيها أكثر من موقع: لأزرار «قل» (SayButton). */
+  ref: string;
+  many: boolean;
 }
 
 const Ids = ({ t }: { t: EditTarget }) => (
@@ -170,9 +175,20 @@ export function TemplatesTab({
     <div className="kx-duo">
       <div className="kx-stack">
         <section className="kx-panel">
-          <h2>طبّق قالباً على {t.name}</h2>
+          <h2>قوالب المهن الجاهزة</h2>
+          <ul>
+            {galleryFor(t.edition.id).map((g) => (
+              <li key={g.id} className="kx-wish">
+                <div><b>{g.name}</b><p>{g.about}</p></div>
+                <SayButton say={`طبّق قالب ${g.name}`} target={t.ref} many={t.many}>طبّقه</SayButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="kx-panel">
+          <h2>قوالبك المحفوظة</h2>
           {templates.length === 0 ? (
-            <div className="kx-empty"><p>لا قوالب بعد. احفظ إعدادات هذا الزبون كأول قالب.</p></div>
+            <div className="kx-empty"><p>لم تحفظ قالباً بعد. احفظ إعدادات هذا الزبون كأول قالب.</p></div>
           ) : (
             <ul>
               {templates.map((x) => {

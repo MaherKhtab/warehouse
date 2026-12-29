@@ -61,7 +61,7 @@ async function Edit({ params, searchParams }: { params: Promise<{ ref: string }>
   const customization = draft ? customizationOf(draft.snapshot) : view.customization;
   const values = new Map(view.customization.customFields.map((f) => [`${f.form}/${f.key}`, view.valueCounts[f.id] ?? 0]));
   const fields = resolveForm(form, tenantPresets(view.tenant.sectors), customization);
-  const target: EditTarget = { site: site.id, tenantId: id, name: card.name, edition, sectors: view.tenant.sectors };
+  const target: EditTarget = { site: site.id, tenantId: id, name: card.name, edition, sectors: view.tenant.sectors, ref: card.ref, many: access.sites.length > 1 };
   const base = `${customerHref(card.ref, card.no)}/edit`;
   const mine = new Set(siteFeatures(edition));
 
