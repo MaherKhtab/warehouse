@@ -101,7 +101,7 @@ function restoreLast() {
 async function startServer() {
   // البصمة وفحص السلامة مرة في كل تشغيل، بالتوازي
   if (!deviceId) {
-    const [id, digest] = await Promise.all([findDeviceId(), siteDigest(SITE)]);
+    const [id, digest] = await Promise.all([findDeviceId(), siteDigest(SITE, config.files).catch(() => "")]);
     if (digest !== config.digest) throw new Error("ملفات البرنامج ناقصة أو معدّلة. ثبّته من جديد من الملف الأصلي؛ بياناتك تبقى.");
     deviceId = id;
   }
@@ -128,6 +128,7 @@ async function startServer() {
       DESKTOP_CLOCK_FILE: path.join(process.env.LOCALAPPDATA || app.getPath("appData"), "Kairos", `${config.dataDir}.clock`),
       DESKTOP_DEVICE_ID: deviceId,
       DESKTOP_DEVICE_NAME: os.hostname(),
+      DESKTOP_APP_VERSION: app.getVersion(),
       DESKTOP_SERVER: config.server,
       DESKTOP_PUBLIC_KEY: config.publicKey,
     },

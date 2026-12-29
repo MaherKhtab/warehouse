@@ -6,7 +6,7 @@ import { whatsappNumber } from "@/core/phone";
 import { isEditionId } from "@/core/editions";
 import { isAppId } from "@/core/license/app-certificate";
 import { createSiteAccount } from "@/core/services/accounts";
-import { APP_LICENSE_OPS, approveTrial, createAppLicense, renewAppLicense, resetAppPassword, runAppLicenseOp, type AppLicense, type AppLicenseOp, type Term } from "@/core/services/app-licenses";
+import { APP_LICENSE_OPS, approveTrial, createAppLicense, renewAppLicense, resetAppPassword, runAppLicenseOp, setAppFeature, setAppNotice, type AppLicense, type AppLicenseOp, type Term } from "@/core/services/app-licenses";
 import { suggestPassword } from "@/core/suggest-password";
 import { getConsole } from "../console-page";
 import { toErrorState } from "../action-utils";
@@ -71,8 +71,8 @@ export async function appLicenseOpAction(id: string, op: AppLicenseOp): Promise<
   try {
     const access = await console_();
     if (!APP_LICENSE_OPS.includes(op)) return { ok: false, message: "إجراء غير معروف" };
-    await runAppLicenseOp(access.sites[0]!.admin, id, op);
-    revalidatePath("/admin/apps");
+    await runAppLicenseOp(access.sites[0]!.admin, id, op, access.email);
+    revalidatePath("/admin", "layout");
     return { ok: true };
   } catch (error) {
     return failed(error);
@@ -85,8 +85,8 @@ const handoverOf = (l: AppLicense, password: string, note: string): Handover => 
 export async function renewAppAction(id: string, days: Term): Promise<AppsResult> {
   try {
     const access = await console_();
-    await renewAppLicense(access.sites[0]!.admin, id, days);
-    revalidatePath("/admin/apps");
+    await renewAppLicense(access.sites[0]!.admin, id, days, access.email);
+    revalidatePath("/admin", "layout");
     return { ok: true };
   } catch (error) {
     return failed(error);
@@ -98,8 +98,8 @@ export async function approveTrialAction(id: string, input: { email: string; pas
   try {
     const access = await console_();
     const password = input.password.trim();
-    const l = await approveTrial(access.sites[0]!.admin, id, { ...input, password });
-    revalidatePath("/admin/apps");
+    const l = await approveTrial(access.sites[0]!.admin, id, { ...input, password }, access.email);
+    revalidatePath("/admin", "layout");
     return { ok: true, handover: handoverOf(l, password, "يُدخلهما على جهازه نفسه فيكمل على ما سجّله في التجربة.") };
   } catch (error) {
     return failed(error);
@@ -110,9 +110,32 @@ export async function newAppPasswordAction(id: string): Promise<AppsResult> {
   try {
     const access = await console_();
     const password = suggestPassword();
-    const l = await resetAppPassword(access.sites[0]!.admin, id, password);
-    revalidatePath("/admin/apps");
+    const l = await resetAppPassword(access.sites[0]!.admin, id, password, access.email);
+    revalidatePath("/admin", "layout");
     return { ok: true, handover: handoverOf(l, password, "تعمل على أول جهاز يُدخلها. الجهاز السابق يتوقف عند أول اتصال له بالإنترنت.") };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+export async function appFeatureAction(id: string, feature: string, enabled: boolean): Promise<AppsResult> {
+  try {
+    const access = await console_();
+    await setAppFeature(access.sites[0]!.admin, id, feature, enabled, access.email);
+    revalidatePath("/admin", "layout");
+    return { ok: true };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** نص فارغ يسحب الرسالة. */
+export async function appNoticeAction(id: string, text: string): Promise<AppsResult> {
+  try {
+    const access = await console_();
+    await setAppNotice(access.sites[0]!.admin, id, text, access.email);
+    revalidatePath("/admin", "layout");
+    return { ok: true };
   } catch (error) {
     return failed(error);
   }

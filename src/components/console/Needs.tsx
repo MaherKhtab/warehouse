@@ -22,18 +22,18 @@ export function Needs({ items, many, onSay }: { items: readonly Attention[]; man
           return (
             <li key={`${a.ref}-${i}`}>
               <span className="kx-no">
-                {a.no}
+                {a.label ?? a.no}
                 <i className={a.tone === "info" ? "info" : a.tone} />
               </span>
               <div>
-                <Link href={customerHref(a.ref, a.no)}>{a.name}</Link>
-                {many ? <span className="kx-tag">{a.siteName}</span> : null}
+                <Link href={a.href ?? customerHref(a.ref, a.no)}>{a.name}</Link>
+                {many || a.href ? <span className="kx-tag">{a.siteName}</span> : null}
                 <p>{a.title}{a.detail ? ` · ${a.detail}` : ""}</p>
               </div>
               <div className="do">
                 {say && a.action ? <button type="button" className="kx-btn sm gold" onClick={() => onSay(say, { current: a.ref })}>{a.action}</button> : null}
                 {a.whatsapp ? <a className="kx-btn sm" href={a.whatsapp} target="_blank" rel="noopener noreferrer">راسله</a> : null}
-                {!say ? <Link className="kx-btn sm" href={customerHref(a.ref, a.no)}>افتحه</Link> : null}
+                {!say ? <Link className="kx-btn sm" href={a.href ?? customerHref(a.ref, a.no)}>افتحه</Link> : null}
               </div>
             </li>
           );

@@ -1014,6 +1014,9 @@ export async function setRequestStatus(sites: readonly ConsoleSite[], topic: str
 export interface Attention {
   ref: string;
   no: number;
+  /** لزبون تطبيق: رقمه كما يُكتب، وصفحته. */
+  label?: string;
+  href?: string;
   name: string;
   siteName: string;
   tone: "warn" | "bad" | "info";

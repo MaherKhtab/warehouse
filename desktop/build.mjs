@@ -70,6 +70,13 @@ cpSync(path.join(ROOT, "public"), path.join(target, "public"), { recursive: true
 cpSync(path.join(ROOT, "db", "migrations"), path.join(target, "db", "migrations"), { recursive: true });
 const leaked = readdirSync(out, { recursive: true }).filter((f) => PRIVATE.test(`/${f}`));
 if (leaked.length) throw new Error(`private files in the package: ${leaked.join(", ")}`);
+// ما سوى هذا دخل بالخطأ (ملفات بناء سابقة تتداخل فتطول مساراتها، ويُسقطها مثبّت ويندوز فيرفض البرنامج أن يعمل)
+const KNOWN = new Set(["db", "node_modules", "package.json", "public", "server.js", path.basename(next)]);
+const strange = readdirSync(target).filter((f) => !KNOWN.has(f));
+if (strange.length) throw new Error(`unexpected files in the package: ${strange.join(", ")}`);
+const longest = readdirSync(target, { recursive: true }).reduce((a, b) => (b.length > a.length ? b : a), "");
+// مجلد التثبيت عند الزبون يأخذ حتى 100 حرف، وحد ويندوز 260
+if (longest.length > 150) throw new Error(`path too long for Windows (${longest.length}): ${longest}`);
 cpSync(path.join(ROOT, spec.icon), path.join(out, "icon.png"));
 // يشغّل الموقع المحزوم فعلاً على قاعدة مؤقتة: صفحة الدخول تفتح القاعدة وتطبّق الترحيلات، فنجاحها يعني أن لا ملف ناقصاً
 const probe = path.join(HERE, "dist", `probe-${id}`);
@@ -93,8 +100,10 @@ if (status < 200 || status >= 400) throw new Error(`the packaged site does not s
 console.log("packaged site starts correctly");
 
 // بعد الفحص: البصمة تُحسب على ما سيُحزَم فعلاً، وتُحفظ مع الإعدادات داخل asar
-const digest = await createRequire(import.meta.url)("./digest.cjs").siteDigest(target);
-writeFileSync(path.join(out, "config.json"), JSON.stringify({ id, name: spec.name, dataDir: spec.dataDir, port: spec.port, server, publicKey, digest }, null, 2));
+const { siteDigest, siteFiles } = createRequire(import.meta.url)("./digest.cjs");
+const files = await siteFiles(target);
+const digest = await siteDigest(target, files);
+writeFileSync(path.join(out, "config.json"), JSON.stringify({ id, name: spec.name, dataDir: spec.dataDir, port: spec.port, server, publicKey, digest, files }));
 
 if (process.argv.includes("--site-only")) process.exit(0);
 

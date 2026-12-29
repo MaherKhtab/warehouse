@@ -1,5 +1,6 @@
 // شهادة تطبيق سطح المكتب: يوقّعها خادم كايروس عند التفعيل والتجديد، ويتحقق منها الجهاز بلا إنترنت.
 // التوقيع نفسه (ES256) المستعمل في شهادة المتصفح، بحمولة مختلفة لا تُقبل إحداهما مكان الأخرى.
+import type { AppControl } from "./app-control";
 import { fromBase64Url, toBase64Url, verifySignedSegment } from "./certificate";
 
 export const APP_IDS = ["warehouse", "accounting"] as const;
@@ -65,6 +66,8 @@ export interface AppLicenseRecord {
   support: string | null;
   /** عنوان الخادم إن انتقل عن العنوان المبني في التطبيق. */
   server: string | null;
+  /** ميزات هذا التطبيق ورسالته من غرفة التحكم، كما وصلت آخر مرة. */
+  control?: AppControl | null;
 }
 
 export type AppLockReason = "missing" | "revoked" | "invalid" | "device" | "clock" | "expired";

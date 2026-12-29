@@ -24,7 +24,7 @@ afterAll(() => db.close());
 
 const create = (email: string, password: string, days: number | null = 3) =>
   createAppLicense(db.owner, { app: "warehouse", name: "أبو أحمد", storeName: "مستودع النور", email, password, days, whatsapp: null, actor: "owner@k.test" });
-const trial = (device: string) => startAppTrial(db.owner, { app: "warehouse", device, deviceName: "PC", name: "ليث", storeName: "محل ليث", whatsapp: "963911111111" });
+const trial = (device: string) => startAppTrial(db.owner, { app: "warehouse", device, deviceName: "PC", name: "ليث", storeName: "محل ليث", whatsapp: "963911111111", version: "1.3.0" });
 const activate = (email: string, password: string, device = PC, app: "warehouse" | "accounting" = "warehouse") =>
   activateApp(db.owner, { app, email, password, device, deviceName: "PC" });
 const only = async (email: string) => (await listAppLicenses(db.owner)).find((l) => l.email === email)!;
