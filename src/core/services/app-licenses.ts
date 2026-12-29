@@ -157,7 +157,7 @@ function certificate(r: Row, device: string, now: number): AppCertificate {
   };
 }
 
-/** أول تشغيل: تجربة ثلاثة أيام بلا بريد، مرة واحدة لكل جهاز. إعادة التثبيت تعيد التجربة نفسها بموعدها نفسه. */
+/** أول تشغيل: تجربة سبعة أيام بلا بريد، مرة واحدة لكل جهاز. إعادة التثبيت تعيد التجربة نفسها بموعدها نفسه. */
 export async function startAppTrial(
   admin: Database,
   input: { app: AppId; device: string; deviceName: string; name: string; storeName: string; whatsapp: string },

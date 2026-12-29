@@ -82,10 +82,10 @@ describe("app licences on the server", () => {
 
 describe("the self-started trial", () => {
   const T = "c".repeat(64);
-  it("gives three days once per device, however often the app is reinstalled", async () => {
+  it("gives seven days once per device, however often the app is reinstalled", async () => {
     const first = certOf(await trial(T));
     expect(first).toMatchObject({ email: "", plan: "trial", store: "محل ليث" });
-    expect(Math.round((first.expiresAt - Date.now()) / 60_000)).toBe(3 * 24 * 60);
+    expect(Math.round((first.expiresAt - Date.now()) / 60_000)).toBe(7 * 24 * 60);
     await db.owner.transaction((tx) => tx.query("UPDATE app_licenses SET expires_at = now() - interval '1 day' WHERE trial_device = $1", [T]));
     expect(certOf(await trial(T)).expiresAt).toBeLessThan(Date.now());
   });

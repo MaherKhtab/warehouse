@@ -28,7 +28,7 @@ async function Apps() {
   const now = requestTime();
   const licenses = await listAppLicenses(access.sites[0]!.admin, now);
   return (
-    <PageFrame title="التطبيقات" about="كل تطبيق يعمل ثلاثة أيام تجربة، ثم لا يفتح إلا ببريد وكلمة مرور من هنا، وللمدة التي تقررها. ودخول المواقع يُفتح من هنا أيضاً.">
+    <PageFrame title="التطبيقات" about="كل تطبيق يعمل سبعة أيام تجربة، ثم لا يفتح إلا ببريد وكلمة مرور من هنا، وللمدة التي تقررها. ودخول المواقع يُفتح من هنا أيضاً.">
       <AccessDesk
         firstPassword={suggestPassword()}
         sites={access.sites.map((s) => ({ id: s.id, name: s.edition.name }))}

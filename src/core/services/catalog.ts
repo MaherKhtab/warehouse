@@ -201,7 +201,7 @@ export async function createProduct(
 }
 
 /** الرمز التلقائي التالي: P-0001، P-0002… */
-async function nextSku(tx: SqlClient): Promise<string> {
+export async function nextSku(tx: SqlClient): Promise<string> {
   const { rows } = await tx.query<{ n: number }>(
     "SELECT coalesce(max(substring(sku from '^P-([0-9]{1,8})$')::int), 0) + 1 AS n FROM product_variants WHERE sku ~ '^P-[0-9]{1,8}$'",
   );

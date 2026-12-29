@@ -4,6 +4,7 @@
 import { DomainError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
+import { settleOversale } from "./oversale";
 import { getVirtualLocationId } from "./locations";
 
 export type MovementType =
@@ -211,14 +212,16 @@ export async function receiveStock(
   tenantId: string,
   input: CommonFields & { locationId: string },
 ): Promise<MovementResult> {
-  return withTenant(db, tenantId, async (tx) =>
-    postMovement(tx, tenantId, {
+  return withTenant(db, tenantId, async (tx) => {
+    const result = await postMovement(tx, tenantId, {
       ...input,
       type: "receipt",
       fromLocationId: await getVirtualLocationId(tx, "supplier"),
       toLocationId: input.locationId,
-    }),
-  );
+    });
+    if (!result.duplicate) await settleOversale(tx, tenantId, input.locationId, new Map([[input.variantId, Number(input.quantity)]]));
+    return result;
+  });
 }
 
 /** صرف/بيع من موقع فيزيائي إلى العميل. */

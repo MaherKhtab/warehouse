@@ -63,7 +63,7 @@ async function Overview() {
         <div className="space-y-3">
           <SeedDemo />
           <p className="text-sm text-ink-600">
-            تريد البدء ببضاعتك أنت؟ <Link href="/locations" className="font-medium text-ink-900 underline">أضف محلك أو مخزنك أولاً</Link>، ثم أصنافك.
+            تريد البدء ببضاعتك أنت؟ <Link href="/accounting/pos" className="font-medium text-ink-900 underline">بِع الآن بالاسم والسعر</Link>، ويُحفظ كل صنف تبيعه وحده.
           </p>
         </div>
       ) : null}

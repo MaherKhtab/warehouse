@@ -26,7 +26,10 @@ export async function syncQueuedMovementAction(input: unknown): Promise<SyncResu
     );
     if (result.status === "synced") {
       revalidatePath("/stock");
-      if (result.receipt) revalidatePath("/accounting", "layout");
+      if (result.receipt) {
+        revalidatePath("/accounting", "layout");
+        revalidatePath("/catalog", "layout"); // قد يحفظ البيع الفوري صنفاً جديداً
+      }
     }
     return result;
   } catch (error) {

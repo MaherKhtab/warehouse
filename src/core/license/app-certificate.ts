@@ -6,7 +6,7 @@ export const APP_IDS = ["warehouse", "accounting"] as const;
 export type AppId = (typeof APP_IDS)[number];
 export const APP_NAMES: Readonly<Record<AppId, string>> = { warehouse: "تطبيق المستودع", accounting: "تطبيق كايروس للمحاسبة" };
 /** مدة النسخة المجانية، من أول تفعيل. */
-export const APP_TRIAL_DAYS = 3;
+export const APP_TRIAL_DAYS = 7;
 /** فرق مسموح بين ساعة الجهاز وساعة الخادم، وبين تشغيلين. */
 export const APP_CLOCK_SKEW_MS = 10 * 60_000;
 

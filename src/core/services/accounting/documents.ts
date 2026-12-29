@@ -4,6 +4,7 @@ import { DomainError } from "../../db/errors";
 import { assertUuid, withTenant } from "../../db/tenant-context";
 import type { Database, SqlClient } from "../../db/types";
 import { formatMoney, parseDecimal, parseMoney } from "../../accounting/money";
+import { coverOversale, settleOversale } from "../oversale";
 import { assertIsoDate, toDate } from "./shared";
 
 export type InvoiceKind = "sale" | "sale_return" | "purchase" | "purchase_return";
@@ -148,8 +149,16 @@ export async function postInvoice(db: Database, tenantId: string, input: Invoice
     lines,
   };
   return withTenant(db, tenantId, async (tx) => {
-    if (doc.kind === "sale" && doc.location_id) await gatherStock(tx, tenantId, doc.location_id, doc.idempotency_key, lines);
+    // إعادة إرسال لفاتورة سُجّلت: لا حركات إضافية حولها
+    const repeat = doc.idempotency_key !== null && (await tx.query("SELECT 1 FROM acc_invoices WHERE idempotency_key = $1", [doc.idempotency_key])).rows.length > 0;
+    const quantities = new Map<string, number>();
+    for (const l of lines) if (l.variant_id) quantities.set(l.variant_id, (quantities.get(l.variant_id) ?? 0) + Number(l.quantity));
+    if (doc.kind === "sale" && doc.location_id && !repeat) {
+      await gatherStock(tx, tenantId, doc.location_id, quantities);
+      await coverOversale(tx, tenantId, doc.location_id, quantities);
+    }
     const { rows } = await tx.query<{ id: string }>("SELECT app.acc_post_invoice($1::jsonb) AS id", [JSON.stringify(doc)]);
+    if (doc.kind === "purchase" && doc.location_id && !doc.receiving_order_id && !repeat) await settleOversale(tx, tenantId, doc.location_id, quantities);
     const invoice = await readInvoice(tx, rows[0]!.id);
     if (!invoice) throw new DomainError("NOT_FOUND", "تعذر ترحيل الفاتورة");
     return invoice;
@@ -160,10 +169,7 @@ export async function postInvoice(db: Database, tenantId: string, input: Invoice
  * البضاعة على أكثر من رف في المكان نفسه: يُنقل النقص إلى موقع البيع بحركة نقل ظاهرة في الدفتر، ضمن معاملة الفاتورة نفسها.
  * بدونها يُرفض البيع «الرصيد غير كافٍ» والصنف على الرف المجاور. لا يشمل المتتبَّع بتشغيلة أو رقم، ولا فرعاً آخر.
  */
-async function gatherStock(tx: SqlClient, tenantId: string, locationId: string, key: string | null, lines: readonly { variant_id: string | null; quantity: string | null }[]): Promise<void> {
-  if (key && (await tx.query("SELECT 1 FROM acc_invoices WHERE idempotency_key = $1", [key])).rows.length) return; // إعادة إرسال لفاتورة سُجّلت
-  const need = new Map<string, number>();
-  for (const l of lines) if (l.variant_id) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + Number(l.quantity));
+async function gatherStock(tx: SqlClient, tenantId: string, locationId: string, need: ReadonlyMap<string, number>): Promise<void> {
   for (const [variant, wanted] of need) {
     const { rows } = await tx.query<{ location_id: string; quantity: string }>(
       `SELECT s.location_id, s.quantity::text AS quantity

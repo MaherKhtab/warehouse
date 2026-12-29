@@ -12,7 +12,7 @@ export function TrialForm() {
   const { state, pending, onSubmit } = useFormAction(startTrialAction);
   return (
     <form method="post" onSubmit={onSubmit} className="space-y-4">
-      <p className="leading-relaxed text-ink-600">جرّب كل شيء ثلاثة أيام مجاناً. ما تسجله في التجربة يبقى معك حين تشترك.</p>
+      <p className="leading-relaxed text-ink-600">جرّب كل شيء سبعة أيام مجاناً. ما تسجله في التجربة يبقى معك حين تشترك.</p>
       <Field label="اسمك"><input name="name" required maxLength={120} autoComplete="name" className={inputClass} /></Field>
       <Field label="اسم محلك"><input name="store" required maxLength={120} className={inputClass} /></Field>
       <Field label="رقم واتساب" hint="لنتواصل معك حين تريد الاشتراك">

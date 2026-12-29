@@ -2,6 +2,7 @@
 import { assertUuid, withTenant } from "../../db/tenant-context";
 import type { Database } from "../../db/types";
 import { getPreset, isSectorId } from "../../presets";
+import { OVERSALE_REF, stockedSql } from "../oversale";
 import { assertIsoDate } from "./shared";
 
 /** اسم الوحدة بالعربية من إعدادات القطاع («piece» ← «قطعة»). */
@@ -19,6 +20,8 @@ export interface PosItem {
   price: string;
   /** المتوفر في مكان البيع كله (المحل أو المستودع بكل رفوفه): ما نقص عن الرف يُنقل إليه تلقائياً عند البيع. */
   onHand: string;
+  /** false = لم تُدخل كميته بعد: يُباع، ولا يُقال «نفد». */
+  counted: boolean;
   unit: string;
   allowFractional: boolean;
   trackSerial: boolean;
@@ -32,7 +35,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string; sku: string; barcode: string | null; label: string; full_name: string; price: string; on_hand: string;
-      unit: string; sector: string; allow_fractional: boolean; track_serial: boolean; serials: string[] | null;
+      unit: string; sector: string; allow_fractional: boolean; track_serial: boolean; serials: string[] | null; counted: boolean;
     }>(
       `WITH scope AS (
          SELECT l.id FROM stock_locations l
@@ -44,16 +47,17 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
               coalesce(v.price, t.base_price)::text AS price,
               coalesce((SELECT sum(s.quantity) FROM stock_items s WHERE s.variant_id = v.id AND s.location_id IN (SELECT id FROM scope)), 0)::text AS on_hand,
               t.unit, t.sector, t.allow_fractional, t.track_serial,
+              (t.track_serial OR t.track_lot OR t.is_kit OR ${stockedSql("$2")}) AS counted,
               CASE WHEN t.track_serial THEN (SELECT array_agg(s.serial_number ORDER BY s.serial_number) FROM stock_items s
                  WHERE s.variant_id = v.id AND s.quantity > 0 AND s.serial_number IS NOT NULL AND s.location_id IN (SELECT id FROM scope)) END AS serials
          FROM product_variants v
          JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
         WHERE v.status = 'active' AND t.status = 'active'
         ORDER BY full_name, v.sku`,
-      [locationId],
+      [locationId, OVERSALE_REF],
     );
     return rows.map((r) => ({
-      id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
+      counted: r.counted, id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
       unit: unitName(r.sector, r.unit), allowFractional: r.allow_fractional, trackSerial: r.track_serial, serials: r.serials ?? [],
     }));
   });

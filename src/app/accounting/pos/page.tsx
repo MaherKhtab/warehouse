@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { currencyShort, currencyUnit } from "@/core/accounting/currency";
 import { listAccounts } from "@/core/services/accounting/accounts";
 import { listParties } from "@/core/services/accounting/parties";
-import { bestSaleLocation, posCatalog, salesOfDay } from "@/core/services/accounting/pos";
+import { bestSaleLocation, posCatalog, salesOfDay, type PosItem } from "@/core/services/accounting/pos";
 import { today } from "@/core/services/accounting/shared";
+import { getPriceFx } from "@/core/services/usd-pricing";
 import { latestRates } from "@/core/services/accounting/treasury";
 import { listLocations } from "@/core/services/locations";
 import { accountingGate } from "@/server/accounting-page";
@@ -14,6 +15,9 @@ import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shar
 import { PosTerminal } from "@/components/accounting/PosTerminal";
 
 export const metadata: Metadata = { title: "نقطة البيع" };
+
+/** ما يُباع الآن يظهر أولاً: المتوفر، وما لم تُدخل كميته. */
+const sellable = (i: PosItem) => Number(i.onHand) > 0 || !i.counted;
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -35,12 +39,13 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
   const wanted = typeof sp.loc === "string" ? sp.loc : await bestSaleLocation(ctx.db, ctx.tenant.id, locations.map((l) => l.id));
   const defaultLocation = locations.find((l) => l.id === wanted) ?? locations.find((l) => l.parentId === null && l.kind === "warehouse") ?? locations[0];
   const now = today(settings.timezone);
-  const [items, parties, accounts, day, rates] = await Promise.all([
+  const [items, parties, accounts, day, rates, fx] = await Promise.all([
     posCatalog(ctx.db, ctx.tenant.id, defaultLocation?.id ?? null),
     listParties(ctx.db, ctx.tenant.id, { kind: "customer" }),
     listAccounts(ctx.db, ctx.tenant.id),
     salesOfDay(ctx.db, ctx.tenant.id, now, manager ? undefined : ctx.user.id),
     latestRates(ctx.db, ctx.tenant.id),
+    getPriceFx(ctx.db, ctx.tenant.id),
   ]);
   const d = settings.decimals;
   const cash = accounts.filter((a) => a.cashKind && a.isActive && !a.currency);
@@ -56,15 +61,16 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
         <Stat label="على الحساب" value={<Amount value={day.credit} decimals={d} />} icon="members" />
       </StatStrip>
 
-      {cash.length === 0 || !defaultLocation ? (
-        <Notice tone="warning" title="نقطة البيع تحتاج صندوقاً وموقعاً">أضف موقعاً للبضاعة وصندوقاً بالعملة الأساسية أولاً.</Notice>
+      {cash.length === 0 ? (
+        <Notice tone="warning" title="نقطة البيع تحتاج صندوقاً">أضف صندوقاً بالعملة الأساسية من «الصناديق والعملات» أولاً.</Notice>
       ) : (
         <PosTerminal
-          items={[...items].sort((a, b) => Number(Number(b.onHand) > 0) - Number(Number(a.onHand) > 0))}
+          items={[...items].sort((a, b) => Number(sellable(b)) - Number(sellable(a)))}
           customers={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone }))}
           cashAccounts={cash.map((a) => ({ id: a.id, name: a.name }))}
           locations={locations.map((l) => ({ id: l.id, label: `${l.name} (${l.code})` }))}
-          defaultLocationId={defaultLocation.id}
+          defaultLocationId={defaultLocation?.id ?? ""}
+          fx={fx}
           currency={currencyShort(settings.baseCurrency)}
           decimals={d}
           usdRate={usd}
@@ -81,7 +87,7 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
 export default function PosPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
-      <PageHeader icon="cart" title="نقطة البيع" description="بيع في ثوانٍ: امسح الباركود أو اكتب اسم الصنف، والفاتورة والمخزون والصندوق يتحدثون معاً." />
+      <PageHeader icon="cart" title="نقطة البيع" description="بيع في ثوانٍ: امسح الباركود أو اكتب اسم الصنف وسعره، والفاتورة والمخزون والصندوق يتحدثون معاً." />
       <Suspense fallback={<Loading variant="split" />}>
         <PosContent searchParams={searchParams} />
       </Suspense>

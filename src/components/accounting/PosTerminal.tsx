@@ -13,7 +13,7 @@ import { DEFAULT_TZ } from "@/lib/format";
 import { fixKeyboardLayout, parseNumber } from "@/lib/numbers";
 import { useOutbox } from "@/lib/offline/outbox-client";
 import { OutboxStorageError } from "@/lib/offline/outbox-store";
-import type { OutboxEntry, OutboxReceipt, SalePayload } from "@/lib/offline/types";
+import type { FreshItem, OutboxEntry, OutboxReceipt, SalePayload } from "@/lib/offline/types";
 import { bestBasket, posCommand, type BasketLine } from "@/lib/search/basket";
 import { SearchIndex } from "@/lib/search/engine";
 import { playCue } from "@/lib/sound";
@@ -24,6 +24,8 @@ import { Icon } from "@/components/shell/icons";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { btn } from "@/components/ui/styles";
 import { MicToggle, VoiceFailureNote } from "@/components/voice/SearchBox";
+import type { PriceFx } from "@/core/usd-pricing";
+import { QuickItem } from "./QuickItem";
 import { WhatsAppLink } from "./shared";
 
 interface Line {
@@ -33,7 +35,12 @@ interface Line {
   serial?: string;
   qty: number;
   price: number;
+  /** صنف كُتب اسمه وسعره الآن: يحفظه الخادم مع البيع. */
+  fresh?: FreshItem;
 }
+
+const NO_ITEM = { name: "", barcode: "", tick: 0 };
+const freshKey = (name: string) => `new:${name.replace(/\s+/g, " ").trim().toLowerCase()}`;
 
 type Outcome = { tone: "ok" | "queued" | "error"; text: string; receipt?: OutboxReceipt; message?: string; key?: string };
 
@@ -58,6 +65,7 @@ export function PosTerminal({
   currencyWord,
   decimals,
   usdRate,
+  fx,
   userId,
   tenantId,
   storeName,
@@ -66,12 +74,15 @@ export function PosTerminal({
   customers: readonly { id: string; name: string; phone: string | null }[];
   cashAccounts: readonly { id: string; name: string }[];
   locations: readonly { id: string; label: string }[];
+  /** فارغ = متجر جديد بلا مكان بعد: يُنشئه أول بيع. */
   defaultLocationId: string;
   currency: string;
   /** اسم العملة كما يُنطق. */
   currencyWord: string;
   decimals: number;
   usdRate: number | null;
+  /** خانات السعر بالدولار للصنف الجديد. null = المتجر يبيع بالدولار أصلاً. */
+  fx: PriceFx | null;
   userId: string;
   tenantId: string;
   storeName: string;
@@ -90,6 +101,9 @@ export function PosTerminal({
   const [hint, setHint] = useState<{ ok: boolean; text: string; tick: number } | null>(null);
   const [choices, setChoices] = useState<BasketLine<PosItem>[]>([]);
   const [askPay, setAskPay] = useState(false);
+  // نموذج «صنف جديد»: يُفتح بما كُتب أو مُسح ولم يُعرف، ومفتوح وحده في متجر بلا أصناف
+  const [asked, setAsked] = useState<{ name: string; barcode: string; tick: number } | null>(null);
+  const quick = asked ?? (items.length ? null : NO_ITEM);
   const searchRef = useRef<HTMLInputElement>(null);
   const cartRef = useRef<HTMLElement>(null);
   const partyRef = useRef<HTMLSelectElement>(null);
@@ -100,7 +114,7 @@ export function PosTerminal({
   const waiting = useMemo(() => queue.entries.filter((e) => e.payload.kind === "sale" && e.status !== "synced" && !e.dismissed), [queue.entries]);
   const reserved = useMemo(() => {
     const m = new Map<string, number>();
-    for (const e of waiting) if (e.payload.kind === "sale" && e.status !== "failed") for (const l of e.payload.lines) m.set(l.variantId, (m.get(l.variantId) ?? 0) + Number(l.quantity));
+    for (const e of waiting) if (e.payload.kind === "sale" && e.status !== "failed") for (const l of e.payload.lines) if (l.variantId) m.set(l.variantId, (m.get(l.variantId) ?? 0) + Number(l.quantity));
     return m;
   }, [waiting]);
   const stockOf = (i: PosItem) => Number(i.onHand) - (reserved.get(i.id) ?? 0);
@@ -141,6 +155,23 @@ export function PosTerminal({
     return true;
   }
 
+  const nameOf = (l: Line) => l.fresh?.name ?? byId.get(l.id)?.fullName ?? "";
+  const openQuick = (typed: string) => {
+    const code = fixKeyboardLayout(typed) ?? typed;
+    const isCode = /^\d{6,}$/.test(code);
+    setAsked({ name: isCode ? "" : typed, barcode: isCode ? code : "", tick: stamp() });
+  };
+  /** يضيف صنفاً كُتب اسمه وسعره. إن كان محفوظاً بالاسم نفسه يُستعمل هو بالسعر المكتوب. */
+  function addFresh(item: FreshItem, price: number) {
+    const known = items.find((i) => freshKey(i.fullName) === freshKey(item.name) && !i.trackSerial);
+    const key = known?.id ?? freshKey(item.name);
+    setOutcome(null);
+    setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: l.qty + 1, price } : l)) : [...c, { key, id: known?.id ?? key, qty: 1, price, fresh: known ? undefined : item }]));
+    tell(true, `أُضيف: ${item.name}`);
+    setQuery("");
+    setAsked(items.length ? null : { ...NO_ITEM, tick: stamp() });
+  }
+
   // قارئ الباركود: نص ثم Enter — مطابقة تامة للباركود أو الرمز (ولو كانت لوحة المفاتيح عربية)، وإلا النتيجة الوحيدة
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape" && query) {
@@ -158,8 +189,8 @@ export function PosTerminal({
       setQuery("");
     } else if (hits.length) tell(true, "أكثر من صنف مطابق: اختر من القائمة");
     else {
-      tell(false, /^\d{6,}$/.test(fixKeyboardLayout(typed) ?? typed) ? `لا صنف بهذا الباركود: ${typed}` : `لا صنف يطابق «${typed}»`);
-      searchRef.current?.select();
+      tell(true, "صنف جديد: اكتب سعره وبِعه، ويُحفظ وحده");
+      openQuick(typed);
     }
   }
 
@@ -240,15 +271,15 @@ export function PosTerminal({
       partyId: partyId || undefined,
       discount: disc ? String(disc) : undefined,
       soldOn: localDay(),
-      lines: cart.map((l) => ({ variantId: l.id, quantity: String(l.qty), unitPrice: String(l.price), serialNumber: l.serial })),
+      lines: cart.map((l) => ({ variantId: l.fresh ? "" : l.id, fresh: l.fresh, quantity: String(l.qty), unitPrice: String(l.price), serialNumber: l.serial })),
     };
     const summary = {
       kindLabel: mode === "cash" ? "بيع نقدي" : "بيع آجل",
-      item: cart.length === 1 ? (byId.get(cart[0]!.id)?.fullName ?? "") : count(cart.length, "item"),
+      item: cart.length === 1 ? nameOf(cart[0]!) : count(cart.length, "item"),
       route: customer?.name ?? "زبون نقدي",
       quantity: `${fmt(total, decimals)} ${currency}`,
     };
-    const lines = cart.map((l) => ({ label: byId.get(l.id)?.fullName ?? "", quantity: String(l.qty), total: String(l.qty * l.price) }));
+    const lines = cart.map((l) => ({ label: nameOf(l), quantity: String(l.qty), total: String(l.qty * l.price) }));
     const receiptText = (r: OutboxReceipt) =>
       invoiceMessage({ storeName, currency, decimals }, { number: r.number, date: payload.soldOn, total: r.total, partyName: customer?.name ?? null, openAmount: mode === "credit" ? r.total : undefined, lines });
     try {
@@ -279,6 +310,8 @@ export function PosTerminal({
   function finish() {
     setCart([]);
     setChoices([]);
+    setAsked(null);
+    setHint(null);
     setDiscount("");
     setPaid("");
     setPartyId("");
@@ -290,7 +323,7 @@ export function PosTerminal({
   async function restore(e: OutboxEntry) {
     if (e.payload.kind !== "sale") return;
     const p = e.payload;
-    setCart(p.lines.filter((l) => byId.has(l.variantId)).map((l) => ({ key: l.serialNumber ? `${l.variantId}:${l.serialNumber}` : l.variantId, id: l.variantId, serial: l.serialNumber, qty: Number(l.quantity), price: Number(l.unitPrice) })));
+    setCart(p.lines.filter((l) => l.fresh || byId.has(l.variantId)).map((l) => ({ key: l.fresh ? freshKey(l.fresh.name) : l.serialNumber ? `${l.variantId}:${l.serialNumber}` : l.variantId, id: l.fresh ? freshKey(l.fresh.name) : l.variantId, fresh: l.fresh, serial: l.serialNumber, qty: Number(l.quantity), price: Number(l.unitPrice) })));
     setDiscount(p.discount ?? "");
     setMode(p.paymentMode);
     setPartyId(p.partyId ?? "");
@@ -391,6 +424,15 @@ export function PosTerminal({
           </div>
         ))}
 
+        {quick ? (
+          <QuickItem key={quick.tick} name={quick.name} barcode={quick.barcode} fx={fx} currency={currencyWord} first={items.length === 0} onAdd={addFresh} onClose={items.length ? () => setAsked(null) : undefined} />
+        ) : (
+          <button type="button" onClick={() => openQuick(results.length ? "" : query.trim())} className={`${btn("secondary", "md")} w-full`}>
+            <Icon name="plus" className="size-4" />
+            {query.trim() && !results.length ? `بِع «${query.trim()}» كصنف جديد` : "صنف غير موجود؟ اكتب اسمه وسعره وبِعه"}
+          </button>
+        )}
+
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
           {results.map((i) => {
             const stock = stockOf(i);
@@ -405,14 +447,14 @@ export function PosTerminal({
                   <span className="ltr-value text-[11px] text-ink-400">{i.sku}</span>
                   <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-x-2 pt-1">
                     <span className="ltr-value text-base font-bold text-brand-700">{fmt(Number(i.price), decimals)}</span>
-                    <span className={`text-[11px] ${stock <= 0 ? "text-rose-600" : "text-ink-500"}`}>{stock <= 0 ? "نفد" : `${Number(stock.toFixed(2))} ${i.unit}`}</span>
+                    <span className={`text-[11px] ${stock <= 0 && i.counted ? "text-rose-600" : "text-ink-500"}`}>{stock <= 0 ? (i.counted ? "نفد" : "بلا كمية بعد") : `${Number(stock.toFixed(2))} ${i.unit}`}</span>
                   </span>
                 </button>
               </li>
             );
           })}
         </ul>
-        {results.length === 0 ? <p className="py-6 text-center text-sm text-ink-500">لا صنف يطابق «{query}».</p> : null}
+        {results.length === 0 && query.trim() ? <p className="py-6 text-center text-sm text-ink-500">لا صنف يطابق «{query}».</p> : null}
         {!q.trim() && items.length > SHOWN ? <p className="text-center text-xs text-ink-500">يظهر أول {SHOWN} من {count(items.length, "item")}. ابحث للوصول إلى البقية.</p> : null}
       </section>
 
@@ -432,19 +474,23 @@ export function PosTerminal({
             <ul className="space-y-2 lg:max-h-[22rem] lg:overflow-y-auto">
               {cart.map((l) => {
                 const item = byId.get(l.id);
-                if (!item) return null;
+                if (!item && !l.fresh) return null;
+                const name = nameOf(l);
                 const patch = (p: Partial<Line>) => setCart((c) => c.map((x) => (x.key === l.key ? { ...x, ...p } : x)));
-                const left = stockOf(item);
+                const left = item?.counted ? stockOf(item) : Infinity;
                 return (
                   <li key={l.key} className="rounded-2xl bg-canvas p-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="pt-1.5 text-sm font-medium leading-snug text-ink-900">{item.fullName}</span>
-                      <button type="button" aria-label={`حذف ${item.fullName}`} onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="-m-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-400 hover:bg-rose-50 hover:text-rose-700">
+                      <span className="pt-1.5 text-sm font-medium leading-snug text-ink-900">
+                        {name}
+                        {l.fresh ? <span className="ms-2 text-xs font-normal text-gold">صنف جديد</span> : null}
+                      </span>
+                      <button type="button" aria-label={`حذف ${name}`} onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="-m-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-400 hover:bg-rose-50 hover:text-rose-700">
                         <Icon name="x" className="size-4" />
                       </button>
                     </div>
                     <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-2">
-                      {l.serial ? (
+                      {l.serial && item ? (
                         <select
                           aria-label="الرقم التسلسلي"
                           value={l.serial}
@@ -459,7 +505,7 @@ export function PosTerminal({
                         </select>
                       ) : (
                         <div className="flex h-10 items-center rounded-xl bg-paper ring-1 ring-ink-900/10">
-                          <button type="button" aria-label="إنقاص" onClick={() => patch({ qty: Math.max(item.allowFractional ? 0.25 : 1, l.qty - 1) })} className="flex h-10 w-9 items-center justify-center text-lg leading-none">
+                          <button type="button" aria-label="إنقاص" onClick={() => patch({ qty: Math.max(item?.allowFractional ? 0.25 : 1, l.qty - 1) })} className="flex h-10 w-9 items-center justify-center text-lg leading-none">
                             −
                           </button>
                           <NumberInput value={l.qty} onValue={(qty) => patch({ qty })} min={0.0001} aria-label="الكمية" className="ltr-value w-11 bg-transparent text-center text-sm font-semibold outline-none" />
@@ -468,7 +514,7 @@ export function PosTerminal({
                           </button>
                         </div>
                       )}
-                      <NumberInput value={l.price} onValue={(price) => patch({ price })} aria-label="السعر" className="ltr-value h-10 w-full min-w-0 rounded-xl bg-paper px-3 text-sm ring-1 ring-ink-900/10" />
+                      <NumberInput value={l.price} onValue={(price) => patch(l.fresh ? { price, fresh: { ...l.fresh, priceUsd: undefined } } : { price })} aria-label="السعر" className="ltr-value h-10 w-full min-w-0 rounded-xl bg-paper px-3 text-sm ring-1 ring-ink-900/10" />
                     </div>
                     <p className="mt-2 flex items-baseline justify-between gap-3 text-sm">
                       <span className="text-xs text-amber-700">{l.qty > left ? (left > 0 ? `المتوفر هنا ${Number(left.toFixed(2))} فقط` : "نفد من هذا المكان") : ""}</span>
@@ -527,7 +573,7 @@ export function PosTerminal({
                 ))}
               </select>
             </label>
-            <label className={`block text-xs text-white/60 ${mode === "credit" ? "sm:col-span-2" : ""}`}>
+            <label className={`block text-xs text-white/60 ${mode === "credit" ? "sm:col-span-2" : ""} ${locations.length ? "" : "hidden"}`}>
               تخرج البضاعة من
               <select value={defaultLocationId} onChange={(e) => router.replace(`/accounting/pos?loc=${e.target.value}`, { scroll: false })} className={field}>
                 {locations.map((l) => (

@@ -32,7 +32,25 @@ export interface SalePayload {
   discount?: string;
   /** يوم البيع على الجهاز (YYYY-MM-DD): بيعٌ أُرسل بعد منتصف الليل يبقى بتاريخه. */
   soldOn: string;
-  lines: readonly { variantId: string; quantity: string; unitPrice: string; serialNumber?: string }[];
+  lines: readonly SaleLine[];
+}
+
+export interface SaleLine {
+  /** فارغ لصنف كُتب اسمه وسعره وقت البيع (fresh): ينشئه الخادم أو يجده باسمه. */
+  variantId: string;
+  quantity: string;
+  unitPrice: string;
+  serialNumber?: string;
+  fresh?: FreshItem;
+}
+
+/** صنف لم يُدخل قبل البيع. */
+export interface FreshItem {
+  name: string;
+  barcode?: string;
+  priceUsd?: string;
+  /** أول سعر صرف في المتجر، إن كُتب مع الصنف. */
+  usdRate?: string;
 }
 
 export type OutboxPayload = MovementPayload | SalePayload;

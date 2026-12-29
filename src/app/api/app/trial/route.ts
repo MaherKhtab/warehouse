@@ -1,4 +1,4 @@
-// أول تشغيل لتطبيق سطح المكتب: تجربة ثلاثة أيام بلا بريد، مرة واحدة لكل جهاز. تظهر فوراً في غرفة التحكم.
+// أول تشغيل لتطبيق سطح المكتب: تجربة سبعة أيام بلا بريد، مرة واحدة لكل جهاز. تظهر فوراً في غرفة التحكم.
 import { DomainError } from "@/core/db/errors";
 import { isAppId } from "@/core/license/app-certificate";
 import { whatsappNumber } from "@/core/phone";
