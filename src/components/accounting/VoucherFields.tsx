@@ -117,6 +117,7 @@ export function VoucherFields({
         <Field label={foreign ? `المبلغ (${currencyUnit(foreign)})` : "المبلغ"}>
           <input name="amount" required inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} ltr-value`} />
         </Field>
+        {cash.length === 1 ? <input type="hidden" name="cashAccountId" value={cashId} /> : (
         <Field label="الصندوق أو البنك">
           <select
             name="cashAccountId"
@@ -136,6 +137,7 @@ export function VoucherFields({
             ))}
           </select>
         </Field>
+        )}
         {foreign ? (
           <Field label="سعر الصرف" hint={inBase > 0 ? `يساوي ${fmt(inBase)} ${currencyUnit(baseCurrency)}` : `كم ${currencyUnit(baseCurrency)} مقابل كل ${currencyUnit(foreign)}`}>
             <input name="exchangeRate" required inputMode="decimal" autoComplete="off" value={usedRate} onChange={(e) => setRate(numberText(e.target.value) ? e.target.value : "")} className={`${inputClass} ltr-value`} />

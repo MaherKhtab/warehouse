@@ -2,7 +2,7 @@ import { SITE_URL } from "@/server/site-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EDITION, TERMS } from "@/core/edition";
+import { PLAIN, DESKTOP, EDITION, TERMS } from "@/core/edition";
 import { countActiveVariants } from "@/core/services/catalog-board";
 import { ROLE_LABELS, hasRole, type MemberRole } from "@/core/services/memberships";
 import { SyncIndicator } from "@/components/offline/SyncIndicator";
@@ -149,22 +149,25 @@ const HOME = EDITION.id === "homeware";
 const ACC = EDITION.id === "accounting";
 
 // «كايروس للمحاسبة»: قائمة واحدة قصيرة بلغة صاحب المحل — البيع والمال أولاً، والمخزون بقدر ما تحتاجه الفاتورة.
+// ما يُفتح كل يوم أولاً، والنادر آخراً.
 const ACC_NAV: readonly NavDef[] = [
-  { section: "اليوم", href: "/accounting", label: "لوحة الحسابات", icon: "dashboard", min: "manager", feature: "accounting" },
-  { section: "اليوم", href: "/accounting/pos", label: "نقطة البيع", icon: "cart", min: "staff", feature: "accounting" },
-  { section: "اليوم", href: "/accounting/invoices", label: "الفواتير", icon: "receipt", min: "manager", feature: "accounting" },
-  { section: "اليوم", href: "/accounting/vouchers", label: "القبض والدفع", icon: "receipt", min: "manager", feature: "accounting" },
-  { section: "المال", href: "/accounting/treasury", label: "الصناديق والدولار", icon: "percent", min: "manager", feature: "accounting" },
-  { section: "المال", href: "/accounting/cheques", label: "الشيكات", icon: "clipboard", min: "manager", feature: "accounting" },
+  { section: "كل يوم", href: "/accounting", label: "الرئيسية", icon: "dashboard", min: "manager", feature: "accounting" },
+  { section: "كل يوم", href: "/accounting/pos", label: "بيع", icon: "cart", min: "staff", feature: "accounting" },
+  { section: "كل يوم", href: "/accounting/vouchers", label: "قبض ودفع", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "كل يوم", href: "/accounting/parties", label: "الزبائن والموردون", icon: "members", min: "manager", feature: "accounting" },
+  { section: "كل يوم", href: "/accounting/invoices", label: "الفواتير", icon: "receipt", min: "manager", feature: "accounting" },
+  { section: "البضاعة", href: "/catalog", label: "الأصناف", icon: "catalog", min: "staff" },
+  { section: "البضاعة", href: "/catalog/pricing", label: "سعر الدولار والأسعار", icon: "percent", min: "manager" },
+  { section: "البضاعة", href: "/stock", label: "المخزون", icon: "stock", min: "staff" },
+  { section: "المال", href: "/accounting/reports", label: "الأرباح", icon: "report", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/treasury", label: "الصناديق", icon: "percent", min: "manager", feature: "accounting" },
   { section: "المال", href: "/accounting/installments", label: "الأقساط", icon: "history", min: "manager", feature: "accounting" },
+  { section: "المال", href: "/accounting/cheques", label: "الشيكات", icon: "clipboard", min: "manager", feature: "accounting" },
   { section: "المال", href: "/accounting/quotes", label: "عروض الأسعار", icon: "tag", min: "manager", feature: "accounting" },
-  { section: "الناس والبضاعة", href: "/accounting/parties", label: "العملاء والموردون", icon: "members", min: "manager", feature: "accounting" },
-  { section: "الناس والبضاعة", href: "/catalog", label: "الأصناف والأسعار", icon: "catalog", min: "staff" },
-  { section: "الناس والبضاعة", href: "/catalog/pricing", label: "سعر الصرف والأسعار", icon: "percent", min: "manager" },
-  { section: "الناس والبضاعة", href: "/stock", label: "المخزون", icon: "stock", min: "staff" },
-  { section: "النتائج", href: "/accounting/reports", label: "الأرباح والتقارير", icon: "report", min: "manager", feature: "accounting" },
-  { section: "الإدارة", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" },
-  { section: "الإدارة", href: "/settings/license", label: "الاشتراك", icon: "shield", min: "staff" },
+  // على جهاز الزبون الحسابات تُفتح من كايروس وحدها: لا فريق يُدار هنا
+  ...(DESKTOP ? [] : [{ section: "الإعدادات", href: "/settings/members", label: "الفريق", icon: "members", min: "staff" } as const]),
+  { section: "الإعدادات", href: "/settings/license", label: DESKTOP ? "النسخ الاحتياطي" : "الاشتراك", icon: "shield", min: "staff" },
+  { section: "الإعدادات", href: "/accounting/settings", label: "الإعدادات", icon: "setup", min: "owner", feature: "accounting" },
 ];
 
 // صفحات المحاسبة الداخلية في بحث المساعد (حين تظهر «المحاسبة» في التنقل)
@@ -212,6 +215,7 @@ async function navItems(): Promise<NavItem[] | null> {
 
 /** مفتاح الوضع: البسيط يعرض الأساسيات فقط، والكامل كل أدوات المستودعات الاحترافية. */
 async function ModeSwitch({ dark = false }: { dark?: boolean }) {
+  if (PLAIN) return null; // قائمة واحدة قصيرة: لا وضعان
   const mode = await getUiMode();
   const next = mode === "simple" ? "full" : "simple";
   return (
@@ -236,6 +240,7 @@ async function ModeSwitch({ dark = false }: { dark?: boolean }) {
 }
 
 function StoreCard({ name, role }: { name: string; role: string }) {
+  if (DESKTOP) return <p className="truncate px-3 py-2 text-sm font-semibold text-ink-900">{name}</p>; // محل واحد على الجهاز
   return (
     <Link
       href="/stores"
@@ -345,6 +350,7 @@ async function TopBar() {
             <BrandMark className="size-8" />
             <span className="text-base font-semibold">{EDITION.name}</span>
           </Link>
+          {DESKTOP ? null : <>
           <nav aria-label="أقسام الصفحة" className="ms-6 hidden items-center gap-1 text-sm md:flex">
             <Link href="/#features" className="rounded-xl px-3 py-2 text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900">
               الميزات
@@ -361,9 +367,10 @@ async function TopBar() {
               تسجيل الدخول
             </Link>
             <Link href="/signup" className="rounded-xl bg-gold px-4 py-2 font-semibold text-night hover:bg-gold-soft">
-              حساب جديد
+              اطلب تجربتك
             </Link>
           </span>
+          </>}
         </div>
         <SectionSwitch className="mx-auto max-w-6xl px-4 pb-2.5 sm:px-6" />
       </header>
@@ -407,7 +414,7 @@ async function TopBar() {
             />
           ) : null}
           <SoundToggle />
-          {admin && !ctx ? (
+          {DESKTOP ? null : admin && !ctx ? (
             <Link
               href="/admin"
               className="hidden rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-night hover:bg-gold-soft sm:inline-block"
@@ -447,6 +454,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="ar" dir="rtl" data-edition={EDITION.id} className={`${plexLatin.variable} ${plexArabic.variable} ${displayLatin.variable} ${displayArabic.variable} h-full antialiased`}>
       <body className="min-h-full">
+        {/* هاتف على شبكة المحل يفتح http، حيث لا يعطي المتصفح randomUUID (مفاتيح منع التكرار تحتاجه) */}
+        {DESKTOP ? <script dangerouslySetInnerHTML={{ __html: "crypto.randomUUID||(crypto.randomUUID=function(){var b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;var h=Array.from(b,function(x){return(x+256).toString(16).slice(1)}).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)})" }} /> : null}
         {/* usePathname داخل Suspense حتى لا يمنع التصيير المسبق للمسارات الديناميكية */}
         <Suspense fallback={null}>
           <MotionRuntime />

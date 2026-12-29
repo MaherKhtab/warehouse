@@ -59,7 +59,11 @@ export function licensePublicKey(): string {
 
 /** يوقّع الحمولة ويعيد الشهادة المضغوطة "payload.signature". */
 export function signLicense(payload: LicensePayload, secret: string = signingSecret()): string {
-  const signed = encodePayload(payload);
+  return signSegment(encodePayload(payload), secret);
+}
+
+/** يوقّع مقطعاً مُرمَّزاً (base64url) بالمفتاح نفسه. */
+export function signSegment(signed: string, secret: string = signingSecret()): string {
   const signature = sign("sha256", Buffer.from(signed), { key: deriveSigningKey(secret).privateKey, dsaEncoding: "ieee-p1363" });
   return `${signed}.${toBase64Url(signature)}`;
 }

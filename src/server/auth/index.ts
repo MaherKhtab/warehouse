@@ -8,6 +8,8 @@ import { baseAuthOptions } from "./options";
 function buildAuth(database: AuthDatabaseConfig) {
   return betterAuth({
     ...baseAuthOptions,
+    // الحسابات ينشئها مالك المنصة وحده (core/services/accounts.ts): مسار التسجيل العام في Better Auth مرفوض
+    emailAndPassword: { ...baseAuthOptions.emailAndPassword, disableSignUp: true },
     database,
     // في الإنتاج يرفض Better Auth العمل بدون سر حقيقي (انظر .env.example).
     secret: process.env.BETTER_AUTH_SECRET,

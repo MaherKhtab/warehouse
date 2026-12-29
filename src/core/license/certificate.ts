@@ -97,13 +97,19 @@ export function splitToken(token: string): { signed: string; signature: Uint8Arr
  * يعيد الحمولة إن كان التوقيع صحيحاً، وإلا null. لا يفحص الصلاحية الزمنية (انظر guard.ts).
  */
 export async function verifyLicenseToken(token: string, publicKey: string): Promise<LicensePayload | null> {
+  const signed = await verifySignedSegment(token, publicKey);
+  return signed === null ? null : parsePayload(signed);
+}
+
+/** يتحقق من التوقيع وحده ويعيد المقطع الموقَّع، أو null. */
+export async function verifySignedSegment(token: string, publicKey: string): Promise<string | null> {
   const parts = splitToken(token);
   const raw = fromBase64Url(publicKey);
   if (!parts || !raw || raw.length !== 65) return null;
   try {
     const key = await crypto.subtle.importKey("raw", raw, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, parts.signature, encoder.encode(parts.signed));
-    return ok ? parsePayload(parts.signed) : null;
+    return ok ? parts.signed : null;
   } catch {
     return null;
   }

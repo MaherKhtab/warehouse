@@ -39,7 +39,7 @@ export function parseNumber(raw: string | null | undefined): number | null {
 /** خانات الأرقام في نماذج الموقع: تُقرأ بـ numberText حيثما وردت. */
 export const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
   "quantity", "counted", "expected", "expectedQty", "minQty", "maxQty", "capacity", "reorderPoint", "point", "factor", "count", "copies",
-  "amount", "allocationAmount", "fromAmount", "toAmount", "unitPrice", "unitCost", "price", "priceUsd", "usd", "basePrice", "baseCost", "cost",
+  "amount", "allocationAmount", "fromAmount", "toAmount", "unitPrice", "unitCost", "price", "priceUsd", "usdRate", "usd", "basePrice", "baseCost", "cost",
   "discount", "lineDiscount", "percent", "rate", "exchangeRate", "roundTo", "creditLimit", "paymentTermsDays", "debit", "credit", "fiscalYearStartMonth",
   "weightKg", "lengthCm", "widthCm", "heightCm", "baseRate", "perKg", "divisor", "transitDays", "storageUnitDay", "perReceiptLine",
   "perPickLine", "perPackage", "priority", "sortOrder", "duration", "days",

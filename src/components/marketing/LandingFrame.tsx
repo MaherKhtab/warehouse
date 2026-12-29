@@ -35,13 +35,13 @@ export function LandingFrame({ c }: { c: LandingContent }) {
             <p className="max-w-[46ch] text-base leading-relaxed text-ink-600">{c.lead}</p>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/signup" className={PRIMARY}>
-                ابدأ تجربتك المجانية
+                اطلب تجربتك المجانية
               </Link>
               <Link href="/login" className="rounded-[var(--radius-lg)] px-4 py-3 text-sm font-medium text-ink-900 ring-1 ring-ink-900/20 transition-colors hover:bg-ink-100">
                 لديّ حساب
               </Link>
             </div>
-            <p className="text-xs text-ink-500">10 أيام بكل الميزات · بلا بطاقة دفع · بيانات تجريبية جاهزة بنقرة</p>
+            <p className="text-xs text-ink-500">3 أيام بكل الميزات · بلا بطاقة دفع · بيانات تجريبية جاهزة بنقرة</p>
           </div>
           <LiveFlow model={c.flow} caption={c.caption} stamp={c.stamp} />
         </div>
@@ -97,10 +97,10 @@ export function LandingFrame({ c }: { c: LandingContent }) {
       <section className="flex flex-col items-start justify-between gap-6 rounded-[var(--radius-4xl)] bg-paper px-6 py-10 text-white sm:flex-row sm:items-center sm:px-10">
         <div className="max-w-xl space-y-1">
           <h2 className="text-2xl font-bold">{c.closing}</h2>
-          <p className="text-sm text-ink-600">أنشئ حسابك واختر «تعبئة ببيانات تجريبية» لترى كل شيء يعمل أمامك.</p>
+          <p className="text-sm text-ink-600">اطلب حسابك، ومن أول دخول املأه ببيانات تجريبية لترى كل شيء يعمل أمامك.</p>
         </div>
         <Link href="/signup" className={PRIMARY}>
-          ابدأ الآن
+          اطلب تجربتك
         </Link>
       </section>
     </div>

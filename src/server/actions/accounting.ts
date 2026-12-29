@@ -146,7 +146,7 @@ export async function postReturnAction(_prev: ActionState, fd: FormData): Promis
       lines: lines.map((l) => ({ originalLineId: l.originalLineId, quantity: l.quantity ?? "" })),
     });
     revalidatePath("/stock");
-    return done(`رُحّل المرتجع ${inv.displayNumber} بمبلغ ${inv.total}`);
+    return done(`سُجّل المرتجع ${inv.displayNumber} بمبلغ ${inv.total}`);
   } catch (error) {
     return toErrorState(error);
   }
@@ -173,7 +173,7 @@ export async function postVoucherAction(_prev: ActionState, fd: FormData): Promi
       idempotencyKey: optionalText(fd, "idempotencyKey"),
       allocations: invoiceId ? [{ invoiceId, amount: optionalText(fd, "allocationAmount") }] : [],
     });
-    return done(v.currency ? `رُحّل ${v.displayNumber}: ${v.amountCurrency} ${v.currency} = ${v.amount}` : `رُحّل ${v.displayNumber}`);
+    return done(v.currency ? `حُفظ ${v.displayNumber}: ${v.amountCurrency} ${v.currency} = ${v.amount}` : `حُفظ ${v.displayNumber}`);
   } catch (error) {
     return toErrorState(error);
   }
@@ -289,7 +289,7 @@ export async function createCashAccountAction(_prev: ActionState, fd: FormData):
 export async function cashTransferAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const ctx = await requireFeature("accounting", "manager");
-    const e = await postCashTransfer(ctx.db, ctx.tenant.id, {
+    await postCashTransfer(ctx.db, ctx.tenant.id, {
       date: optionalText(fd, "date"),
       fromAccountId: text(fd, "fromAccountId"),
       toAccountId: text(fd, "toAccountId"),
@@ -297,7 +297,7 @@ export async function cashTransferAction(_prev: ActionState, fd: FormData): Prom
       toAmount: optionalText(fd, "toAmount"),
       memo: optionalText(fd, "memo"),
     });
-    return done(`رُحّل التحويل (قيد ${e.number})`);
+    return done(`سُجّل التحويل`);
   } catch (error) {
     return toErrorState(error);
   }

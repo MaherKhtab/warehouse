@@ -38,9 +38,14 @@
     ".next-homeware/types/**/*.ts",
     ".next-homeware/dev/types/**/*.ts",
     ".next-accounting/types/**/*.ts",
-    ".next-accounting/dev/types/**/*.ts"
+    ".next-accounting/dev/types/**/*.ts",
+    ".next-desktop-warehouse/types/**/*.ts",
+    ".next-desktop-warehouse/dev/types/**/*.ts",
+    ".next-desktop-accounting/types/**/*.ts",
+    ".next-desktop-accounting/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "desktop"
   ]
 }

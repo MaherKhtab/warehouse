@@ -3,8 +3,16 @@ import type { NextConfig } from "next";
 // كل إصدار يُبنى في مجلده (المستودع: .next، منزلي: .next-homeware) فيعمل الإصداران معاً على نفس الجهاز.
 const edition = process.env.NEXT_PUBLIC_APP_EDITION?.trim();
 
+// نسخة سطح المكتب (desktop/build.mjs): بناء مستقل قائم بذاته، يُحزَم داخل التطبيق.
+const desktop = process.env.NEXT_PUBLIC_DESKTOP === "1";
+
 const nextConfig: NextConfig = {
-  distDir: edition && edition !== "warehouse" ? `.next-${edition}` : ".next",
+  distDir: desktop ? `.next-desktop-${edition}` : edition && edition !== "warehouse" ? `.next-${edition}` : ".next",
+  ...(desktop
+    ? { output: "standalone" as const, experimental: { isrFlushToDisk: false }, outputFileTracingIncludes: { "/*": ["./db/migrations/*.sql", "./node_modules/@electric-sql/pglite/dist/**"] },
+        // بيانات هذا الجهاز وأسراره لا تُحزَم أبداً مع التطبيق
+        outputFileTracingExcludes: { "/*": ["./.data/**", "./.env*", "./desktop/**", "./.next/**", "./.next-homeware/**", "./.next-accounting/**"] } }
+    : {}),
   // الصفحة المفتوحة تعلن نسختها مع كل طلب: الموزّع يعرف قسمها (scripts/sections.mjs)، والنسخة القديمة تُحدَّث بعد كل نشر.
   deploymentId: `${edition || "warehouse"}-${(process.env.RENDER_GIT_COMMIT ?? "local").slice(0, 12)}`,
   cacheComponents: true,

@@ -4,10 +4,10 @@ import { DomainError } from "../src/core/db/errors";
 import { memberDatabase, withTenant } from "../src/core/db/tenant-context";
 import type { Database } from "../src/core/db/types";
 import { latestRates } from "../src/core/services/accounting/treasury";
-import { createProductTemplate, createProductVariant } from "../src/core/services/catalog";
+import { createProduct, createProductTemplate, createProductVariant, updateProductVariant } from "../src/core/services/catalog";
 import { adjustPrices } from "../src/core/services/catalog-board";
 import { createTenant } from "../src/core/services/tenants";
-import { getUsdPricing, linkUsd, listPriceRows, savePrices, setUsdRate } from "../src/core/services/usd-pricing";
+import { getPriceFx, getUsdPricing, linkUsd, listPriceRows, savePrices, setUsdRate } from "../src/core/services/usd-pricing";
 import { currencyUnit } from "../src/core/accounting/currency";
 import { convertedPrice, parseAmount } from "../src/core/usd-pricing";
 import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
@@ -86,6 +86,37 @@ describe("pricing service", () => {
     await adjustPrices(a, ta, { variantIds: [base.variantId], percent: 10, roundTo: 1 });
     await setUsdRate(a, ta, { rate: 151.75, roundTo: 1 });
     expect((await row("BASE")).price).toBe(770);
+  });
+
+  it("a new product takes its dollar price, and the first rate, from its own form", async () => {
+    const u = await createTestUser(db, "fx3");
+    const t = (await createTenant(db.app, { slug: "fx-c", name: "ج", sectors: ["warehouse"], ownerUserId: u.id })).id;
+    const c = memberDatabase(db.app, u.id, t);
+    const item = { sector: "warehouse" as const, name: "كأس" };
+    expect(await getPriceFx(c, t)).toMatchObject({ rate: null, unit: "ليرة سورية" });
+    await expect(createProduct(c, t, item, { sku: "K0", priceUsd: 2 })).rejects.toThrow("سعر صرف");
+    await expect(createProduct(c, t, item, { sku: "K0", priceUsd: NaN, usdRate: 140 })).rejects.toBeInstanceOf(DomainError);
+    expect((await getUsdPricing(c, t)).rate).toBeNull(); // الرفض لا يترك سعر صرف خلفه
+    const first = await createProduct(c, t, { ...item, basePrice: "1" }, { sku: "K1", priceUsd: 2.5, usdRate: 140 });
+    expect([Number(first.template.basePrice), Number(first.variant!.price), first.variant!.priceUsd]).toEqual([350, 350, "2.5"]);
+    // سعر الصرف المحفوظ لا يغيّره نموذج صنف
+    const second = await createProduct(c, t, item, { sku: "K2", priceUsd: 1, usdRate: 999 });
+    expect(Number(second.variant!.price)).toBe(140);
+    await setUsdRate(c, t, { rate: 150, roundTo: 1 });
+    const now = async (sku: string) => (await listPriceRows(c, t)).find((r) => r.sku === sku)!;
+    expect(await now("K1")).toMatchObject({ price: 375, priceUsd: 2.5 });
+
+    const edit = (over: object) => updateProductVariant(c, t, first.variant!.id, { sku: "K1", price: "400", ...over });
+    await edit({}); // نموذج لا يرسل الدولار لا يلمس السعر المرتبط
+    expect(await now("K1")).toMatchObject({ price: 375, priceUsd: 2.5 });
+    await edit({ priceUsd: 3 });
+    expect(await now("K1")).toMatchObject({ price: 450, priceUsd: 3 });
+    await adjustPrices(c, t, { variantIds: [first.variant!.id], percent: 1, roundTo: 5 });
+    const adjusted = await now("K1");
+    await edit({ priceUsd: adjusted.priceUsd });
+    expect(await now("K1")).toEqual(adjusted);
+    await edit({ priceUsd: null });
+    expect(await now("K1")).toMatchObject({ price: 400, priceUsd: null });
   });
 
   it("is isolated per store", async () => {

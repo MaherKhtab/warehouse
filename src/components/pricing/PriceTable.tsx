@@ -2,7 +2,7 @@
 // جدول التسعير: لكل صنف خانة دولار وخانة ليرة. الكتابة في إحداهما تحدد الطريقة، ويُحفظ ما تغيّر فقط.
 // على الهاتف بطاقة لكل صنف بخانتين متجاورتين كاملتين؛ وشريط الحفظ يظهر حين يتغيّر شيء، فلا يغطي الأصناف وهي ساكنة.
 import { useDeferredValue, useMemo, useState } from "react";
-import { convertedPrice, parseAmount } from "@/core/usd-pricing";
+import { convertedPrice, parseAmount, type PriceFx } from "@/core/usd-pricing";
 import type { PriceRow } from "@/core/services/usd-pricing";
 import { count } from "@/lib/arabic";
 import { SearchIndex } from "@/lib/search/engine";
@@ -11,14 +11,13 @@ import { FormStatus } from "@/components/ui/form";
 import { btn, inputClass } from "@/components/ui/styles";
 import { useFormAction } from "@/components/ui/use-form-action";
 import { SearchBox } from "@/components/voice/SearchBox";
-import type { Fx } from "./PriceFields";
 
 /** نص الخانتين كما كتبهما المستخدم. usd غير الفارغ يعني: يتبع الصرف. */
 type Draft = { usd: string; local: string };
 const LIMIT = 100;
 const COLS = "md:grid-cols-[minmax(0,1fr)_9rem_10rem_7rem]";
 
-export function PriceTable({ rows, fx, currency }: { rows: readonly PriceRow[]; fx: Fx | null; currency: string }) {
+export function PriceTable({ rows, fx, currency }: { rows: readonly PriceRow[]; fx: { rate: number; step: PriceFx["step"] } | null; currency: string }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);

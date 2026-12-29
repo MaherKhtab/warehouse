@@ -6,6 +6,14 @@ export const FX_STEPS = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 5, 10, 50, 100, 500, 100
 export type FxStep = (typeof FX_STEPS)[number];
 export const isFxStep = (v: number): v is FxStep => (FX_STEPS as readonly number[]).includes(v);
 
+/** ما تحتاجه خانات السعر: rate = null حين لم يُحدَّد سعر صرف بعد (فيُسأل عنه في النموذج نفسه). */
+export interface PriceFx {
+  rate: number | null;
+  step: FxStep;
+  /** «ليرة سورية» */
+  unit: string;
+}
+
 /** السعر بعملة البيع = الدولار × سعر الصرف، مقرَّباً لأقرب خطوة (بالسنتات الصحيحة)، ولا يقل عن خطوة متى كان موجباً. */
 export function convertedPrice(usd: number, rate: number, step: FxStep): number {
   const cents = Math.round(usd * rate * 100);

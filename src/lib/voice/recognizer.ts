@@ -33,9 +33,12 @@ export interface RecognitionLike {
   stop(): void;
   abort(): void;
 }
-export type RecognitionCtor = new () => RecognitionLike;
+export type RecognitionCtor = (new () => RecognitionLike) & {
+  /** تطبيق سطح المكتب: يسمع عبر نافذة Chrome (desktop/voice.cjs)، وأول فتح لها يأخذ وقتاً وإذناً. */
+  viaBrowser?: boolean;
+};
 
-export type VoiceFailure = "unsupported" | "insecure" | "denied" | "no-mic" | "no-speech" | "offline" | "service" | "busy";
+export type VoiceFailure = "unsupported" | "insecure" | "denied" | "no-mic" | "no-speech" | "offline" | "service" | "busy" | "no-browser";
 
 export interface Heard {
   /** أفضل ما فهمه المتعرّف. */
@@ -58,6 +61,8 @@ export interface RecognizerEnv {
   online: () => boolean;
   /** أندرويد وآيفون: الاستماع المتصل فيهما يكرر أو يعلق، فنعيد البدء بدلاً منه. */
   phone: boolean;
+  /** مهلة بدء الاستماع إن خالفت المعتاد. */
+  startWatchMs?: number;
   langs: readonly string[];
   remember?: (lang: string) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -190,7 +195,7 @@ export class Recognizer {
       this.#error(e.error);
     };
     rec.onend = mine(() => this.#ended());
-    this.#timer("starting", START_WATCH_MS, () => this.#error("network"));
+    this.#timer("starting", this.env.startWatchMs ?? START_WATCH_MS, () => this.#error("network"));
     try {
       rec.start();
     } catch {
@@ -215,7 +220,7 @@ export class Recognizer {
       return;
     }
     this.#failure =
-      code === "not-allowed" ? "denied" : code === "audio-capture" ? "no-mic" : code === "no-speech" ? "no-speech" : !this.env.online() ? "offline" : code === "aborted" ? "busy" : "service";
+      code === "no-browser" || code === "offline" ? code : code === "not-allowed" ? "denied" : code === "audio-capture" ? "no-mic" : code === "no-speech" ? "no-speech" : !this.env.online() ? "offline" : code === "aborted" ? "busy" : "service";
     // بعض المتصفحات لا ترسل onend بعد الخطأ
     this.#timer("stopping", 400, () => this.#ended());
   }
@@ -289,6 +294,7 @@ export const FAILURE_TEXT: Readonly<Record<VoiceFailure, { title: string; help: 
   "no-speech": { title: "لم أسمع شيئاً", help: "اضغط وتكلّم مباشرة، والهاتف قريب منك." },
   offline: { title: "الصوت يحتاج إنترنت", help: "اكتب ما تريد: البحث بالكتابة يعمل دون اتصال." },
   service: { title: "خدمة الصوت لا تجيب الآن", help: "أعد المحاولة، أو استعمل ميكروفون لوحة المفاتيح في خانة البحث." },
+  "no-browser": { title: "الصوت يحتاج متصفح Chrome", help: "ثبّت Google Chrome على هذا الجهاز ثم أعد المحاولة. الكتابة والباركود يعملان دونه." },
   busy: { title: "الميكروفون مشغول", help: "أغلق أي تطبيق يستعمله ثم أعد المحاولة." },
 };
 
@@ -305,8 +311,11 @@ export function browserEnv(): RecognizerEnv {
     // تصفح خاص
   }
   const first = LANGS.find((l) => l === saved);
+  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
   return {
-    Ctor: w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null,
+    Ctor,
+    // حتى يفتح Chrome ويسمح المستخدم بالميكروفون
+    ...(Ctor?.viaBrowser ? { startWatchMs: 60_000 } : {}),
     secure: window.isSecureContext,
     online: () => navigator.onLine,
     phone: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)),
@@ -325,4 +334,8 @@ export function voiceSupported(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
+}
+
+export function voiceViaBrowser(): boolean {
+  return Boolean((window as unknown as { SpeechRecognition?: RecognitionCtor }).SpeechRecognition?.viaBrowser);
 }

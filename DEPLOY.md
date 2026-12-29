@@ -36,6 +36,23 @@
      تغييره يُبطل تراخيص كل الأجهزة، فتتجدد تلقائياً عند أول اتصال.
 3. بعد أول نشر: افتح الرابط وسجّل ببريدك، ثم افتح `/admin` (غرفة التحكم).
 
+## تطبيقات سطح المكتب (ويندوز، بلا إنترنت)
+
+الموقع المنشور هو خادم التفعيل، والمثبّت يأخذ منه مفتاح التوقيع عند بنائه، فانشره أولاً (الترحيل 0063) وإلا رفض البناء.
+لا تغيّر `LICENSE_SIGNING_SECRET` (أو `BETTER_AUTH_SECRET` إن لم يُضبط) بعد توزيع التطبيقات: لن تصلها التجديدات. ثم من جهاز ويندوز:
+
+```powershell
+cd desktop; npm install          # مرة واحدة
+node build.mjs warehouse         # ← desktop/dist/warehouse/Kairos-Warehouse-Setup-1.0.0.exe
+node build.mjs accounting        # ← desktop/dist/accounting/Kairos-Accounting-Setup-1.0.0.exe
+```
+
+- عنوان الخادم مبني داخل التطبيق (`KAIROS_SERVER`، والافتراضي رابط Render الحالي). إن نقلت الموقع لاحقاً: اضبط
+  `APP_LICENSE_SERVER` بالعنوان الجديد على الخادم **القديم** وأبقِه يعمل حتى تتصل التطبيقات المثبتة مرة.
+- ارفع المثبّتين حيث تشاء، وضع رابطيهما في `APP_DOWNLOAD_WAREHOUSE` و`APP_DOWNLOAD_ACCOUNTING`، فيدخلان في رسالة واتساب.
+- المثبّت غير موقّع بشهادة ناشر: يعرض ويندوز تحذير SmartScreen، والمتابعة من «معلومات إضافية» ← «تشغيل على أي حال».
+- لإصدار جديد: ارفع `version` في `desktop/package.json` وابنِ. التثبيت فوق القديم يبقي بيانات الزبون.
+
 ## متى تنتقل للمدفوع
 
 - **Render** أولاً (أرخص خطة مدفوعة لا تنام) عندما يزعج العملاءَ انتظارُ الدقيقة بعد النوم.
@@ -109,5 +126,5 @@ npm run dev:homeware   # منزلي     → http://localhost:3300  (قاعدة .
 ## الأقسام الثلاثة على خدمة واحدة (الإعداد الحالي في render.yaml)
 
 `scripts/sections.mjs` يشغّلها كلها على خدمة وقاعدة واحدة وتبقى الخدمات المنفصلة في `render.separate.yaml`.
-أوامر الخدمة على Render: البناء `npm ci && npm run build:all`، والتشغيل `npm run db:migrate && npm run start:all`.
+أوامر الخدمة على Render: البناء `npm ci && npm run build:all`، والتشغيل `npm run db:migrate && node scripts/sections.mjs start`.
 على 512MB يعمل قسم إضافي واحد في الوقت نفسه، فيتأخر التنقل بين قسمين إضافيين ثواني. الروابط: `/almustawda` و`/manzili` و`/kairos-accounting`.

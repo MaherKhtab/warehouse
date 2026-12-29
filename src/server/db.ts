@@ -3,7 +3,7 @@
 //     • pool التطبيق: SET ROLE warehouse_app   (بيانات المتاجر تحت RLS)
 //     • pool المصادقة: SET ROLE warehouse_auth (مخطط auth فقط)
 // - غير موجود (تطوير) → PGlite محلي دائم في .data/pglite مع تطبيق الترحيلات تلقائياً.
-import { EDITION } from "@/core/edition";
+import { DESKTOP, EDITION } from "@/core/edition";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PostgresDialect } from "kysely";
@@ -31,12 +31,22 @@ export interface DbRuntime {
 // singleton على globalThis حتى لا يُفتح ملف PGlite مرتين مع إعادة التحميل (HMR).
 const globalStore = globalThis as typeof globalThis & { __warehouseRuntime?: Promise<DbRuntime> };
 
+const desktopStore = globalThis as typeof globalThis & { __desktopDb?: { dump: () => Promise<Blob> } };
+/** قاعدة نسخة سطح المكتب للنسخ الاحتياطي، بعد فتحها. */
+export const desktopDatabase = () => desktopStore.__desktopDb ?? null;
+
+/** القاعدة السحابية تقطع الاتصال الخامل حين تنام: يُفتح غيره عند الطلب التالي، ولا يُعد عطلاً. */
+function quiet(pool: Pool): Pool {
+  pool.on("error", () => undefined);
+  return pool;
+}
+
 /**
  * pool يضبط الدور كمعامل بدء للاتصال (-c role=...) فيسري قبل أي استعلام، دون سباق.
  * يتطلب أن يكون مستخدم الدخول عضواً في الدور (انظر db/bootstrap.sql).
  */
 function rolePool(PoolCtor: typeof Pool, url: string, role: string, max: number): Pool {
-  return new PoolCtor({ connectionString: url, max, options: `-c role=${role}` });
+  return quiet(new PoolCtor({ connectionString: url, max, options: `-c role=${role}` }));
 }
 
 async function createRuntime(): Promise<DbRuntime> {
@@ -52,7 +62,7 @@ async function createRuntime(): Promise<DbRuntime> {
         schemaName: AUTH_SCHEMA,
       },
       admin: process.env.MIGRATION_DATABASE_URL
-        ? createPgDatabase(new Pool({ connectionString: process.env.MIGRATION_DATABASE_URL, max: 2 }))
+        ? createPgDatabase(quiet(new Pool({ connectionString: process.env.MIGRATION_DATABASE_URL, max: 2 })))
         : null,
     };
   }
@@ -66,16 +76,27 @@ async function createRuntime(): Promise<DbRuntime> {
     import("../../db/migrate"),
     import("@/core/db/pglite-adapter"),
   ]);
-  mkdirSync(/*turbopackIgnore: true*/ join(process.cwd(), ".data"), { recursive: true });
+  // نسخة سطح المكتب: بيانات الزبون خارج مجلد البرنامج (DESKTOP_DATA_DIR) فلا يمسها تحديثه ولا إزالته
+  const dataRoot = (DESKTOP && process.env.DESKTOP_DATA_DIR) || join(process.cwd(), ".data");
+  mkdirSync(/*turbopackIgnore: true*/ dataRoot, { recursive: true });
   // مجلد مستقل لكل بيئة (LOCAL_DATABASE_DIR) ولكل إصدار (المستودع / منزلي) حتى لا تختلط البيانات
-  const pg = new PGlite(join(process.cwd(), ".data", process.env.LOCAL_DATABASE_DIR || EDITION.localDbDir));
+  const dir = join(/*turbopackIgnore: true*/ dataRoot, process.env.LOCAL_DATABASE_DIR || EDITION.localDbDir);
+  if (DESKTOP) await (await import("./desktop-backup")).applyRestore(dir, async (at, from) => {
+    const db = new PGlite(at, from ? { loadDataDir: from } : {});
+    await runMigrations(adapter.pgliteMigrationExecutor(db), loadMigrations(join(process.cwd(), "db", "migrations")));
+    return db;
+  });
+  const pg = new PGlite(dir);
   await runMigrations(adapter.pgliteMigrationExecutor(pg), loadMigrations(join(process.cwd(), "db", "migrations")));
   const hub = adapter.createPgliteHub(pg);
-  return {
-    app: adapter.createPgliteDatabase(hub, APP_DB_ROLE),
-    auth: pgliteAuthDatabase(hub),
-    admin: adapter.createPgliteDatabase(hub, null), // مالك قاعدة PGlite المحلية
-  };
+  const admin = adapter.createPgliteDatabase(hub, null); // مالك قاعدة PGlite المحلية
+  if (DESKTOP) {
+    await (await import("./desktop")).startDesktop(admin);
+    // desktop/server.cjs يغلق القاعدة بهدوء قبل إنهاء العملية
+    (globalThis as { __closeDatabase?: () => Promise<void> }).__closeDatabase = () => hub.lock.run(() => pg.close());
+    desktopStore.__desktopDb = { dump: () => hub.lock.run(() => pg.dumpDataDir("gzip")) };
+  }
+  return { app: adapter.createPgliteDatabase(hub, APP_DB_ROLE), auth: pgliteAuthDatabase(hub), admin };
 }
 
 export function getRuntime(): Promise<DbRuntime> {

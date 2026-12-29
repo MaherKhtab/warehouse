@@ -26,6 +26,7 @@ export interface RailCustomer {
 
 const NAV: readonly { href: string; label: string; icon: KxIconName }[] = [
   { href: "/admin", label: "الزبائن", icon: "chat" },
+  { href: "/admin/apps", label: "التطبيقات", icon: "device" },
   { href: "/admin/billing", label: "الاشتراكات", icon: "card" },
   { href: "/admin/templates", label: "القوالب", icon: "grid" },
   { href: "/admin/requests", label: "الطلبات", icon: "wish" },
@@ -127,7 +128,7 @@ export function Rail({ customers, sites, store }: { customers: readonly RailCust
           </Link>
         ))}
         {shown.length === 0 ? (
-          <p className="kx-none">{query ? `لا زبون يطابق «${query}»` : "لا زبائن بعد. كل متجر جديد يظهر هنا برقمه فور تسجيله."}</p>
+          <p className="kx-none">{query ? `لا زبون يطابق «${query}»` : "لا زبائن بعد. أنشئ أول زبون من صفحة «التطبيقات»."}</p>
         ) : null}
       </nav>
 

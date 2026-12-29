@@ -2,6 +2,7 @@
 // خانة البحث الموحّدة: كتابة أو صوت في المكان نفسه. ما يُقال يظهر فيها كلمة بكلمة فتتحدث النتائج أثناء الكلام،
 // وعند الانتهاء يُختار من احتمالات المتعرّف ما يطابق أصناف هذا المتجر (best).
 import { useId, useImperativeHandle, useRef, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { useVoiceButtons } from "@/lib/voice/speech";
 import { Icon } from "@/components/shell/icons";
 import { playCue } from "@/lib/sound";
 import { FAILURE_TEXT } from "@/lib/voice/recognizer";
@@ -19,6 +20,7 @@ export function MicGlyph({ className = "size-5" }: { className?: string }) {
 
 /** زر الميكروفون: ضغطة تبدأ، وضغطة تُنهي. الموجة من الصوت نفسه. */
 export function MicToggle({ voice, label = "ابحث بالصوت", className = "size-9 rounded-lg" }: { voice: VoiceSession; label?: string; className?: string }) {
+  if (!useVoiceButtons()) return null; // لا زر بلا فائدة
   const on = voice.state !== "idle";
   return (
     <button

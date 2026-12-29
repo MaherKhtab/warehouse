@@ -1,5 +1,5 @@
 import { count } from "@/lib/arabic";
-import { TERMS } from "@/core/edition";
+import { DESKTOP, TERMS } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { Suspense } from "react";
@@ -51,7 +51,7 @@ async function MembersContent() {
         </ul>
       </Card>
       <div className="space-y-6">
-        {isOwner ? (
+        {isOwner && !DESKTOP ? (
           <Card title="إضافة عضو" icon="plus">
             <AddMemberForm />
           </Card>

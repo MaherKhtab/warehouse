@@ -1,6 +1,6 @@
 // شريط «كيف أستخدم هذه الصفحة؟» — يظهر في الوضع البسيط فقط، لمن لم يستخدم نظام مستودعات من قبل.
 // جملة تشرح الغرض بكلمات يومية، وثلاث خطوات مرقّمة. بلا مصطلحات (لا FEFO ولا SKU ولا قيد مزدوج).
-import { EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, PLAIN, TERMS } from "@/core/edition";
 import { getUiMode } from "@/server/ui-mode";
 import { Icon, type IconName } from "@/components/shell/icons";
 
@@ -23,7 +23,7 @@ const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; step
     icon: "catalog",
     purpose: "قائمة كل ما تخزّنه: اسمه، سعره، وباركوده.",
     steps: [
-      "ابحث عن صنف بالاسم أو الباركود — أو قلها بصوتك بالضغط على الميكروفون.",
+      DESKTOP ? "ابحث عن صنف بالاسم أو الباركود." : "ابحث عن صنف بالاسم أو الباركود — أو قلها بصوتك بالضغط على الميكروفون.",
       "لإضافة صنف جديد: املأ «صنف جديد» على الجانب (الاسم والفئة يكفيان للبداية).",
       "اضغط على أي صنف لترى مقاساته أو عبواته وكمياته.",
     ],
@@ -57,7 +57,7 @@ const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; step
 };
 
 export async function SimpleGuide({ page }: { page: GuidePage }) {
-  if ((await getUiMode()) !== "simple") return null;
+  if (PLAIN || (await getUiMode()) !== "simple") return null; // «كايروس للمحاسبة»: الصفحة نفسها بسيطة
   const g = GUIDES[page];
   return (
     <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-paper p-4 ring-1 ring-ink-900/10 sm:p-5">

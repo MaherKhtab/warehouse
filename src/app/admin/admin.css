@@ -143,7 +143,7 @@ main > .kx { animation: none; }
 .kx-cu > div { min-inline-size: 0; }
 .kx-mark { color: var(--kx-gold); font-weight: 600; }
 .kx-off { font-size: 0.8125rem; color: var(--kx-warn); padding: 0.5rem 0.625rem; }
-.kx-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.125rem; border-block-start: 1px solid var(--kx-line); padding-block-start: 0.625rem; margin-block-start: 0.5rem; }
+.kx-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.125rem; border-block-start: 1px solid var(--kx-line); padding-block-start: 0.625rem; margin-block-start: 0.5rem; }
 .kx-nav a { display: grid; justify-items: center; gap: 0.25rem; font-size: 0.75rem; color: var(--kx-ink4); padding: 0.45rem 0; border-radius: 0.5rem; transition: color 140ms ease-out, background-color 140ms ease-out; }
 .kx-nav a:hover { color: var(--kx-ink); }
 .kx-nav a[aria-current] { color: var(--kx-ink); background: #13305a; }
@@ -412,6 +412,17 @@ main > .kx { animation: none; }
 .kx-dialog > div { display: flex; flex-direction: column; gap: 0.85rem; padding: 0.5rem; }
 .kx-dialog > div > .kx-btn { align-self: flex-end; }
 
+/* التطبيقات: نموذج الزبون الجديد وبطاقة التسليم */
+.kx-access { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.85rem 1rem; }
+.kx-access label { display: grid; gap: 0.3rem; font-size: 0.875rem; font-weight: 500; color: var(--kx-ink3); }
+.kx-access .wide { grid-column: 1 / -1; display: grid; gap: 0.3rem; }
+.kx-pass { display: flex; gap: 0.6rem; align-items: center; }
+.kx-pass .kx-input { max-inline-size: 20rem; font-family: ui-monospace, Consolas, monospace; font-size: 1.0625rem; letter-spacing: 0.05em; }
+.kx-input.kx-days { inline-size: 6rem; min-inline-size: 0; }
+.kx-creds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1.4rem; align-items: baseline; }
+.kx-creds dt { color: var(--kx-ink4); font-size: 0.875rem; }
+.kx-creds dd { justify-self: start; font-family: ui-monospace, Consolas, monospace; font-size: 1.1875rem; font-weight: 600; color: var(--kx-gold2); overflow-wrap: anywhere; user-select: all; }
+
 /* ═══════════════ الشاشات الأضيق ═══════════════ */
 @media (max-width: 1180px) {
   .kx { grid-template-columns: 16.5rem minmax(0, 1fr); }
@@ -439,7 +450,7 @@ main > .kx { animation: none; }
   .kx-rail[data-home] ~ .kx-main .kx-tips { display: none; }
   .kx:not(:has(> .kx-rail[data-home])) .kx-rail > :not(.kx-nav) { display: none; }
   .kx:not(:has(> .kx-rail[data-home])) .kx-rail { order: 2; padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--kx-line); }
-  .kx-nav { border-block-start: 0; margin-block-start: 0; padding-block-start: 0.35rem; }
+  .kx-nav { grid-template-columns: repeat(6, 1fr); border-block-start: 0; margin-block-start: 0; padding-block-start: 0.35rem; }
   .kx-main { flex: 1; }
   .kx-back { display: inline-grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; margin-inline-start: -0.5rem; border-radius: 0.5rem; color: var(--kx-ink3); }
   .kx-back svg { inline-size: 1.25rem; block-size: 1.25rem; }

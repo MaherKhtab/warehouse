@@ -11,6 +11,8 @@ import { chequeSummary } from "@/core/services/accounting/cheques";
 import { dueInstallments } from "@/core/services/accounting/installments";
 import { today } from "@/core/services/accounting/shared";
 import { listCashAccounts } from "@/core/services/accounting/treasury";
+import { listLocations } from "@/core/services/locations";
+import { SeedDemo } from "@/components/dashboard/SeedDemo";
 import { MonthBars } from "@/components/charts/MonthBars";
 import { LiveFlow } from "@/components/flow/LiveFlow";
 import { isolate, moneyFlow } from "@/core/flow/models";
@@ -21,6 +23,8 @@ import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/layout";
 import { btn, inputClass } from "@/components/ui/styles";
+import { PLAIN } from "@/core/edition";
+import { More } from "@/components/ui/More";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "المحاسبة" };
@@ -31,7 +35,7 @@ async function Overview() {
   const { ctx, settings, isOwner } = gate;
   const now = today(settings.timezone);
   const monthStart = now.slice(0, 8) + "01";
-  const [accounts, month, recent, perf, cheques, due, boxes] = await Promise.all([
+  const [accounts, month, recent, perf, cheques, due, boxes, locations] = await Promise.all([
     listAccounts(ctx.db, ctx.tenant.id),
     incomeStatement(ctx.db, ctx.tenant.id, { from: monthStart }),
     listInvoices(ctx.db, ctx.tenant.id, { limit: 8 }),
@@ -39,6 +43,7 @@ async function Overview() {
     chequeSummary(ctx.db, ctx.tenant.id, now),
     dueInstallments(ctx.db, ctx.tenant.id, now, 7),
     listCashAccounts(ctx.db, ctx.tenant.id),
+    listLocations(ctx.db, ctx.tenant.id),
   ]);
   const overdueInst = due.filter((x) => x.state === "overdue");
   const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
@@ -51,11 +56,49 @@ async function Overview() {
   const cash = accounts.filter((a) => a.cashKind).reduce((x, a) => x + Number(a.balance), 0);
   const d = settings.decimals;
 
+  // متجر لم يبدأ: زر واحد، لا أصفار ولا إعدادات
+  if (PLAIN && isOwner && recent.length === 0 && locations.every((l) => l.isVirtual)) {
+    return (
+      <div className="space-y-5">
+        <section className="space-y-4 rounded-[var(--radius-4xl)] bg-night p-6 shadow-card sm:p-10">
+          <h2 className="text-2xl font-bold text-ink-900">أهلاً بك في {ctx.tenant.name}</h2>
+          <p className="max-w-xl leading-relaxed text-ink-700">لا يوجد شيء تجهّزه. اكتب اسم ما تبيعه وسعره وبِعه، ويحفظ البرنامج الصنف والفاتورة والحساب وحده.</p>
+          <Link href="/accounting/pos" className={`${btn("primary", "md")} min-h-14 w-full text-lg sm:w-auto sm:px-10`}>ابدأ البيع الآن</Link>
+        </section>
+        {settings.activatedAt ? null : (
+          <More card label={`عملة المحل: ${currencyName(settings.baseCurrency)}`} hint="اضغط لتغييرها">
+            <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ العملة">
+              <input type="hidden" name="activate" value="1" />
+              <Field label="العملة التي تبيع بها" hint="لا تتغير بعد أول فاتورة">
+                <select name="baseCurrency" defaultValue={settings.baseCurrency} className={inputClass}>
+                  {COMMON_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                </select>
+              </Field>
+            </ActionForm>
+          </More>
+        )}
+        <More card label="أريد التجربة على بيانات جاهزة" hint="للتعلم فقط">
+          <SeedDemo />
+        </More>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting" />
 
-      {!settings.activatedAt ? (
+      {isOwner && locations.every((l) => l.isVirtual) ? (
+        // متجر جديد: لا بيع بلا مكان تخرج منه البضاعة
+        <div className="space-y-3">
+          <SeedDemo />
+          <p className="text-sm text-ink-600">
+            تريد البدء ببضاعتك أنت؟ <Link href="/accounting/pos" className="font-medium text-ink-900 underline">بِع الآن بالاسم والسعر</Link>، ويُحفظ كل صنف تبيعه وحده.
+          </p>
+        </div>
+      ) : null}
+
+      {!settings.activatedAt && !PLAIN ? (
         isOwner ? (
           <Card title="تفعيل المحاسبة" icon="receipt" description="دفاترك تعمل منذ البداية: كل حركة مخزون قُيّدت بقيمتها. اختر العملة الأساسية والمستوى ثم فعّل.">
             <ActionForm action={saveAccountingSettingsAction} submitLabel="تفعيل">
@@ -116,7 +159,7 @@ async function Overview() {
         {[
           { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-gold text-night" },
           { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-paper text-ink-900" },
-          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: "سند للصندوق", tone: "bg-paper text-ink-900" },
+          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: PLAIN ? "مال دخل أو خرج" : "سند للصندوق", tone: "bg-paper text-ink-900" },
           { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-paper text-ink-900" },
         ].map((a, i) => (
           <Link
@@ -195,7 +238,7 @@ async function Overview() {
 export default function AccountingPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="receipt" title="المحاسبة" description="الفواتير والذمم والصندوق والقوائم المالية — مرتبطة بالمخزون تلقائياً: كل بيع وشراء وجرد يُقيَّد بقيمته." />
+      <PageHeader icon="receipt" title={PLAIN ? "الرئيسية" : "المحاسبة"} description={PLAIN ? undefined : "الفواتير والذمم والصندوق والقوائم المالية — مرتبطة بالمخزون تلقائياً: كل بيع وشراء وجرد يُقيَّد بقيمته."} />
       <Suspense fallback={<Loading variant="stats" />}>
         <Overview />
       </Suspense>

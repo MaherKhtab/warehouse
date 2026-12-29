@@ -6,6 +6,7 @@
 // التنقل الداخلي (Link) يجلب RSC لا HTML، لذا تُطلب الصفحة الحالية عند كل تغيير مسار (والـ SW يحدّ التكرار).
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { DESKTOP } from "@/core/edition";
 
 const SW_URL = "/sw.js";
 
@@ -47,7 +48,7 @@ export function ServiceWorkerRegistrar({ scope, warm }: { scope: string | null; 
   const warmKey = warm.join("|");
 
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    if (DESKTOP || !("serviceWorker" in navigator)) return; // سطح المكتب: الخادم حاضر دائماً، والنسخ المخزنة تبقى بعد التحديث
     if (process.env.NODE_ENV !== "production") {
       void cleanupForDevelopment().catch(() => undefined);
       return;

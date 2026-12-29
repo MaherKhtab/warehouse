@@ -1,14 +1,15 @@
 "use client";
-// نماذج تسجيل الدخول وإنشاء الحساب. كلمات المرور لا تُعاد للعميل في حالة النموذج.
+// نماذج تسجيل الدخول وحساب مالك المنصة الأول. كلمات المرور لا تُعاد للعميل في حالة النموذج.
+// method="post": إن أُرسل النموذج قبل جهوز الصفحة فلا تظهر كلمة المرور في العنوان ولا في سجلات الخادم.
 import Link from "next/link";
 import { signInAction, signUpAction } from "@/server/actions/auth";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
 
-export function SignInForm({ next }: { next?: string }) {
+export function SignInForm({ next, desktop = false }: { next?: string; desktop?: boolean }) {
   const { state, pending, onSubmit } = useFormAction(signInAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form method="post" onSubmit={onSubmit} className="space-y-4">
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <Field label="البريد الإلكتروني">
         <input name="email" type="email" required autoComplete="email" className={`${inputClass} ltr-value`} />
@@ -21,19 +22,21 @@ export function SignInForm({ next }: { next?: string }) {
         دخول
       </SubmitButton>
       <p className="text-sm text-ink-600">
-        ليس لديك حساب؟{" "}
-        <Link href="/signup" className="font-medium text-ink-900 underline">
-          أنشئ حساباً
+        {desktop ? "وصلتك كلمة مرور جديدة من كايروس؟ " : "ليس لديك حساب؟ "}
+        <Link href={desktop ? "/activate" : "/signup"} className="font-medium text-ink-900 underline">
+          {desktop ? "فعّلها هنا" : "اطلب تجربتك المجانية"}
         </Link>
       </p>
     </form>
   );
 }
 
-export function SignUpForm() {
+/** حساب مالك المنصة على موقع جديد (مرة واحدة). */
+export function OwnerSetupForm() {
   const { state, pending, onSubmit } = useFormAction(signUpAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form method="post" onSubmit={onSubmit} className="space-y-4">
+      <p className="text-sm leading-relaxed text-ink-600">أول تشغيل لهذا الموقع: أنشئ حساب مدير المنصة ببريد من قائمة PLATFORM_ADMIN_EMAILS. يختفي هذا النموذج بعدها.</p>
       <Field label="الاسم">
         <input name="name" required autoComplete="name" className={inputClass} />
       </Field>
@@ -62,14 +65,8 @@ export function SignUpForm() {
       </Field>
       <FormStatus state={state} pending={pending} />
       <SubmitButton pending={pending} pendingLabel="جارٍ الإنشاء...">
-        إنشاء الحساب
+        أنشئ حساب مدير المنصة
       </SubmitButton>
-      <p className="text-sm text-ink-600">
-        لديك حساب؟{" "}
-        <Link href="/login" className="font-medium text-ink-900 underline">
-          سجّل الدخول
-        </Link>
-      </p>
     </form>
   );
 }

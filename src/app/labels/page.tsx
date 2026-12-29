@@ -1,4 +1,5 @@
 import { count } from "@/lib/arabic";
+import { DESKTOP } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import { Suspense } from "react";
@@ -127,7 +128,7 @@ async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }
       <style>{LAYOUTS[layout].page}</style>
 
       <form method="get" action="/labels#preview" className="no-print grid gap-6 lg:grid-cols-[1fr_20rem] [&>*]:min-w-0">
-        <Card title="ماذا تطبع؟" icon="tag" description="ابحث بالاسم أو الصوت أو الباركود، واختر، ثم اضغط «معاينة»">
+        <Card title="ماذا تطبع؟" icon="tag" description={`ابحث بالاسم ${DESKTOP ? "" : "أو الصوت "}أو الباركود، واختر، ثم اضغط «معاينة»`}>
           <div className="grid gap-6 md:grid-cols-2">
             <LabelPicker
               name="v"

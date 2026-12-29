@@ -21,6 +21,12 @@ import type { ActionState } from "@/lib/action-state";
 import { fail, jsonObject, ok, optionalText, text, toErrorState } from "../action-utils";
 import { requireStore } from "../auth/session";
 
+/** السعر بالدولار، وأول سعر صرف إن كُتب معه. مكتوب بشكل خاطئ = NaN فترفضه الخدمة برسالة. */
+function usdFields(fd: FormData): { priceUsd?: number; usdRate?: number } {
+  const read = (name: string) => (optionalText(fd, name) ? (parseAmount(text(fd, name)) ?? NaN) : undefined);
+  return { priceUsd: read("priceUsd"), usdRate: read("usdRate") };
+}
+
 /** ما يعرض الأصناف يتحدث كله: القائمة، المخزون، نقطة البيع، والملصقات. */
 function refreshCatalog(templateId?: string): void {
   if (templateId) revalidatePath(`/catalog/${templateId}`);
@@ -59,6 +65,7 @@ export async function updateVariantAction(_prev: ActionState, fd: FormData): Pro
       name: optionalText(fd, "name") ?? null,
       barcode: optionalText(fd, "barcode") ?? null,
       price: optionalText(fd, "price") ?? null,
+      ...(fd.has("priceUsd") ? { ...usdFields(fd), priceUsd: usdFields(fd).priceUsd ?? null } : {}),
       cost: optionalText(fd, "cost") ?? null,
     });
     refreshCatalog(templateId);
@@ -127,6 +134,7 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
             await createProduct(ctx.db, ctx.tenant.id, input, {
               sku: optionalText(fd, "sku"),
               barcode: optionalText(fd, "barcode"),
+              ...usdFields(fd),
               attributes: Object.fromEntries((["color", "capacity"] as const).flatMap((k) => (optionalText(fd, `first.${k}`) ? [[k, text(fd, `first.${k}`)]] : []))),
             })
           ).template;
@@ -150,7 +158,7 @@ export async function createVariantAction(_prev: ActionState, fd: FormData): Pro
       barcode: optionalText(fd, "barcode"),
       name: optionalText(fd, "name"),
       price: optionalText(fd, "price"),
-      priceUsd: optionalText(fd, "priceUsd") ? (parseAmount(text(fd, "priceUsd")) ?? NaN) : undefined,
+      ...usdFields(fd),
       cost: optionalText(fd, "cost"),
       reorderPoint: optionalText(fd, "reorderPoint"),
       attributes: jsonObject(fd, "attributes"),

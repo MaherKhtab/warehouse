@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { currencyShort } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, type UiLevel } from "@/core/accounting/types";
+import { PLAIN } from "@/core/edition";
 import { ROLE_LABELS, type MemberRole } from "@/core/roles";
 import { Notice } from "@/components/ui/layout";
 import { FeatureLocked } from "@/components/wms/common";
@@ -27,7 +28,9 @@ const TABS: readonly { href: string; label: string; min: UiLevel; ownerOnly?: bo
 ];
 
 export function AccountingTabs({ level, isOwner, current }: { level: UiLevel; isOwner: boolean; current: string }) {
-  const tabs = TABS.filter((t) => LEVEL_RANK[level] >= LEVEL_RANK[t.min] && (!t.ownerOnly || isOwner));
+  // القائمة الجانبية تحمل الباقي: لا شريط يكررها. يبقى للمحاسب ما ليس فيها
+  const tabs = TABS.filter((t) => !PLAIN || t.min !== "basic").filter((t) => LEVEL_RANK[level] >= LEVEL_RANK[t.min] && (!t.ownerOnly || isOwner));
+  if (!tabs.length) return null;
   return (
     <nav aria-label="أقسام المحاسبة" className="-mx-1 flex gap-1 overflow-x-auto pb-1">
       {tabs.map((t) => {

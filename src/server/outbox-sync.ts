@@ -13,10 +13,11 @@ import {
   transferStock,
 } from "@/core/services/inventory";
 import type { MemberRole } from "@/core/roles";
-import { numberText, readField } from "@/lib/numbers";
+import { numberText, parseNumber, readField } from "@/lib/numbers";
+import { ensureQuickItems, ensureSaleLocation, learnPrices } from "@/core/services/quick-sale";
 import { postInvoice } from "@/core/services/accounting/documents";
 import { WAREHOUSE_TZ, zonedDay } from "@/core/time";
-import { MOVEMENT_KINDS, type MovementPayload, type OutboxMovementKind, type SalePayload, type SyncResult } from "@/lib/offline/types";
+import { MOVEMENT_KINDS, type FreshItem, type MovementPayload, type OutboxMovementKind, type SalePayload, type SyncResult } from "@/lib/offline/types";
 
 export interface SyncContext {
   db: Database;
@@ -83,15 +84,22 @@ function rejected(code: string, message: string): SyncResult {
   return { status: "rejected", error: { code, message } };
 }
 
+function parseFresh(v: unknown): FreshItem | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === "string" && x.length <= MAX_FIELD ? x.trim() : "");
+  return str(o.name) ? { name: str(o.name), barcode: str(o.barcode) || undefined, priceUsd: numberText(str(o.priceUsd)) || undefined, usdRate: numberText(str(o.usdRate)) || undefined } : undefined;
+}
+
 /** سلة بيع كما حفظها الجهاز، أو null إن كان شكلها غير صالح. المبالغ والأصناف يتحقق منها ترحيل الفاتورة نفسه. */
 function parseSale(p: Record<string, unknown>): SalePayload | null {
   const str = (v: unknown) => (typeof v === "string" && v.length <= MAX_FIELD ? v.trim() : "");
   if (!Array.isArray(p.lines) || p.lines.length === 0 || p.lines.length > 300) return null;
   const lines = p.lines.map((l: unknown) => {
     const o = (typeof l === "object" && l !== null ? l : {}) as Record<string, unknown>;
-    return { variantId: str(o.variantId), quantity: numberText(str(o.quantity)), unitPrice: numberText(str(o.unitPrice)), serialNumber: str(o.serialNumber) || undefined };
+    return { variantId: str(o.variantId), quantity: numberText(str(o.quantity)), unitPrice: numberText(str(o.unitPrice)), serialNumber: str(o.serialNumber) || undefined, fresh: o.variantId ? undefined : parseFresh(o.fresh) };
   });
-  if (lines.some((l) => !l.variantId || !l.quantity || !l.unitPrice)) return null;
+  if (lines.some((l) => !(l.variantId || l.fresh) || !l.quantity || !l.unitPrice)) return null;
   return {
     kind: "sale",
     paymentMode: p.paymentMode === "credit" ? "credit" : "cash",
@@ -113,17 +121,30 @@ function saleDay(soldOn: string): string {
 }
 
 async function executeSale(ctx: SyncContext, key: string, p: SalePayload): Promise<SyncResult> {
+  // البيع الفوري: ما كُتب باسمه وسعره يُحفظ صنفاً أولاً. إعادة الإرسال تجده باسمه فلا يتكرر.
+  const fresh = p.lines.filter((l) => l.fresh);
+  const ids = fresh.length
+    ? await ensureQuickItems(ctx.db, ctx.tenantId, fresh.map((l) => ({
+        name: l.fresh!.name,
+        barcode: l.fresh!.barcode,
+        price: l.unitPrice,
+        priceUsd: l.fresh!.priceUsd === undefined ? undefined : (parseNumber(l.fresh!.priceUsd) ?? NaN),
+        usdRate: l.fresh!.usdRate === undefined ? undefined : (parseNumber(l.fresh!.usdRate) ?? NaN),
+      })))
+    : [];
+  const lines = p.lines.map(({ fresh: item, ...l }) => (item ? { ...l, variantId: ids.shift()! } : l));
   const invoice = await postInvoice(ctx.db, ctx.tenantId, {
     kind: "sale",
     date: saleDay(p.soldOn),
     paymentMode: p.paymentMode,
     partyId: p.partyId,
     cashAccountId: p.cashAccountId,
-    locationId: p.locationId,
+    locationId: p.locationId || (await ensureSaleLocation(ctx.db, ctx.tenantId)),
     discount: p.discount,
     idempotencyKey: key,
-    lines: p.lines.map((l) => ({ ...l })),
+    lines,
   });
+  await learnPrices(ctx.db, ctx.tenantId, lines);
   return {
     status: "synced",
     duplicate: false,

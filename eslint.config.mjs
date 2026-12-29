@@ -11,6 +11,9 @@ const eslintConfig = defineConfig([
     ".next/**",
     // مجلدات بناء الإصدارات الأخرى (منزلي: .next-homeware)
     ".next-*/**",
+    // تطبيق سطح المكتب: حزمة مستقلة بتبعياتها (CommonJS لـ Electron)
+    "desktop/**",
+    "mobile/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

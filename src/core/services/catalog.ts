@@ -1,8 +1,7 @@
 // خدمات الكتالوج: قوالب ونسخ بخصائص JSONB يتحقق منها preset القطاع قبل الكتابة.
 import { SearchIndex } from "../../lib/search/engine";
 import { understandQuery } from "../../lib/search/query";
-import { convertedPrice } from "../usd-pricing";
-import { currentUsdRate } from "./usd-pricing";
+import { priceFromUsd } from "./usd-pricing";
 import { validateBarcode } from "../barcode/gtin";
 import { DomainError, translateDbError } from "../db/errors";
 import { assertUuid, withTenant } from "../db/tenant-context";
@@ -163,6 +162,10 @@ export interface FirstVariantInput {
   /** فارغ = رمز تلقائي (P-0001). */
   sku?: string;
   barcode?: string;
+  /** سعر بالدولار يتبع سعر الصرف (يغني عن السعر الأساسي). */
+  priceUsd?: number;
+  /** أول سعر صرف، إن لم يُحفظ في المتجر سعر بعد. */
+  usdRate?: number;
   attributes?: Record<string, unknown>;
 }
 
@@ -177,12 +180,14 @@ export async function createProduct(
   first: FirstVariantInput,
 ): Promise<{ template: ProductTemplate; variant: ProductVariant | null }> {
   return withTenant(db, tenantId, async (tx) => {
-    const template = await insertTemplate(tx, tenantId, input);
+    // قبل نقطة الحفظ: سعر الصرف الجديد والسعر الأساسي يبقيان ولو أُجّلت النسخة الأولى
+    const basePrice = first.priceUsd === undefined ? input.basePrice : await priceFromUsd(tx, tenantId, first.priceUsd, first.usdRate);
+    const template = await insertTemplate(tx, tenantId, { ...input, basePrice });
     const customization = await loadCustomization(tx, tenantId);
     await tx.query("SAVEPOINT first_variant");
     try {
       const sku = first.sku?.trim() || (await nextSku(tx));
-      const variant = await insertVariant(tx, tenantId, template, { templateId: template.id, sku, barcode: first.barcode, attributes: first.attributes }, customization);
+      const variant = await insertVariant(tx, tenantId, template, { templateId: template.id, sku, barcode: first.barcode, priceUsd: first.priceUsd, attributes: first.attributes }, customization);
       return { template, variant };
     } catch (error) {
       const e = translateDbError(error);
@@ -196,7 +201,7 @@ export async function createProduct(
 }
 
 /** الرمز التلقائي التالي: P-0001، P-0002… */
-async function nextSku(tx: SqlClient): Promise<string> {
+export async function nextSku(tx: SqlClient): Promise<string> {
   const { rows } = await tx.query<{ n: number }>(
     "SELECT coalesce(max(substring(sku from '^P-([0-9]{1,8})$')::int), 0) + 1 AS n FROM product_variants WHERE sku ~ '^P-[0-9]{1,8}$'",
   );
@@ -284,8 +289,11 @@ export interface VariantEdit {
   /** فارغ = يعود للاسم المشتق من اللون والمقاس. */
   name?: string | null;
   barcode?: string | null;
-  /** فارغ = يرث السعر الأساسي. يُتجاهل للأصناف المسعَّرة بالدولار (سعرها من صفحة الأسعار). */
+  /** فارغ = يرث السعر الأساسي. */
   price?: number | string | null;
+  /** رقم = سعر يتبع الصرف، null = يُفك ربطه ويصير price ثابتاً، غير مُمرَّر = المسعَّر بالدولار لا يُلمس سعره. */
+  priceUsd?: number | null;
+  usdRate?: number;
   cost?: number | string | null;
 }
 
@@ -311,11 +319,18 @@ export async function updateProductVariant(db: Database, tenantId: string, varia
     const { rows: found } = await tx.query<VariantRow>(`SELECT ${VARIANT_COLUMNS} FROM product_variants WHERE id = $1 FOR UPDATE`, [variantId]);
     if (!found[0]) throw new DomainError("NOT_FOUND", "النسخة غير موجودة");
     const template = await loadTemplate(tx, found[0].template_id);
+    const was = found[0];
+    let usd = was.price_usd;
+    let nextPrice = usd === null ? price : was.price;
+    if (edit.priceUsd === null) [usd, nextPrice] = [null, price];
+    // سعر دولاري لم يتغير لا يُعاد حسابه: قد يكون السعر معدّلاً بنسبة أو بتقريب
+    else if (edit.priceUsd !== undefined && (usd === null || Number(usd) !== edit.priceUsd))
+      [usd, nextPrice] = [String(edit.priceUsd), String(await priceFromUsd(tx, tenantId, edit.priceUsd, edit.usdRate))];
     const { rows } = await tx.query<VariantRow>(
       `UPDATE product_variants SET sku = $2, name = $3, barcode = $4, cost = $6::numeric, updated_at = now(),
-              price = CASE WHEN price_usd IS NULL THEN $5::numeric ELSE price END
+              price = $5::numeric, price_usd = $7::numeric
         WHERE id = $1 RETURNING ${VARIANT_COLUMNS}`,
-      [variantId, sku, edit.name?.trim() || variantNameFrom(found[0].attributes, template.name), barcode, price, cost],
+      [variantId, sku, edit.name?.trim() || variantNameFrom(found[0].attributes, template.name), barcode, nextPrice, cost, usd],
     );
     return toVariant(rows[0] as VariantRow);
   });
@@ -383,6 +398,7 @@ export interface CreateVariantInput {
   price?: number | string;
   /** سعر بالدولار يتبع سعر الصرف (يغني عن price). */
   priceUsd?: number;
+  usdRate?: number;
   cost?: number | string;
   reorderPoint?: number | string;
   attributes?: Record<string, unknown>;
@@ -399,12 +415,7 @@ async function insertVariant(
 ): Promise<ProductVariant> {
   const preset = getPreset(template.sector);
   let price = input.price;
-  if (input.priceUsd !== undefined) {
-    if (!Number.isFinite(input.priceUsd) || input.priceUsd < 0) throw new DomainError("VALIDATION", "السعر بالدولار رقم موجب", [{ key: "priceUsd", message: "رقم موجب" }]);
-    const fx = await currentUsdRate(tx);
-    if (!fx) throw new DomainError("VALIDATION", "حدّد سعر صرف الدولار أولاً");
-    price = convertedPrice(input.priceUsd, fx.rate, fx.step);
-  }
+  if (input.priceUsd !== undefined) price = await priceFromUsd(tx, tenantId, input.priceUsd, input.usdRate);
   const core = enforceCoreFields(resolveForm("variant", [preset], c), {
     barcode: input.barcode,
     price,

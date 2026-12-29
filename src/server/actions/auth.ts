@@ -2,12 +2,15 @@
 // تسجيل الدخول/الحساب الجديد/الخروج عبر Better Auth من Server Actions (nextCookies يضبط الكوكي).
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { DESKTOP } from "@/core/edition";
+import { hashNewPassword, insertUserTx } from "@/core/services/accounts";
 import { listUserStores } from "@/core/services/memberships";
 import type { ActionState } from "@/lib/action-state";
 import { fail, text, toErrorState } from "../action-utils";
 import { getAuth } from "../auth";
 import { VIEW_COOKIE, isPlatformAdminEmail } from "../auth/session";
-import { getDatabase } from "../db";
+import { getDatabase, getRuntime } from "../db";
+import { ownerSetupOpen } from "../owner-setup";
 
 /** يمنع إعادة التوجيه المفتوح: مسار داخلي فقط. */
 function safeNext(raw: string): string {
@@ -23,10 +26,14 @@ async function autoSelectSingleStore(userId: string, sessionToken: string): Prom
   return true;
 }
 
+const guesses = { count: 0, until: 0 };
+
 export async function signInAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const email = text(fd, "email").toLowerCase();
   const password = typeof fd.get("password") === "string" ? String(fd.get("password")) : "";
   if (!email || !password) return fail("أدخل البريد وكلمة المرور");
+  // التطبيق على شبكة المحل: تخمين كلمة المرور من هاتف قريب يتوقف بعد 15 محاولة فاشلة كل عشر دقائق
+  if (DESKTOP && guesses.until > Date.now() && guesses.count >= 15) return fail("محاولات كثيرة. انتظر عشر دقائق ثم حاول مجدداً.");
   let destination: string;
   try {
     const auth = await getAuth();
@@ -40,11 +47,16 @@ export async function signInAction(_prev: ActionState, fd: FormData): Promise<Ac
       destination = next ? safeNext(next) : selected ? "/stock" : "/stores";
     }
   } catch (error) {
+    if (DESKTOP) {
+      if (guesses.until <= Date.now()) Object.assign(guesses, { count: 0, until: Date.now() + 600_000 });
+      guesses.count += 1;
+    }
     return toErrorState(error);
   }
   redirect(destination);
 }
 
+/** حساب مالك المنصة على موقع جديد. كل حساب آخر يُنشأ من غرفة التحكم. */
 export async function signUpAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const name = text(fd, "name");
   const email = text(fd, "email").toLowerCase();
@@ -55,12 +67,15 @@ export async function signUpAction(_prev: ActionState, fd: FormData): Promise<Ac
     return fail("تأكيد كلمة المرور غير مطابق", [{ key: "confirmPassword", message: "غير مطابق" }]);
   }
   try {
-    const auth = await getAuth();
-    await auth.api.signUpEmail({ body: { name, email, password }, headers: await headers() });
+    if (!isPlatformAdminEmail(email) || !(await ownerSetupOpen())) return fail("الحسابات تنشئها كايروس. تواصل معنا لنفتح لك حسابك.");
+    const { admin } = await getRuntime();
+    const passwordHash = await hashNewPassword(password);
+    await admin!.transaction((tx) => insertUserTx(tx, { name, email, passwordHash }));
+    await (await getAuth()).api.signInEmail({ body: { email, password }, headers: await headers() });
   } catch (error) {
     return toErrorState(error);
   }
-  redirect("/stores"); // حساب جديد: لا متاجر بعد → إنشاء أول متجر
+  redirect("/admin");
 }
 
 export async function signOutAction(): Promise<void> {

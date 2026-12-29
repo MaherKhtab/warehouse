@@ -1,3 +1,4 @@
+import { PLAIN } from "@/core/edition";
 import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -212,7 +213,7 @@ export default function ChequesPage({ searchParams }: { searchParams: Search }) 
       <PageHeader
         icon="receipt"
         title="الشيكات"
-        description="حافظة الشيكات المؤجلة: تذكير قبل الاستحقاق، إيداع وتحصيل وارتجاع، وتظهير شيك العميل لمورد — وكل خطوة قيد محاسبي تلقائي."
+        description={PLAIN ? "الشيكات التي استلمتها أو أعطيتها، ومتى تستحق." : "حافظة الشيكات المؤجلة: تذكير قبل الاستحقاق، إيداع وتحصيل وارتجاع، وتظهير شيك العميل لمورد — وكل خطوة قيد محاسبي تلقائي."}
       />
       <Suspense fallback={<Loading variant="split" />}>
         <ChequesContent searchParams={searchParams} />

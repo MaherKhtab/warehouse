@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كايروس</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; padding: 3.5rem 1.5rem 2rem; background: #08132d; color: #dbe6f3; font: 1.0625rem/1.75 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  main { max-width: 26rem; margin: auto; display: grid; gap: 1.25rem; }
+  svg { width: 4.5rem; }
+  h1 { margin: 0; font-size: 1.6rem; line-height: 1.4; color: #eef3fa; }
+  p { margin: 0; color: #b3c3d8; }
+  button { width: 100%; min-height: 3.25rem; padding: .7rem 1rem; border: 1px solid #355277; border-radius: .75rem; background: #0d2344; color: #eef3fa; font: inherit; font-weight: 600; text-align: start; }
+  button.gold { background: #f1c682; border-color: #f1c682; color: #08132d; text-align: center; }
+  button:active { opacity: .8; } button:disabled { opacity: .55; }
+  button small { display: block; font-weight: 400; color: #93a8c4; direction: ltr; text-align: end; }
+  #list { display: grid; gap: .75rem; }
+  details { border-top: 1px solid #1d3a5f; padding-top: 1rem; } summary { padding: .4rem 0; }
+  input { width: 100%; min-height: 3.25rem; margin: .5rem 0 .75rem; padding: 0 1rem; border: 1px solid #355277; border-radius: .75rem; background: #0b1e3b; color: #eef3fa; font: inherit; direction: ltr; }
+  :focus-visible { outline: 2px solid #f1c682; outline-offset: 2px; }
+</style>
+<main>
+  <svg viewBox="0 0 40 32" fill="none" stroke-linecap="round" stroke-width="3.6" aria-hidden="true"><path d="M3 27C9 18 21 21 28 13c3-3.4 4.5-6.5 5-10" stroke="#68b3c9"/><path d="M7 29.5C15 24 26 25 32.5 17c2.4-3 3.900-5.900 4.500-9" stroke="#f1c682"/></svg>
+  <h1 id="title">اربط هاتفك بالمحل</h1>
+  <p id="say" role="status">نبحث عن جهاز المحل على الواي فاي…</p>
+  <div id="list"></div>
+  <button class="gold" id="again" hidden>ابحث من جديد</button>
+  <details>
+    <summary>أدخل العنوان بنفسك</summary>
+    <form id="manual">
+      <p>تجده في تطبيق الجهاز: الاشتراك، ثم «هواتف المحل».</p>
+      <input id="address" placeholder="192.168.1.5:47355" inputmode="url" autocomplete="off" aria-label="عنوان جهاز المحل" required>
+      <button class="gold">اربط</button>
+    </form>
+  </details>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const lost = location.hash === "#lost";
+  let tries = 0, linking = false;
+  if (lost) $("title").textContent = "لا نصل إلى جهاز المحل";
+  if (location.hash === "#busy") $("title").textContent = "أغلق نسخة كايروس الأخرى أولاً";
+  function search() { tries++; $("again").hidden = true; $("list").replaceChildren(); $("say").textContent = "نبحث عن جهاز المحل على الواي فاي…"; KairosPhone.find(); }
+  function link(host, port) { linking = true; $("say").textContent = "نتصل…"; KairosPhone.use(host, port); }
+  window.found = (shops) => {
+    if (linking) return;
+    // انقطع عن جهازه: يعود إليه وحده ما دام تطبيقاً واحداً من النوع نفسه
+    const same = shops.filter((s) => String(s.port) === KairosPhone.last());
+    if (lost && same.length === 1) return link(same[0].host, same[0].port);
+    $("again").hidden = false;
+    if (!shops.length) { $("say").textContent = "لم نجده. تأكد أن الهاتف على واي فاي المحل، وأن التطبيق مفتوح على الجهاز، وأن «هواتف المحل» مسموحة فيه."; return; }
+    $("say").textContent = "اختر التطبيق:";
+    for (const s of shops) {
+      const b = document.createElement("button"), a = document.createElement("small");
+      b.textContent = s.name; a.textContent = s.host; b.append(a);
+      b.onclick = () => link(s.host, s.port);
+      $("list").append(b);
+    }
+  };
+  window.refused = () => { linking = false; $("again").hidden = false; $("say").textContent = "لا يجيب تطبيق كايروس من هذا العنوان. تأكد منه ومن اتصال الهاتف بواي فاي المحل."; };
+  $("again").onclick = search;
+  $("manual").onsubmit = (e) => { e.preventDefault(); const m = /(\d+\.\d+\.\d+\.\d+)(?::(\d+))?/.exec($("address").value); m ? link(m[1], Number(m[2] || 47355)) : refused(); };
+  search();
+</script>
+</html>

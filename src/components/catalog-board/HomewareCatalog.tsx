@@ -5,7 +5,7 @@ import { visibleSectors } from "@/core/edition";
 import { hasRole } from "@/core/roles";
 import { buildCategoryTree, filterBoardRows, listBoardRows } from "@/core/services/catalog-board";
 import { getTenantCustomization } from "@/core/services/customization";
-import { getUsdPricing } from "@/core/services/usd-pricing";
+import { getPriceFx, getUsdPricing } from "@/core/services/usd-pricing";
 import { TemplateForm } from "@/components/catalog/TemplateForm";
 import { requireStore } from "@/server/auth/session";
 import { renderBarcodeSvg } from "@/server/barcode-svg";
@@ -27,7 +27,7 @@ export async function HomewareCatalog({ searchParams }: { searchParams: Promise<
     inStock: one(sp.stock) === "1",
     brand: one(sp.brand).slice(0, 60),
   };
-  const [rows, customization, fx] = await Promise.all([listBoardRows(ctx.db, ctx.tenant.id), getTenantCustomization(ctx.db, ctx.tenant.id), getUsdPricing(ctx.db, ctx.tenant.id)]);
+  const [rows, customization, fx, priceFx] = await Promise.all([listBoardRows(ctx.db, ctx.tenant.id), getTenantCustomization(ctx.db, ctx.tenant.id), getUsdPricing(ctx.db, ctx.tenant.id), getPriceFx(ctx.db, ctx.tenant.id)]);
   const tree = buildCategoryTree(rows);
   // ترتيب الجدول كترتيب الشجرة: التصنيف الأكبر أولاً، ثم فروعه بترتيبها، ثم الاسم
   const order = new Map<string, number>();
@@ -66,7 +66,7 @@ export async function HomewareCatalog({ searchParams }: { searchParams: Promise<
       categories={categories}
       canManage={canManage}
       subtitle={subtitle}
-      newItemForm={canManage ? <TemplateForm sectors={sectors} defaultSector={sectors[0] ?? ctx.tenant.primarySector} customization={customization} /> : null}
+      newItemForm={canManage ? <TemplateForm sectors={sectors} defaultSector={sectors[0] ?? ctx.tenant.primarySector} customization={customization} fx={priceFx} /> : null}
     />
   );
 }

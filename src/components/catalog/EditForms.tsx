@@ -1,8 +1,9 @@
 "use client";
 // تعديل الصنف ونسخه بعد الإنشاء (الاسم، الباركود، السعر…)، وحذفه أو إيقافه. كل زر يفتح نافذة بنموذج واحد.
-import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ProductTemplate, ProductVariant } from "@/core/services/catalog";
+import type { PriceFx } from "@/core/usd-pricing";
+import { PriceFields } from "@/components/pricing/PriceFields";
 import { Icon } from "@/components/shell/icons";
 import { ActionButton } from "@/components/ui/ActionForm";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
@@ -72,11 +73,11 @@ export function EditTemplate({ template: t, labels }: { template: ProductTemplat
   );
 }
 
-export function EditVariant({ variant: v, labels }: { variant: ProductVariant; labels: { sku: string; barcode: string; price: string } }) {
+export function EditVariant({ variant: v, fx, labels }: { variant: ProductVariant; fx: PriceFx | null; labels: { sku: string; barcode: string; price: string } }) {
   const { state, pending, onSubmit } = useFormAction(updateVariantAction);
   return (
     <DialogButton size="xs" label="تعديل" title={`تعديل ${v.name ?? v.sku}`} closeOn={state.status === "ok" ? state.at : 0}>
-      <form key={`${v.sku}|${v.name}|${v.barcode}|${v.price}|${v.cost}`} onSubmit={onSubmit} className="space-y-4">
+      <form key={`${v.sku}|${v.name}|${v.barcode}|${v.price}|${v.priceUsd}|${v.cost}`} onSubmit={onSubmit} className="space-y-4">
         <input type="hidden" name="templateId" value={v.templateId} />
         <input type="hidden" name="variantId" value={v.id} />
         <Field label="الاسم المميّز" hint="لون أو مقاس أو سعة: «أزرق 24 سم». فارغ = من خصائص النسخة">
@@ -89,13 +90,10 @@ export function EditVariant({ variant: v, labels }: { variant: ProductVariant; l
           <Field label={labels.barcode}>
             <input name="barcode" defaultValue={v.barcode ?? ""} className={`${inputClass} ltr-value`} />
           </Field>
-          {v.priceUsd ? (
-            <p className="self-center text-sm text-ink-600">
-              السعر يتبع الدولار (<span className="ltr-value text-gold">${v.priceUsd}</span>).{" "}
-              <Link href="/catalog/pricing" className="text-brand-700 underline underline-offset-2">
-                غيّره من صفحة الأسعار
-              </Link>
-            </p>
+          {fx ? (
+            <div className="sm:col-span-2">
+              <PriceFields label={labels.price} fx={fx} usd={v.priceUsd ?? ""} local={trim(v.price)} emptyHint="فارغ = السعر الأساسي" />
+            </div>
           ) : (
             <Field label={labels.price} hint="فارغ = السعر الأساسي">
               <input name="price" inputMode="decimal" defaultValue={trim(v.price)} className={`${inputClass} ltr-value`} />

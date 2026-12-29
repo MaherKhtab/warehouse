@@ -59,7 +59,7 @@ export function PaymentFields({
           ) : null}
         </div>
       ) : null}
-      {mode === "cash" ? (
+      {mode === "cash" && cashAccounts.length === 1 && cashAccounts[0] ? <input type="hidden" name="cashAccountId" value={cashAccounts[0].id} /> : mode === "cash" ? (
         <Field label="الصندوق أو البنك">
           <select name="cashAccountId" required defaultValue={defaultCashAccountId ?? cashAccounts[0]?.id ?? ""} className={inputClass}>
             {cashAccounts.map((a) => (

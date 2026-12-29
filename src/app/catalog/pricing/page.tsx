@@ -1,3 +1,4 @@
+import { PLAIN } from "@/core/edition";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { currencyName, currencyUnit } from "@/core/accounting/currency";
@@ -56,7 +57,7 @@ async function PricingContent() {
 export default function PricingPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="percent" title="سعر الصرف والأسعار" description="سعّر أصنافك بالدولار أو بالليرة، وحدّث سعر الصرف من خانة واحدة." />
+      <PageHeader icon="percent" title={PLAIN ? "سعر الدولار والأسعار" : "سعر الصرف والأسعار"} description={PLAIN ? undefined : "سعّر أصنافك بالدولار أو بالليرة، وحدّث سعر الصرف من خانة واحدة."} />
       <Suspense fallback={<Loading variant="table" />}>
         <PricingContent />
       </Suspense>

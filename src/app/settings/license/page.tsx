@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { TERMS } from "@/core/edition";
+import { DESKTOP, TERMS } from "@/core/edition";
+import { DesktopSettings } from "@/components/desktop/DesktopLicense";
 import { Suspense } from "react";
 import { SUBSCRIPTION_LABELS, getLicenseState } from "@/core/services/license";
 import { LicenseStatusCard } from "@/components/license/LicenseStatusCard";
@@ -15,6 +16,7 @@ const STATUS_TONE: Readonly<Record<SubscriptionStatus, Tone>> = { active: "emera
 
 async function LicenseContent() {
   const ctx = await requireStore();
+  if (DESKTOP) return <DesktopSettings owner={ctx.role === "owner"} />;
   const st = await getLicenseState(ctx.db, ctx.tenant.id);
   return (
     <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
@@ -54,7 +56,7 @@ async function LicenseContent() {
 export default function LicenseSettingsPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="shield" title="الاشتراك والترخيص" description={`كم يوماً متبقياً للعمل دون اتصال على هذا الجهاز، وحالة اشتراك ${TERMS.thePlace} الشهري.`} />
+      <PageHeader icon="shield" title={DESKTOP ? "النسخ الاحتياطي والاشتراك" : "الاشتراك والترخيص"} description={DESKTOP ? undefined : `كم يوماً متبقياً للعمل دون اتصال على هذا الجهاز، وحالة اشتراك ${TERMS.thePlace} الشهري.`} />
       <Suspense fallback={<Loading variant="split" />}>
         <LicenseContent />
       </Suspense>

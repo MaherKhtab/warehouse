@@ -2,10 +2,12 @@
 // يُغلق الموقع بالكامل للعميل، وتحلّ محل كل الصفحات شاشة واحدة: الرسالة + التواصل مع الدعم + الخروج.
 // البيانات تبقى محفوظة (والحركات المعلّقة على الجهاز تبقى في IndexedDB حتى التجديد).
 // التواصل من متغيرات البيئة: SUPPORT_WHATSAPP (رقم دولي) و SUPPORT_EMAIL.
-import { EDITION, TERMS } from "@/core/edition";
+import { DesktopLock } from "@/components/desktop/DesktopLicense";
+import { DESKTOP, EDITION, TERMS } from "@/core/edition";
 import type { ReactNode } from "react";
 import { signOutAction } from "@/server/actions/auth";
 import { getTrialLock, type StoreLockReason } from "@/server/auth/session";
+import { ExpiryWatch } from "./ExpiryWatch";
 import { Icon } from "./icons";
 
 const COPY: Readonly<Record<StoreLockReason, { title: string; body: (name: string) => string; ask: string }>> = {
@@ -28,7 +30,8 @@ const COPY: Readonly<Record<StoreLockReason, { title: string; body: (name: strin
 
 export async function TrialGate({ children }: { children: ReactNode }) {
   const lock = await getTrialLock();
-  if (!lock) return children;
+  if (!lock) return <>{children}<ExpiryWatch /></>;
+  if (DESKTOP) return <DesktopLock />;
 
   const phone = (process.env.SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
   const email = (process.env.SUPPORT_EMAIL ?? "").trim();

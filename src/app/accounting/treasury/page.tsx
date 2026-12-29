@@ -12,6 +12,8 @@ import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { RateFields, TransferFields } from "@/components/accounting/TreasuryFields";
 import { CashCountFields } from "@/components/accounting/CashCountFields";
+import { PLAIN } from "@/core/edition";
+import { More } from "@/components/ui/More";
 import { AccountingTabs, Amount, GateNotice, StatusPill } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "الصناديق والعملات" };
@@ -31,6 +33,63 @@ async function TreasuryContent() {
   const now = today(settings.timezone);
   const drawers = active.filter((b) => b.kind === "cash");
   const totalBase = active.reduce((s, b) => s + Number(b.baseBalance), 0);
+
+  const revalue = (
+        <Card
+          title="سعر الصرف اليوم"
+          icon="report"
+          description="أدخل سعر اليوم فتُعاد قيمة كل صناديق العملة بالليرة، ويُقيَّد الفرق ربحاً أو خسارة صرف. يكفي مرة عند تغيّر السعر."
+        >
+          {foreign.length === 0 ? (
+            <EmptyState icon="receipt">لا صناديق بعملة أجنبية بعد. {isOwner ? "أنشئ صندوق دولار من النموذج أدناه." : "يُنشئها المالك."}</EmptyState>
+          ) : (
+            <ActionForm action={revalueCurrencyAction} submitLabel="إعادة التقييم">
+              <RateFields currencies={foreign} rates={rates} baseCurrency={settings.baseCurrency} today={now} />
+            </ActionForm>
+          )}
+          {history.length > 0 ? (
+            <div className="mt-4">
+              <DataTable head={["التاريخ", "العملة", "السعر", "قيد"]} label="سجل الأسعار">
+                {history.map((h, i) => (
+                  <tr key={i} className={table.row}>
+                    <td className={`${table.td} ltr-value`}>{h.date}</td>
+                    <td className={table.td}>{currencyName(h.currency)}</td>
+                    <td className={`${table.td} ltr-value font-medium`}>{h.rate}</td>
+                    <td className={table.td}>{h.entryId ? <StatusPill tone="brand">فرق مُقيَّد</StatusPill> : <StatusPill tone="neutral">بلا فرق</StatusPill>}</td>
+                  </tr>
+                ))}
+              </DataTable>
+            </div>
+          ) : null}
+        </Card>
+  );
+  const newBox = isOwner ? (
+        <Card title="صندوق أو بنك جديد" icon="plus" description="بالعملة الأساسية أو بعملة أجنبية (صندوق دولار مثلاً). الرمز يُعطى تلقائياً، والعملة ثابتة بعد الإنشاء.">
+          <ActionForm action={createCashAccountAction} submitLabel="إنشاء">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="الاسم">
+                <input name="name" required placeholder="صندوق الدولار" className={inputClass} />
+              </Field>
+              <Field label="النوع">
+                <select name="kind" defaultValue="cash" className={inputClass}>
+                  <option value="cash">صندوق</option>
+                  <option value="bank">بنك أو محفظة</option>
+                </select>
+              </Field>
+              <Field label="العملة">
+                <select name="currency" defaultValue="" className={inputClass}>
+                  <option value="">{currencyName(settings.baseCurrency)} (الأساسية)</option>
+                  {COMMON_CURRENCIES.filter((c) => c.code !== settings.baseCurrency).map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </ActionForm>
+        </Card>
+      ) : null;
 
   return (
     <div className="space-y-6">
@@ -72,8 +131,8 @@ async function TreasuryContent() {
       </p>
 
       {drawers.length ? (
-        <Card title="جرد الصندوق" icon="tasks" description="آخر اليوم: عُدَّ ما في الدرج واكتبه. إن اختلف عن الدفتر يُقيَّد الفرق زيادة أو عجزاً بسند واحد.">
-          <ActionForm action={countCashAction} submitLabel="اعتماد الجرد">
+        <Card title={PLAIN ? "عدّ الصندوق آخر اليوم" : "جرد الصندوق"} icon="tasks" description={PLAIN ? "عُدَّ ما في الدرج واكتبه. إن اختلف عن البرنامج يُسجَّل الفرق زيادة أو نقصاً." : "آخر اليوم: عُدَّ ما في الدرج واكتبه. إن اختلف عن الدفتر يُقيَّد الفرق زيادة أو عجزاً بسند واحد."}>
+          <ActionForm action={countCashAction} submitLabel={PLAIN ? "تسجيل" : "اعتماد الجرد"}>
             <input type="hidden" name="idempotencyKey" value={`count:${crypto.randomUUID()}`} />
             <CashCountFields
               boxes={drawers.map((b) => ({ id: b.accountId, name: b.name, currency: b.currency ?? settings.baseCurrency, book: b.foreignBalance ?? b.baseBalance }))}
@@ -82,69 +141,22 @@ async function TreasuryContent() {
         </Card>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-        <Card title="تحويل وصرافة" icon="arrow" description="بين صندوقين أو بنكين. بين عملتين تكتب المبلغين، ويُحسب سعر الصرف منهما.">
-          <ActionForm action={cashTransferAction} submitLabel="ترحيل التحويل">
+      <div className={`grid gap-6 [&>*]:min-w-0 ${PLAIN ? "" : "lg:grid-cols-2"}`}>
+        {active.length < 2 ? null : <Card title="تحويل وصرافة" icon="arrow" description="بين صندوقين أو بنكين. بين عملتين تكتب المبلغين، ويُحسب سعر الصرف منهما.">
+          <ActionForm action={cashTransferAction} submitLabel={PLAIN ? "تسجيل" : "ترحيل التحويل"}>
             <TransferFields boxes={active.map((b) => ({ id: b.accountId, name: b.name, currency: b.currency }))} baseCurrency={settings.baseCurrency} today={now} />
           </ActionForm>
-        </Card>
+        </Card>}
 
-        <Card
-          title="سعر الصرف اليوم"
-          icon="report"
-          description="أدخل سعر اليوم فتُعاد قيمة كل صناديق العملة بالليرة، ويُقيَّد الفرق ربحاً أو خسارة صرف. يكفي مرة عند تغيّر السعر."
-        >
-          {foreign.length === 0 ? (
-            <EmptyState icon="receipt">لا صناديق بعملة أجنبية بعد. {isOwner ? "أنشئ صندوق دولار من النموذج أدناه." : "يُنشئها المالك."}</EmptyState>
-          ) : (
-            <ActionForm action={revalueCurrencyAction} submitLabel="إعادة التقييم">
-              <RateFields currencies={foreign} rates={rates} baseCurrency={settings.baseCurrency} today={now} />
-            </ActionForm>
-          )}
-          {history.length > 0 ? (
-            <div className="mt-4">
-              <DataTable head={["التاريخ", "العملة", "السعر", "قيد"]} label="سجل الأسعار">
-                {history.map((h, i) => (
-                  <tr key={i} className={table.row}>
-                    <td className={`${table.td} ltr-value`}>{h.date}</td>
-                    <td className={table.td}>{currencyName(h.currency)}</td>
-                    <td className={`${table.td} ltr-value font-medium`}>{h.rate}</td>
-                    <td className={table.td}>{h.entryId ? <StatusPill tone="brand">فرق مُقيَّد</StatusPill> : <StatusPill tone="neutral">بلا فرق</StatusPill>}</td>
-                  </tr>
-                ))}
-              </DataTable>
-            </div>
-          ) : null}
-        </Card>
+        {PLAIN ? null : revalue}
       </div>
 
-      {isOwner ? (
-        <Card title="صندوق أو بنك جديد" icon="plus" description="بالعملة الأساسية أو بعملة أجنبية (صندوق دولار مثلاً). الرمز يُعطى تلقائياً، والعملة ثابتة بعد الإنشاء.">
-          <ActionForm action={createCashAccountAction} submitLabel="إنشاء">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="الاسم">
-                <input name="name" required placeholder="صندوق الدولار" className={inputClass} />
-              </Field>
-              <Field label="النوع">
-                <select name="kind" defaultValue="cash" className={inputClass}>
-                  <option value="cash">صندوق</option>
-                  <option value="bank">بنك أو محفظة</option>
-                </select>
-              </Field>
-              <Field label="العملة">
-                <select name="currency" defaultValue="" className={inputClass}>
-                  <option value="">{currencyName(settings.baseCurrency)} (الأساسية)</option>
-                  {COMMON_CURRENCIES.filter((c) => c.code !== settings.baseCurrency).map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          </ActionForm>
-        </Card>
-      ) : null}
+      {PLAIN ? (
+        <More card label="صندوق جديد، وسعر الدولار في الصناديق" hint="نادراً ما تحتاجه">
+          {newBox}
+          {foreign.length ? revalue : null}
+        </More>
+      ) : newBox}
     </div>
   );
 }
@@ -154,8 +166,8 @@ export default function TreasuryPage() {
     <div className="space-y-6">
       <PageHeader
         icon="receipt"
-        title="الصناديق والعملات"
-        description="كل صندوق بعملته: الليرة والدولار جنباً إلى جنب، بالرصيد الحقيقي وقيمته اليوم — مع الصرافة بينهما وإعادة التقييم بسعر السوق."
+        title={PLAIN ? "الصناديق" : "الصناديق والعملات"}
+        description={PLAIN ? undefined : "كل صندوق بعملته: الليرة والدولار جنباً إلى جنب، بالرصيد الحقيقي وقيمته اليوم — مع الصرافة بينهما وإعادة التقييم بسعر السوق."}
       />
       <Suspense fallback={<Loading variant="stats" />}>
         <TreasuryContent />

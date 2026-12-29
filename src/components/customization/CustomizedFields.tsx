@@ -17,6 +17,7 @@ import {
 } from "@/core/customization";
 import { isShown } from "@/core/field-rules";
 import { validateAttributes, type SectorPreset } from "@/core/presets";
+import { More } from "@/components/ui/More";
 import { FieldInput } from "@/components/setup/FieldInput";
 
 export type CoreRenderers = Readonly<Record<string, (field: ResolvedField) => ReactNode>>;
@@ -28,6 +29,14 @@ interface Props {
   core?: CoreRenderers;
   /** مصادر الخانات المرسومة (الافتراضي: كلها). */
   only?: readonly FieldSource[];
+  /** خانات أساسية تأخذ السطر كله (السعر بخانتيه). */
+  wide?: readonly string[];
+  /** الأساسي الظاهر؛ ما عداه يُطوى تحت «خيارات أخرى». الإلزامي والخانات التي أضافها المتجر تبقى ظاهرة. */
+  basic?: readonly string[];
+  /** ما يلي الأساسي مباشرة، قبل المطوي. */
+  after?: ReactNode;
+  /** ما يُطوى مع بقية الخانات. */
+  extra?: ReactNode;
   /** عمود كامل للخانات الطويلة (الأبعاد). */
   className?: string;
 }
@@ -38,7 +47,7 @@ export function fieldLabel(field: ResolvedField, fallback?: string): string {
   return field.required ? `${base} *` : base;
 }
 
-export function CustomizedFields({ form, preset, customization, core = {}, only, className = "grid gap-3 sm:grid-cols-2" }: Props) {
+export function CustomizedFields({ form, preset, customization, core = {}, only, wide, basic, after, extra, className = "grid gap-3 sm:grid-cols-2" }: Props) {
   const [attrs, setAttrs] = useState<Record<string, unknown>>({});
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -81,14 +90,13 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
     });
   }
 
-  return (
-    <>
-      <div ref={box} className={className}>
-        {fields.map((f) => {
+  // الوحدة لها قيمة جاهزة دائماً، فإلزامها لا يستدعي إظهارها
+  const shownFirst = (f: ResolvedField) => !basic || f.source === "custom" || (f.source === "core" ? basic.includes(f.key) || (f.required && f.key !== "unit") : Boolean(f.def?.required));
+  const render = (list: readonly ResolvedField[]) => list.map((f) => {
           if (!isShown(f.custom?.rules, all)) return null;
           if (f.source === "core") {
-            const render = core[f.key];
-            return render ? <div key={f.id}>{render(f)}</div> : null;
+            const draw = core[f.key];
+            return draw ? <div key={f.id} className={wide?.includes(f.key) ? "sm:col-span-2" : undefined}>{draw(f)}</div> : null;
           }
           if (!f.def) return null;
           const isCustom = f.source === "custom";
@@ -105,7 +113,19 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
               />
             </div>
           );
-        })}
+        });
+  const rest = basic ? fields.filter((f) => !shownFirst(f)) : [];
+  return (
+    <>
+      <div ref={box} className="space-y-4">
+        <div className={className}>{render(fields.filter(shownFirst))}</div>
+        {after}
+        {rest.length || extra ? (
+          <More>
+            <div className={className}>{render(rest)}</div>
+            {extra}
+          </More>
+        ) : null}
       </div>
       {!only || only.includes("attr") ? <input type="hidden" name="attributes" value={JSON.stringify(attrs)} /> : null}
       <input type="hidden" name="custom" value={JSON.stringify(custom)} />

@@ -11,6 +11,8 @@ import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { ListFilter } from "@/components/ui/ListFilter";
 import { inputClass } from "@/components/ui/styles";
 import { VoiceParty } from "@/components/voice/VoiceParties";
+import { PLAIN } from "@/core/edition";
+import { More } from "@/components/ui/More";
 import { AccountingTabs, Amount, GateNotice, PartyBalance } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "العملاء والموردون" };
@@ -65,7 +67,7 @@ async function PartiesContent() {
         <Card title="زبون أو مورد جديد" icon="plus" className="xl:sticky xl:top-20 xl:self-start">
           <ActionForm action={createPartyAction} submitLabel="إضافة">
             <VoiceParty />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={`grid gap-3 ${PLAIN ? "" : "sm:grid-cols-2"}`}>
               <Field label="النوع">
                 <select name="kind" defaultValue="customer" className={inputClass}>
                   <option value="customer">عميل</option>
@@ -73,9 +75,11 @@ async function PartiesContent() {
                   <option value="both">عميل ومورد</option>
                 </select>
               </Field>
-              <Field label="الرمز" hint="حروف لاتينية وأرقام">
-                <input name="code" required defaultValue={nextCode} className={`${inputClass} ltr-value`} />
-              </Field>
+              {PLAIN ? <input type="hidden" name="code" value={nextCode} /> : (
+                <Field label="الرمز" hint="حروف لاتينية وأرقام">
+                  <input name="code" required defaultValue={nextCode} className={`${inputClass} ltr-value`} />
+                </Field>
+              )}
             </div>
             <Field label="الاسم">
               <input name="name" required className={inputClass} />
@@ -84,16 +88,30 @@ async function PartiesContent() {
               <Field label="الهاتف">
                 <input name="phone" inputMode="tel" className={`${inputClass} ltr-value`} />
               </Field>
-              <Field label="الرقم الضريبي">
-                <input name="taxNumber" className={`${inputClass} ltr-value`} />
-              </Field>
+              {PLAIN ? null : (
+                <Field label="الرقم الضريبي">
+                  <input name="taxNumber" className={`${inputClass} ltr-value`} />
+                </Field>
+              )}
               <Field label="حد الدين" hint="أقصى ما يُباع له على الحساب. فارغ: بلا حد">
                 <input name="creditLimit" inputMode="decimal" className={`${inputClass} ltr-value`} />
               </Field>
-              <Field label="مهلة السداد بالأيام">
-                <input name="paymentTermsDays" inputMode="numeric" placeholder="0" className={`${inputClass} ltr-value`} />
-              </Field>
+              {PLAIN ? null : (
+                <Field label="مهلة السداد بالأيام">
+                  <input name="paymentTermsDays" inputMode="numeric" placeholder="0" className={`${inputClass} ltr-value`} />
+                </Field>
+              )}
             </div>
+            {PLAIN ? (
+              <More>
+                <Field label="مهلة السداد بالأيام" hint="بعدها يظهر الدين متأخراً">
+                  <input name="paymentTermsDays" inputMode="numeric" placeholder="0" className={`${inputClass} ltr-value`} />
+                </Field>
+                <Field label="الرقم الضريبي">
+                  <input name="taxNumber" className={`${inputClass} ltr-value`} />
+                </Field>
+              </More>
+            ) : null}
           </ActionForm>
         </Card>
       </div>
@@ -104,7 +122,7 @@ async function PartiesContent() {
 export default function PartiesPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="members" title="العملاء والموردون" description="من لنا عليه ومن علينا له، وكشف حساب كامل لكل طرف." />
+      <PageHeader icon="members" title={PLAIN ? "الزبائن والموردون" : "العملاء والموردون"} description="من لنا عليه ومن علينا له، وكشف حساب كامل لكل طرف." />
       <Suspense fallback={<Loading variant="split" />}>
         <PartiesContent />
       </Suspense>

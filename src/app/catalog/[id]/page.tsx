@@ -2,12 +2,13 @@ import { packIds } from "@/core/barcode/labels";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { EDITION } from "@/core/edition";
+import { Suspense, type ReactNode } from "react";
+import { More } from "@/components/ui/More";
+import { EDITION, PLAIN } from "@/core/edition";
 import { PRESETS } from "@/core/presets";
 import { getTemplateDetail } from "@/core/services/catalog";
 import { listKitCandidates, listKitComponents } from "@/core/services/kits";
-import { getUsdPricing } from "@/core/services/usd-pricing";
+import { getPriceFx } from "@/core/services/usd-pricing";
 import { getStockOnHand } from "@/core/services/inventory";
 import { listLocations } from "@/core/services/locations";
 import { Icon } from "@/components/shell/icons";
@@ -28,6 +29,10 @@ import { btn } from "@/components/ui/styles";
 export const metadata: Metadata = { title: "تفاصيل الصنف" };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function Folded({ fold, label, children }: { fold: boolean; label: string; children: ReactNode }) {
+  return fold ? <More card label={label}>{children}</More> : children;
+}
 
 async function TemplateContent({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireStore();
@@ -56,7 +61,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
     getTenantCustomization(ctx.db, tenant.id),
     getCustomValues(ctx.db, tenant.id, "template", [t.id]),
     getCustomValues(ctx.db, tenant.id, "variant", variants.map((v) => v.id)),
-    getUsdPricing(ctx.db, tenant.id),
+    getPriceFx(ctx.db, tenant.id),
   ]);
   // تسميات وإخفاء أعمدة هذا المتجر (تخصيص مالك المنصة)
   const vForm = resolveForm("variant", [preset], customization);
@@ -88,7 +93,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/catalog" className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition-colors hover:text-ink-900">
-          <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> {EDITION.id === "homeware" ? "الأصناف" : "الكتالوج"}
+          <Icon name="arrow" className="size-4 rotate-180 ltr:rotate-0" /> {EDITION.id !== "warehouse" ? "الأصناف" : "الكتالوج"}
         </Link>
         {canManage ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -120,18 +125,20 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
               {t.isKit ? <span className="rounded-full bg-brand-400/15 px-2.5 py-1 text-brand-300">طقم</span> : null}
             </div>
             <h1 className="text-2xl font-bold sm:text-3xl">{t.name}</h1>
-            <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-600">
-              <AttributeList preset={preset} attributes={t.attributes} level="template" />
-            </div>
+            {PLAIN && Object.keys(t.attributes).length === 0 ? null : (
+              <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-600">
+                <AttributeList preset={preset} attributes={t.attributes} level="template" />
+              </div>
+            )}
             {templateValues.has(t.id) ? (
               <CustomValueList form="template" fields={customization.customFields} values={templateValues.get(t.id)} className="bg-white/10 text-ink-800" />
             ) : null}
           </div>
-          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10">
+          <dl className={`grid ${PLAIN ? "grid-cols-2" : "grid-cols-3"} gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10`}>
             {[
-              { k: "الرصيد", v: `${formatQty(totalQty)}`, s: unit },
-              { k: term.variantPlural, v: String(variants.length), s: "لهذا الصنف" },
-              { k: tBasePrice && tBasePrice.label !== tBasePrice.defaultLabel ? tBasePrice.label : "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
+              { k: PLAIN ? "الكمية" : "الرصيد", v: `${formatQty(totalQty)}`, s: unit },
+              ...(PLAIN ? [] : [{ k: term.variantPlural, v: String(variants.length), s: "لهذا الصنف" }]),
+              { k: tBasePrice && tBasePrice.label !== tBasePrice.defaultLabel ? tBasePrice.label : PLAIN ? "السعر" : "السعر الأساسي", v: formatQty(t.basePrice), s: "للوحدة" },
             ].map((x) => (
               <div key={x.k} className="bg-night/85 px-4 py-3">
                 <dt className="text-[11px] text-ink-400">{x.k}</dt>
@@ -163,9 +170,9 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
       ) : null}
 
       <Card
-        title={`${term.variantPlural} (${variants.length})`}
+        title={PLAIN ? "السعر والكمية" : `${term.variantPlural} (${variants.length})`}
         icon="tag"
-        description="الرصيد محسوب من الدفتر؛ حد إعادة الطلب يُطلق تنبيه النقص"
+        description={PLAIN ? "اكتب «حد إعادة الطلب» لينبّهك البرنامج حين تقل الكمية" : "الرصيد محسوب من الدفتر؛ حد إعادة الطلب يُطلق تنبيه النقص"}
         action={
           variants.length > 0 ? (
             <Link
@@ -242,7 +249,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
                       ) : null}
                       {canManage && !t.archived ? (
                         <td className={`${table.td} text-end`}>
-                          <EditVariant variant={v} labels={{ sku: vLabel("sku", term.sku), barcode: vLabel("barcode", "الباركود"), price: vLabel("price", "السعر") }} />
+                          <EditVariant variant={v} fx={fx} labels={{ sku: vLabel("sku", term.sku), barcode: vLabel("barcode", "الباركود"), price: vLabel("price", "السعر") }} />
                         </td>
                       ) : null}
                     </tr>
@@ -261,9 +268,10 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
       ) : null}
 
       {canManage && !t.archived && (
+      <Folded fold={PLAIN && variants.length > 0} label="لهذا الصنف ألوان أو مقاسات أخرى؟ أضفها هنا">
       <div className={`grid gap-6 ${preset.features.variantMatrix ? "lg:grid-cols-2" : ""}`}>
         <Card title={`إضافة ${term.variant}`} icon="plus">
-          <VariantForm templateId={t.id} sector={t.sector} customization={customization} fx={fx.rate ? { rate: fx.rate, step: fx.roundTo } : null} />
+          <VariantForm templateId={t.id} sector={t.sector} customization={customization} fx={fx} />
         </Card>
         {preset.features.variantMatrix && (
           <Card title={`توليد مصفوفة ${term.variantPlural}`}>
@@ -271,6 +279,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
           </Card>
         )}
       </div>
+      </Folded>
       )}
     </div>
   );
