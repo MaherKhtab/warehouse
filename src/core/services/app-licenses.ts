@@ -10,7 +10,7 @@ import { cleanEmail, cleanName, hashNewPassword } from "./accounts";
 interface Row {
   id: string; app: AppId; email: string | null; customer_name: string; store_name: string; whatsapp: string | null; password_hash: string | null;
   plan: "trial" | "pro"; suspended: boolean; days: number | null; expires_at: Date | string | null; activated_at: Date | string | null;
-  device_id: string | null; device_name: string | null; last_seen_at: Date | string | null; created_at: Date | string;
+  device_id: string | null; device_name: string | null; last_seen_at: Date | string | null; created_at: Date | string; templates: boolean;
 }
 
 const date = (v: Date | string | null) => (v === null ? null : new Date(v));
@@ -27,6 +27,8 @@ export interface AppLicense {
   /** المدة التي ستبدأ عند أول تفعيل؛ null = دائمة. */
   days: number | null;
   permanent: boolean;
+  /** قوالب المهن مفتوحة لهذه النسخة (تطبيق المحاسبة). */
+  templates: boolean;
   deviceName: string | null; expiresAt: Date | null; lastSeenAt: Date | null; createdAt: Date;
 }
 
@@ -38,7 +40,7 @@ function toLicense(r: Row, now: number): AppLicense {
     : r.plan === "pro" ? "active" : "trial";
   return {
     id: r.id, app: r.app, email: r.email, customerName: r.customer_name, storeName: r.store_name, whatsapp: r.whatsapp, status,
-    started: r.activated_at !== null, days: r.days, permanent: expiresAt ? isForever(expiresAt.getTime()) : r.days === null,
+    started: r.activated_at !== null, days: r.days, permanent: expiresAt ? isForever(expiresAt.getTime()) : r.days === null, templates: r.templates,
     deviceName: r.device_name, expiresAt, lastSeenAt: date(r.last_seen_at), createdAt: new Date(r.created_at),
   };
 }
@@ -113,12 +115,14 @@ export async function renewAppLicense(admin: Database, id: string, days: Term): 
   if (rows.length === 0) throw new DomainError("VALIDATION", "التجربة تُمدَّد بالأيام فقط. للنسخة الدائمة أعطه بريداً وكلمة مرور أولاً.");
 }
 
-export const APP_LICENSE_OPS = ["suspend", "resume", "delete"] as const;
+export const APP_LICENSE_OPS = ["suspend", "resume", "delete", "templates_on", "templates_off"] as const;
 export type AppLicenseOp = (typeof APP_LICENSE_OPS)[number];
 const OP_SQL: Readonly<Record<AppLicenseOp, string>> = {
   suspend: "UPDATE app_licenses SET suspended = true WHERE id = $1",
   resume: "UPDATE app_licenses SET suspended = false WHERE id = $1",
   delete: "DELETE FROM app_licenses WHERE id = $1",
+  templates_on: "UPDATE app_licenses SET templates = true WHERE id = $1 AND app = 'accounting'",
+  templates_off: "UPDATE app_licenses SET templates = false WHERE id = $1",
 };
 
 export async function runAppLicenseOp(admin: Database, id: string, op: AppLicenseOp): Promise<void> {
@@ -152,7 +156,7 @@ export type AppGrant = { ok: true; cert: AppCertificate } | { ok: false; reason:
 
 function certificate(r: Row, device: string, now: number): AppCertificate {
   return {
-    kind: "app", license: r.id, app: r.app, device, email: r.email ?? "", name: r.customer_name, store: r.store_name, plan: r.plan,
+    kind: "app", license: r.id, app: r.app, device, email: r.email ?? "", name: r.customer_name, store: r.store_name, plan: r.plan, ...(r.templates ? { templates: true as const } : {}),
     issuedAt: now, expiresAt: new Date(r.expires_at!).getTime(),
   };
 }
@@ -213,6 +217,6 @@ export async function refreshApp(admin: Database, cert: AppCertificate, now = Da
   if (r.device_id !== cert.device) return { ok: false, reason: "moved" };
   if (r.suspended) return { ok: false, reason: "suspended" };
   // صار له بريد وكلمة مرور ولم يُدخلهما بعد: تبقى تجربته بموعدها، ولا تُفتح النسخة المدفوعة إلا بهما
-  if (r.email !== null && cert.email === "") return { ok: true, cert: { ...cert, issuedAt: now } };
+  if (r.email !== null && cert.email === "") return { ok: true, cert: { ...cert, templates: r.templates ? true : undefined, issuedAt: now } };
   return { ok: true, cert: certificate(r, cert.device, now) };
 }

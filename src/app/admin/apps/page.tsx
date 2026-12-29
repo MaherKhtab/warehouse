@@ -41,7 +41,7 @@ async function Apps() {
         licenses={licenses.map((l) => ({
           id: l.id, app: APP_NAMES[l.app], name: l.customerName, store: l.storeName, email: l.email, whatsapp: l.whatsapp,
           status: STATUS[l.status].label, tone: STATUS[l.status].tone, started: l.started, suspended: l.status === "suspended",
-          device: l.deviceName,
+          device: l.deviceName, templates: l.app === "accounting" ? l.templates : null,
           until: l.permanent ? "دائمة" : l.expiresAt ? `${l.status === "expired" ? "انتهت" : "حتى"} ${dayMonth(l.expiresAt)}` : `${l.days} يوماً من أول تفعيل`,
           seen: l.lastSeenAt ? ago(l.lastSeenAt, new Date(now)) : "—",
         }))}

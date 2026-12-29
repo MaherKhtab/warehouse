@@ -5,7 +5,10 @@ import { Suspense } from "react";
 import { COMMON_CURRENCIES } from "@/core/accounting/currency";
 import { UI_LEVEL_LABELS, UI_LEVELS } from "@/core/accounting/types";
 import { listTaxRules } from "@/core/services/accounting/parties";
+import { getTenantCustomization } from "@/core/services/customization";
+import { TradeCard } from "@/components/desktop/TradeCard";
 import { createTaxRuleAction, saveAccountingSettingsAction, setCashierModeAction, toggleTaxRuleAction } from "@/server/actions/accounting";
+import { templatesOpen } from "@/server/desktop";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
 import { Field } from "@/components/ui/form";
@@ -22,7 +25,7 @@ async function SettingsContent() {
   const gate = await accountingGate({ minRole: "owner" });
   if (!gate.ok) return <GateNotice gate={gate} />;
   const { ctx, settings, isOwner } = gate;
-  const taxes = await listTaxRules(ctx.db, ctx.tenant.id);
+  const [taxes, customization] = await Promise.all([listTaxRules(ctx.db, ctx.tenant.id), DESKTOP && (await templatesOpen()) ? getTenantCustomization(ctx.db, ctx.tenant.id) : null]);
   const currencies = COMMON_CURRENCIES.some((c) => c.code === settings.baseCurrency)
     ? COMMON_CURRENCIES
     : [{ code: settings.baseCurrency, name: settings.baseCurrency }, ...COMMON_CURRENCIES];
@@ -139,6 +142,7 @@ async function SettingsContent() {
         </Card>
 
         {PLAIN && taxes.length === 0 ? <More card label="أصدر فواتير بضريبة" hint="إن كنت لا تحتاجها فاتركها">{taxCard}</More> : taxCard}
+        {customization ? <TradeCard customization={customization} /> : null}
       </div>
     </div>
   );

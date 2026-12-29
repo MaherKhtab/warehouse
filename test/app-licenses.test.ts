@@ -49,6 +49,31 @@ describe("app licences on the server", () => {
     expect(certOf(await activate("one@k.test", "PASS-ONE-1234")).expiresAt).toBe(first.expiresAt);
   });
 
+  it("trade templates stay hidden until the owner opens them for that one accounting copy", async () => {
+    const make = (email: string) => createAppLicense(db.owner, { app: "accounting", name: "ز", storeName: "م", email, password: "PASS-TPL-1234", days: null, whatsapp: null, actor: "o" });
+    await make("tpl@k.test");
+    await make("other@k.test");
+    const cert = certOf(await activate("tpl@k.test", "PASS-TPL-1234", PC, "accounting"));
+    const other = certOf(await activate("other@k.test", "PASS-TPL-1234", OTHER, "accounting"));
+    expect([cert.templates, (await only("tpl@k.test")).templates]).toEqual([undefined, false]);
+    await runAppLicenseOp(db.owner, cert.license, "templates_on");
+    expect(certOf(await refreshApp(db.owner, cert)).templates).toBe(true);
+    expect(certOf(await refreshApp(db.owner, other)).templates).toBeUndefined();
+    await runAppLicenseOp(db.owner, cert.license, "templates_off");
+    expect(certOf(await refreshApp(db.owner, { ...cert, templates: true })).templates).toBeUndefined();
+    // تجربة بدأها الزبون وحده: مخفية، وتُفتح وتُغلق مثل غيرها، ولا يفتحها تعديل الشهادة على الجهاز
+    const t = certOf(await startAppTrial(db.owner, { app: "accounting", device: "c".repeat(64), deviceName: "P", name: "ل", storeName: "م", whatsapp: "963911111111" }));
+    expect(t.templates).toBeUndefined();
+    await runAppLicenseOp(db.owner, t.license, "templates_on");
+    expect(certOf(await refreshApp(db.owner, t)).templates).toBe(true);
+    await approveTrial(db.owner, t.license, { email: "later@k.test", password: "PASS-TPL-1234", days: 35 });
+    await runAppLicenseOp(db.owner, t.license, "templates_off");
+    expect(certOf(await refreshApp(db.owner, { ...t, templates: true })).templates).toBeUndefined();
+    // تطبيق المستودع لا قوالب فيه
+    await create("wh-tpl@k.test", "PASS-TPL-1234");
+    await expect(runAppLicenseOp(db.owner, (await only("wh-tpl@k.test")).id, "templates_on")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("two devices racing for one password: exactly one wins", async () => {
     await create("race@k.test", "PASS-RACE-1234");
     const r = await Promise.all([activate("race@k.test", "PASS-RACE-1234", PC), activate("race@k.test", "PASS-RACE-1234", OTHER)]);

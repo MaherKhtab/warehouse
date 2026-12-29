@@ -4,7 +4,7 @@
 import { connection } from "next/server";
 import { DomainError } from "@/core/db/errors";
 import type { Database, SqlClient } from "@/core/db/types";
-import { EDITION } from "@/core/edition";
+import { DESKTOP, EDITION } from "@/core/edition";
 import { APP_CLOCK_SKEW_MS, evaluateAppLicense, type AppLicenseRecord, type AppVerdict } from "@/core/license/app-certificate";
 import { hashNewPassword, insertStoreTx, insertUserTx } from "@/core/services/accounts";
 import { getRuntime } from "./db";
@@ -79,6 +79,13 @@ export async function desktopState(): Promise<{ verdict: AppVerdict; support: st
     if (now - seen > (verdict.ok ? 30_000 : 0)) writeClockMark(now);
   }
   return { verdict, support: record?.support ?? null, message: record?.revoked ?? null };
+}
+
+/** قوالب المهن مفتوحة لهذه النسخة؟ من الشهادة الموقّعة وحدها. */
+export async function templatesOpen(): Promise<boolean> {
+  if (!DESKTOP || EDITION.id !== "accounting") return false;
+  const { verdict } = await desktopState();
+  return verdict.ok && verdict.cert.templates === true;
 }
 
 // ── الاتصال بخادم كايروس ──

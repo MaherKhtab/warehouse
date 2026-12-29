@@ -24,6 +24,8 @@ export interface AppCertificate {
   name: string;
   store: string;
   plan: "trial" | "pro";
+  /** فتح له مالك المنصة قوالب المهن. غيابه = مخفية (وهو حال كل شهادة سابقة). */
+  templates?: true;
   issuedAt: number;
   expiresAt: number;
 }

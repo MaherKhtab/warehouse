@@ -10,6 +10,8 @@ import { KxIcon } from "./icons";
 export interface LicenseRow {
   id: string; app: string; name: string; store: string; email: string | null; whatsapp: string | null; status: string; tone: string;
   started: boolean; suspended: boolean; device: string | null; until: string; seen: string;
+  /** null: تطبيق بلا قوالب. */
+  templates: boolean | null;
 }
 interface Links { site: string | null; shared: boolean; warehouse: string | null; accounting: string | null }
 interface Props { firstPassword: string; sites: readonly { id: EditionId; name: string }[]; links: Links; licenses: readonly LicenseRow[] }
@@ -102,6 +104,7 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
         <b>{l.name}</b>
         <span className="kx-tag">{l.app}</span>
         <span className={`kx-tag ${l.tone}`}>{l.status}</span>
+        {l.templates ? <span className="kx-tag gold">القوالب مفتوحة</span> : null}
         <span className="end">{l.until}</span>
       </summary>
       <div className="body">
@@ -110,6 +113,7 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
           {l.whatsapp ? <>، <a className="kx-link" dir="ltr" target="_blank" rel="noreferrer" href={`https://wa.me/${l.whatsapp}`}>{l.whatsapp}</a></> : null}
           <br />
           {l.device ? <>الجهاز: <bdi>{l.device}</bdi>، آخر اتصال {l.seen}</> : "لا جهاز مرتبط الآن"}
+          {l.templates === null ? null : <><br />{l.templates ? "قوالب المهن مفتوحة له: يختار مهنته من «الإعدادات» في التطبيق، بعد أول اتصال له بالإنترنت." : "قوالب المهن مخفية عنه."}</>}
         </p>
         {approve ? (
           <form className="kx-stack" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await approveTrialAction(l.id, approve); if (r.ok) setApprove(null); return r; }); }}>
@@ -140,6 +144,7 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
             <button type="button" className={`kx-btn sm ${trial ? "" : "gold"}`} disabled={pending} onClick={() => run(() => renewAppAction(l.id, days))}>{trial ? "مدّد التجربة" : days === null ? "اجعلها دائمة" : l.started ? "جدّد" : "غيّر المدة"}</button>
             {trial ? null : <button type="button" className="kx-btn sm" disabled={pending} onClick={() => setSure("password")}>كلمة مرور جديدة</button>}
             <button type="button" className="kx-btn sm" disabled={pending} onClick={() => op(l.suspended ? "resume" : "suspend")}>{l.suspended ? "ألغِ الإيقاف" : "أوقفها"}</button>
+            {l.templates === null ? null : <button type="button" className="kx-btn sm" disabled={pending} onClick={() => op(l.templates ? "templates_off" : "templates_on")}>{l.templates ? "أخفِ القوالب عنه" : "افتح له القوالب"}</button>}
             <button type="button" className="kx-btn sm bare" disabled={pending} onClick={() => setSure("delete")}>احذفها</button>
           </div>
         )}

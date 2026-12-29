@@ -4,13 +4,14 @@ import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DESKTOP } from "@/core/edition";
+import { DESKTOP, EDITION } from "@/core/edition";
+import { chooseOwnTemplate } from "@/core/services/own-template";
 import type { ActionState } from "@/lib/action-state";
 import { fail, ok, text, toErrorState } from "../action-utils";
 import { getAuth } from "../auth";
 import { requireStore } from "../auth/session";
 import { getRuntime } from "../db";
-import { activateDesktop, desktopState, openSession, refreshLicense, resumeTrial, startTrial } from "../desktop";
+import { templatesOpen, activateDesktop, desktopState, openSession, refreshLicense, resumeTrial, startTrial } from "../desktop";
 import { setLan } from "../desktop-lan";
 
 const ONLY = "متاح في تطبيق سطح المكتب فقط";
@@ -91,6 +92,20 @@ export async function lanAction(_prev: ActionState, fd: FormData): Promise<Actio
     await setLan((await getRuntime()).admin!, on);
     revalidatePath("/settings/license");
     return ok(on ? "يمكن للهواتف أن تدخل الآن" : "أُغلق دخول الهواتف");
+  } catch (error) {
+    return toErrorState(error);
+  }
+}
+
+/** يختار صاحب المحل قالب مهنته على جهازه، إن فتحها له مالك المنصة. في المواقع يطبّقه مالك المنصة من غرفة التحكم. */
+export async function chooseTradeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!DESKTOP) return fail(ONLY);
+  try {
+    const ctx = await requireStore("owner");
+    if (!(await templatesOpen())) return fail("قوالب المهن غير مفتوحة لنسختك. اطلبها من كايروس.");
+    const name = await chooseOwnTemplate((await getRuntime()).admin!, ctx.tenant.id, text(fd, "trade") || null, EDITION);
+    revalidatePath("/", "layout");
+    return ok(name ? `صار نظامك على قالب «${name}». جرّب إضافة صنف.` : "عدت إلى الوضع العادي");
   } catch (error) {
     return toErrorState(error);
   }
