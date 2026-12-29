@@ -9,12 +9,13 @@ import { playCue, setMuted, useSoundMuted } from "@/lib/sound";
 import { normalizeArabic } from "@/lib/voice/interpret";
 import { signOutAction } from "@/server/actions/auth";
 import { KairosMark, KxIcon, type KxIconName } from "./icons";
-import { customerHref, customerSlug } from "./links";
 
 export interface RailCustomer {
   ref: string;
-  site: EditionId;
-  no: number;
+  /** app = زبون تطبيق على جهازه. */
+  site: EditionId | "app";
+  no: string;
+  href: string;
   name: string;
   owner: string;
   /** آخر ما جرى عنده، أو حالته إن كانت تحتاج انتباهاً. */
@@ -40,16 +41,17 @@ export function Rail({ customers, sites, store }: { customers: readonly RailCust
   const path = usePathname();
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [site, setSite] = useState<EditionId | null>(null);
+  const [site, setSite] = useState<EditionId | "app" | null>(null);
   const muted = useSoundMuted();
-  const open = path.startsWith("/admin/c/") ? path.split("/")[3] : null;
+  const open = customers.find((c) => c.href === path || path.startsWith(`${c.href}/`)) ?? null;
+  const apps = customers.some((c) => c.site === "app");
 
   const shown = useMemo(() => {
     const words = normalizeArabic(query).split(/\s+/).filter(Boolean);
     return customers.filter((c) => {
       if (site && c.site !== site) return false;
       const text = normalizeArabic(`${c.no} ${c.name} ${c.owner}`);
-      return words.every((w) => (/^\d+$/.test(w) ? String(c.no) === w : text.includes(w)));
+      return words.every((w) => (/^\d{1,6}$/.test(w) ? c.no.replace(/\D/g, "") === w : text.includes(w)));
     });
   }, [customers, query, site]);
 
@@ -94,19 +96,20 @@ export function Rail({ customers, sites, store }: { customers: readonly RailCust
         onSubmit={(e) => {
           e.preventDefault();
           const first = shown[0];
-          if (first) router.push(customerHref(first.ref, first.no));
+          if (first) router.push(first.href);
         }}
       >
         <KxIcon name="search" />
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث باسم أو رقم" aria-label="ابحث باسم الزبون أو رقمه" autoComplete="off" />
       </form>
 
-      {sites.length > 1 ? (
-        <div className="kx-sites" role="group" aria-label="الموقع">
+      {sites.length > 1 || apps ? (
+        <div className="kx-sites" role="group" aria-label="الموقع أو التطبيق">
           <button type="button" aria-pressed={site === null} onClick={() => setSite(null)}>الكل</button>
           {sites.map((s) => (
             <button key={s.id} type="button" aria-pressed={site === s.id} onClick={() => setSite(s.id)}>{SHORT[s.id]}</button>
           ))}
+          {apps ? <button type="button" aria-pressed={site === "app"} onClick={() => setSite("app")}>التطبيقات</button> : null}
         </div>
       ) : null}
       {sites.filter((s) => s.error && (!site || s.id === site)).map((s) => (
@@ -115,7 +118,7 @@ export function Rail({ customers, sites, store }: { customers: readonly RailCust
 
       <nav className="kx-list" aria-label="محادثات الزبائن">
         {shown.map((c) => (
-          <Link key={c.ref} href={customerHref(c.ref, c.no)} className="kx-cu" aria-current={open === customerSlug(c.ref, c.no) ? "page" : undefined} title={c.status}>
+          <Link key={c.ref} href={c.href} className="kx-cu" aria-current={open === c ? "page" : undefined} title={c.status}>
             <span className="kx-no">
               {c.no}
               <i className={c.tone === "ok" ? undefined : c.tone} />
@@ -134,7 +137,7 @@ export function Rail({ customers, sites, store }: { customers: readonly RailCust
 
       <nav className="kx-nav" aria-label="صفحات الغرفة">
         {NAV.map((n) => {
-          const here = n.href === "/admin" ? path === "/admin" || open !== null : path.startsWith(n.href);
+          const here = n.href === "/admin" ? path === "/admin" || path.startsWith("/admin/c/") : path.startsWith(n.href);
           return (
             <Link key={n.href} href={n.href} aria-current={here ? "page" : undefined}>
               <KxIcon name={n.icon} />

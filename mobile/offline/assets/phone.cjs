@@ -100,6 +100,7 @@ async function main() {
     DESKTOP_DATA_DIR: DATA,
     DESKTOP_CLOCK_FILE: path.join(ROOT, "clock"),
     DESKTOP_PHONE: "1",
+    DESKTOP_APP_VERSION: fs.existsSync(path.join(SITE, "..", "version")) ? fs.readFileSync(path.join(SITE, "..", "version"), "utf8").trim() : "",
   });
   require(path.join(SITE, "server.js"));
   // صفحة الدخول تفتح القاعدة وتطبّق الترحيلات: جوابها يعني أن كل شيء جاهز

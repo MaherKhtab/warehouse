@@ -1,5 +1,6 @@
 "use client";
 // مكتب الدخول: نموذج «زبون جديد»، ثم بطاقة التسليم (تظهر مرة واحدة)، ثم نسخ التطبيقات وإدارتها.
+import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import type { EditionId } from "@/core/editions";
 import type { AppLicenseOp, Term } from "@/core/services/app-licenses";
@@ -8,7 +9,7 @@ import { appLicenseOpAction, approveTrialAction, createAccessAction, newAppPassw
 import { KxIcon } from "./icons";
 
 export interface LicenseRow {
-  id: string; app: string; name: string; store: string; email: string | null; whatsapp: string | null; status: string; tone: string;
+  id: string; no: string; href: string; line: string; app: string; name: string; store: string; email: string | null; whatsapp: string | null; status: string; tone: string;
   started: boolean; suspended: boolean; device: string | null; until: string; seen: string;
   /** null: تطبيق بلا قوالب. */
   templates: boolean | null;
@@ -38,7 +39,7 @@ function messageFor(h: Handover, label: string, link: string | null): string {
   ].filter(Boolean).join("\n");
 }
 
-const TERMS = [["35", "شهر (35 يوماً)"], ["3", "3 أيام"], ["90", "ثلاثة أشهر"], ["365", "سنة"], ["forever", "دائمة"], ["custom", "مدة أخرى…"]] as const;
+const TERMS = [["35", "شهر (35 يوماً)"], ["7", "أسبوع"], ["3", "3 أيام"], ["90", "ثلاثة أشهر"], ["365", "سنة"], ["forever", "دائمة"], ["custom", "مدة أخرى…"]] as const;
 
 /** قرار المدة: عدد أيام، أو دائمة. forever=false للتجربة (تُمدَّد بالأيام فقط). */
 function TermPicker({ onChange, forever = true, first = "35" }: { onChange: (days: Term) => void; forever?: boolean; first?: string }) {
@@ -83,7 +84,8 @@ function HandoverCard({ h, label, link, onClose }: { h: Handover; label: string;
   );
 }
 
-function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handover) => void }) {
+/** alone: في صفحة الزبون نفسها، مفتوحة دائماً. */
+function LicenseItem({ l, onHandover, alone = false }: { l: LicenseRow; onHandover: (h: Handover) => void; alone?: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [sure, setSure] = useState<"delete" | "password" | null>(null);
@@ -96,11 +98,12 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
     });
   const op = (o: AppLicenseOp) => run(() => appLicenseOpAction(l.id, o));
   const trial = l.email === null;
-  const [days, setDays] = useState<Term>(trial ? 3 : 35);
+  const [days, setDays] = useState<Term>(trial ? 7 : 35);
   const [approve, setApprove] = useState<{ email: string; password: string; days: Term } | null>(null);
   return (
-    <details className="kx-item">
+    <details className="kx-item" open={alone || undefined}>
       <summary>
+        <span className="kx-tag">{l.no}</span>
         <b>{l.name}</b>
         <span className="kx-tag">{l.app}</span>
         <span className={`kx-tag ${l.tone}`}>{l.status}</span>
@@ -115,6 +118,7 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
           {l.device ? <>الجهاز: <bdi>{l.device}</bdi>، آخر اتصال {l.seen}</> : "لا جهاز مرتبط الآن"}
           {l.templates === null ? null : <><br />{l.templates ? "قوالب المهن مفتوحة له: يختار مهنته من «الإعدادات» في التطبيق، بعد أول اتصال له بالإنترنت." : "قوالب المهن مخفية عنه."}</>}
         </p>
+        {alone ? null : <p><Link className="kx-link" href={l.href}>افتح لوحة تطبيقه: ميزاته ورسالة إليه وسجله</Link></p>}
         {approve ? (
           <form className="kx-stack" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await approveTrialAction(l.id, approve); if (r.ok) setApprove(null); return r; }); }}>
             <div className="kx-access">
@@ -140,7 +144,7 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
         ) : (
           <div className="kx-picks">
             {trial ? <button type="button" className="kx-btn sm gold" disabled={pending} onClick={() => setApprove({ email: "", password: suggestPassword(), days: 35 })}>افتح له النسخة</button> : null}
-            <TermPicker onChange={setDays} forever={!trial} first={trial ? "3" : "35"} />
+            <TermPicker onChange={setDays} forever={!trial} first={trial ? "7" : "35"} />
             <button type="button" className={`kx-btn sm ${trial ? "" : "gold"}`} disabled={pending} onClick={() => run(() => renewAppAction(l.id, days))}>{trial ? "مدّد التجربة" : days === null ? "اجعلها دائمة" : l.started ? "جدّد" : "غيّر المدة"}</button>
             {trial ? null : <button type="button" className="kx-btn sm" disabled={pending} onClick={() => setSure("password")}>كلمة مرور جديدة</button>}
             <button type="button" className="kx-btn sm" disabled={pending} onClick={() => op(l.suspended ? "resume" : "suspend")}>{l.suspended ? "ألغِ الإيقاف" : "أوقفها"}</button>
@@ -151,6 +155,20 @@ function LicenseItem({ l, onHandover }: { l: LicenseRow; onHandover: (h: Handove
         {error ? <p className="kx-bad" role="alert">{error}</p> : null}
       </div>
     </details>
+  );
+}
+
+/** نسخة زبون واحد في صفحته: المدة والدخول والإيقاف. */
+export function LicenseDesk({ license }: { license: LicenseRow }) {
+  const [handover, setHandover] = useState<Handover | null>(null);
+  return (
+    <>
+      {handover ? <HandoverCard key={`${handover.email}${handover.password}`} h={handover} label={license.app} link={null} onClose={() => setHandover(null)} /> : null}
+      <section className="kx-panel" aria-label="المدة والدخول">
+        <h2>المدة والدخول</h2>
+        <LicenseItem l={license} onHandover={setHandover} alone />
+      </section>
+    </>
   );
 }
 

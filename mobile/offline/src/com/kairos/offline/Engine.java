@@ -95,13 +95,14 @@ final class Engine {
   private void run() {
     try {
       JSONObject config = new JSONObject(asset("engine.json"));
+      if (!config.getString("signer").equals(signer())) throw new Foreign();
       File site = unpack(config.getString("site"));
       // استعادة نسخة احتياطية تعيد التشغيل على البيانات الجديدة
       while (serve(config, site) == RESTART) note("restart");
       if (!"failed".equals(state)) set("failed", "توقف التطبيق فجأة. بياناتك محفوظة؛ حاول مجدداً.");
     } catch (Exception e) {
       note(String.valueOf(e));
-      set("failed", e instanceof Full ? e.getMessage() : "بياناتك محفوظة. حاول مجدداً، وإن تكرر أرسل التقرير.");
+      set("failed", e instanceof Full || e instanceof Foreign ? e.getMessage() : "بياناتك محفوظة. حاول مجدداً، وإن تكرر أرسل التقرير.");
     } finally {
       origin = null;
       synchronized (this) {
@@ -114,6 +115,57 @@ final class Engine {
     Full() {
       super("مساحة الهاتف لا تكفي. أفرغ نصف غيغابايت ثم حاول مجدداً.");
     }
+  }
+
+  /** نسخة عدّلها أحد ووقّعها بمفتاحه: قد تسرق بيانات صاحب المحل أو تتجاوز التفعيل. */
+  private static final class Foreign extends IOException {
+    Foreign() {
+      super("هذه نسخة معدّلة من التطبيق وليست من كايروس. احذفها واطلب النسخة الأصلية من كايروس. بياناتك تبقى إن حفظت نسخة احتياطية.");
+    }
+  }
+
+  /** بصمة شهادة من وقّع هذه النسخة. */
+  @SuppressLint("PackageManagerGetSignatures")
+  @SuppressWarnings("deprecation")
+  private String signer() throws Exception {
+    android.content.pm.PackageManager pm = app.getPackageManager();
+    android.content.pm.Signature[] s = Build.VERSION.SDK_INT >= 28
+        ? pm.getPackageInfo(app.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.getApkContentsSigners()
+        : pm.getPackageInfo(app.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+    return s != null && s.length == 1 ? sha256(s[0].toByteArray()) : "";
+  }
+
+  private static String sha256(byte[] bytes) throws Exception {
+    StringBuilder hex = new StringBuilder();
+    for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+    return hex.toString();
+  }
+
+  /** هوية عتاد الهاتف (وحدة حماية المحتوى): تبقى بعد إعادة ضبط المصنع وفي «المساحة الثانية». فارغة حيث لا توجد. */
+  private String hardware() {
+    android.media.MediaDrm drm = null;
+    try {
+      drm = new android.media.MediaDrm(new java.util.UUID(0xEDEF8BA979D64ACEL, 0xA3C827DCD51D21EDL));
+      byte[] id = drm.getPropertyByteArray(android.media.MediaDrm.PROPERTY_DEVICE_UNIQUE_ID);
+      if (id == null || id.length < 8) return "";
+      byte[] salt = "kairos-hardware:".getBytes(StandardCharsets.UTF_8);
+      byte[] all = java.util.Arrays.copyOf(salt, salt.length + id.length);
+      System.arraycopy(id, 0, all, salt.length, id.length);
+      return sha256(all);
+    } catch (Exception | LinkageError e) {
+      note("no hardware id");
+      return "";
+    } finally {
+      if (drm != null) {
+        if (Build.VERSION.SDK_INT >= 28) drm.close();
+        else release(drm);
+      }
+    }
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void release(android.media.MediaDrm drm) {
+    drm.release();
   }
 
   private String asset(String name) throws IOException {
@@ -174,16 +226,14 @@ final class Engine {
   private String device() throws Exception {
     String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
     if (id == null || id.length() < 8) throw new IOException("no device id");
-    StringBuilder hex = new StringBuilder();
-    for (byte b : MessageDigest.getInstance("SHA-256").digest(("kairos-android:" + id).getBytes(StandardCharsets.UTF_8))) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
-    return hex.toString();
+    return sha256(("kairos-android:" + id).getBytes(StandardCharsets.UTF_8));
   }
 
   private int serve(JSONObject config, File site) throws Exception {
     String libs = app.getApplicationInfo().nativeLibraryDir;
     File root = app.getFilesDir();
     File openssl = new File(site, "openssl.cnf");
-    ProcessBuilder b = new ProcessBuilder(libs + "/libnode.so", "--max-old-space-size=384", new File(site, "phone.cjs").getPath());
+    ProcessBuilder b = new ProcessBuilder(libs + "/libnode.so", "--max-old-space-size=384", "--disable-sigusr1", new File(site, "phone.cjs").getPath());
     b.directory(new File(site, "site"));
     b.redirectErrorStream(true);
     Map<String, String> env = b.environment();
@@ -198,7 +248,9 @@ final class Engine {
     env.put("KAIROS_ROOT", root.getPath());
     env.put("KAIROS_SITE", new File(site, "site").getPath());
     env.put("KAIROS_PORT", String.valueOf(config.getInt("port")));
+    env.remove("NODE_OPTIONS");
     env.put("DESKTOP_DEVICE_ID", device());
+    env.put("DESKTOP_HARDWARE_ID", hardware());
     env.put("DESKTOP_DEVICE_NAME", Build.MANUFACTURER + " " + Build.MODEL);
     env.put("DESKTOP_SERVER", config.getString("server"));
     env.put("DESKTOP_PUBLIC_KEY", config.getString("publicKey"));

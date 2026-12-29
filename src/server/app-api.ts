@@ -1,13 +1,16 @@
 // واجهة تطبيقات سطح المكتب على الخادم: قراءة الطلب، حد المحاولات، وتوقيع الشهادة. تستعملها ‎/api/app/activate و‎/api/app/refresh.
 import { DESKTOP } from "@/core/edition";
 import { encodeAppCertificate } from "@/core/license/app-certificate";
-import { APP_REFUSAL_TEXT, type AppGrant } from "@/core/services/app-licenses";
+import { APP_REFUSAL_TEXT, type AppClient, type AppGrant } from "@/core/services/app-licenses";
 import type { Database } from "@/core/db/types";
 import { getRuntime } from "./db";
 import { signSegment } from "./license-signer";
 
 const HEADERS = { "cache-control": "private, no-store" } as const;
 const MAX_BODY = 8_000;
+
+/** إصدار التطبيق ونوع جهازه وما وصله. تطبيق أقدم لا يرسلها. */
+export const clientOf = (field: (key: string) => string): AppClient => ({ version: field("version"), platform: field("platform"), applied: Number.parseInt(field("applied"), 10) || 0, hardware: field("hardware") });
 
 export const isDevice = (v: string) => /^[a-f0-9]{64}$/.test(v);
 export const refuse = (status: number, message: string) => Response.json({ status: "refused", message }, { status, headers: HEADERS });
@@ -36,6 +39,8 @@ export function grantResponse(grant: AppGrant): Response {
       serverTime: grant.cert.issuedAt,
       support: (process.env.SUPPORT_WHATSAPP ?? "").replace(/\D/g, "") || null,
       // بعد نقل الموقع إلى عنوان جديد: التطبيقات المثبتة تنتقل إليه عند أول تجديد
+      // ميزات هذا التطبيق ورسالته من غرفة التحكم
+      control: grant.control,
       server: process.env.APP_LICENSE_SERVER?.trim() || null,
     },
     { headers: HEADERS },
@@ -47,9 +52,13 @@ const WINDOW_MS = 15 * 60_000;
 const tries = new Map<string, { count: number; until: number }>();
 export function tooManyTries(request: Request, email: string, now = Date.now()): boolean {
   for (const [k, t] of tries) if (t.until <= now) tries.delete(k);
-  const key = `${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? ""}|${email}`;
-  const t = tries.get(key) ?? { count: 0, until: now + WINDOW_MS };
-  t.count += 1;
-  tries.set(key, t);
-  return t.count > 10;
+  const count = (key: string) => {
+    const t = tries.get(key) ?? { count: 0, until: now + WINDOW_MS };
+    t.count += 1;
+    tries.set(key, t);
+    return t.count;
+  };
+  // العنوان يكتبه المرسل فلا يُعتمد عليه وحده: للبريد نفسه حد عام من كل العناوين
+  const here = count(`${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? ""}|${email}`) > 10;
+  return count(`*|${email}`) > (email === "trial" ? 200 : 40) || here;
 }

@@ -2,10 +2,24 @@
 // الحالة من قاعدة البيانات (app.trial_state)؛ لا يظهر لمتجر مفعّل دائماً أو حين يُلغي المالك فرض التجربة.
 import { getTrialState } from "@/core/services/trial";
 import { getStoreContext, getTrialLock } from "@/server/auth/session";
+import { DESKTOP } from "@/core/edition";
+import { AppNotice } from "./AppNotice";
 import { Icon } from "./icons";
 import { ViewingBanner } from "./ViewingBanner";
 
+/** رسالة كايروس لهذا التطبيق، من غرفة التحكم. */
+async function Notice() {
+  if (!DESKTOP) return null;
+  const { desktopState } = await import("@/server/desktop");
+  const { notice } = await desktopState();
+  return notice ? <AppNotice text={notice.text} at={notice.at} /> : null;
+}
+
 export async function TrialBanner() {
+  return <><Notice /><Trial /></>;
+}
+
+async function Trial() {
   const ctx = await getStoreContext();
   if (ctx?.viewing) return <ViewingBanner store={ctx.tenant.name} />;
   if (!ctx || (await getTrialLock())) return null; // المقفل يرى شاشة الإغلاق بدلاً من الشريط

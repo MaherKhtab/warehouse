@@ -1,7 +1,7 @@
 // أدوات SDK مباشرة (بلا Gradle ولا تنزيل): من مجلد فيه AndroidManifest.xml وres وassets وsrc إلى APK موقّع.
 // مفتاح التوقيع mobile/keys يُنشأ أول مرة ولا يُرفع إلى git. احفظ نسخة منه: بلا هذا المفتاح لا يُحدَّث التطبيق المثبت على الهواتف.
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,16 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SDK = process.env.ANDROID_HOME ?? path.join(process.env.LOCALAPPDATA ?? "", "Android", "Sdk");
 const newest = (dir) => path.join(dir, readdirSync(dir).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1));
+
+/** بصمة شهادة التوقيع (SHA-256)، ليتأكد التطبيق أن من وقّعه هو كايروس. */
+export function signerDigest() {
+  const JAVA = [process.env.JAVA_HOME, "C:/Program Files/Android/Android Studio/jbr"].find((d) => d && existsSync(path.join(d, "bin")));
+  const keys = path.join(HERE, "keys");
+  if (!JAVA || !existsSync(path.join(keys, "kairos.jks"))) throw new Error("مفتاح التوقيع mobile/keys غير موجود. استعد نسخته قبل البناء.");
+  const r = spawnSync(path.join(JAVA, "bin", "keytool.exe"), ["-exportcert", "-keystore", path.join(keys, "kairos.jks"), "-storepass:file", path.join(keys, "password.txt"), "-alias", "kairos"]);
+  if (r.status !== 0) throw new Error("keytool failed");
+  return createHash("sha256").update(r.stdout).digest("hex");
+}
 
 /**
  * @param {{ dir: string, out: string, version: string, code: number, rClass?: string, store?: string[], libs?: string }} app

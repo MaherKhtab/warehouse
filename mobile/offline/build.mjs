@@ -6,11 +6,11 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildApk } from "../apk.mjs";
+import { buildApk, signerDigest } from "../apk.mjs";
 import { buildEngine } from "./engine.mjs";
 
-const VERSION = "1.0.7";
-const CODE = 8; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
+const VERSION = "1.0.9";
+const CODE = 10; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 const APPS = {
@@ -49,6 +49,7 @@ for (const f of ["server.js", path.join(next, "required-server-files.json")]) {
 }
 writeFileSync(path.join(pack, "cert.pem"), cert);
 writeFileSync(path.join(pack, "openssl.cnf"), "");
+writeFileSync(path.join(pack, "version"), VERSION);
 cpSync(path.join(HERE, "assets", "phone.cjs"), path.join(pack, "phone.cjs"));
 
 const app = path.join(build, "app");
@@ -64,6 +65,6 @@ const jar = path.join([process.env.JAVA_HOME, "C:/Program Files/Android/Android 
 const r = spawnSync(jar, ["-cfM", zip, "-C", pack, "."], { stdio: "inherit" });
 if (r.status !== 0) throw new Error("jar failed");
 const digest = createHash("sha256").update(readFileSync(zip)).digest("hex").slice(0, 16);
-writeFileSync(path.join(app, "assets", "engine.json"), JSON.stringify({ site: digest, port: config.port, server: config.server, publicKey: config.publicKey }));
+writeFileSync(path.join(app, "assets", "engine.json"), JSON.stringify({ site: digest, port: config.port, server: config.server, publicKey: config.publicKey, signer: signerDigest() }));
 
 buildApk({ dir: app, out: path.join(ROOT, "mobile", "dist", `${spec.file}-${VERSION}.apk`), version: VERSION, code: CODE, rClass: "com.kairos.offline", store: ["zip"], libs: path.join(build, "engine") });

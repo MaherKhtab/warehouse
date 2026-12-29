@@ -6,6 +6,7 @@ import { DomainError } from "@/core/db/errors";
 import type { Database, SqlClient } from "@/core/db/types";
 import { DESKTOP, EDITION } from "@/core/edition";
 import { APP_CLOCK_SKEW_MS, evaluateAppLicense, type AppLicenseRecord, type AppVerdict } from "@/core/license/app-certificate";
+import { parseControl, type AppControl } from "@/core/license/app-control";
 import { hashNewPassword, insertStoreTx, insertUserTx } from "@/core/services/accounts";
 import { getRuntime } from "./db";
 import { readClockMark, writeClockMark } from "./desktop-clock";
@@ -57,6 +58,16 @@ async function enforce(tx: SqlClient, record: AppLicenseRecord | null): Promise<
   return verdict;
 }
 
+/** ميزات التطبيق كما قررتها غرفة التحكم. قائمة كاملة: ما لم يُذكر يعود إلى افتراضيه. */
+async function applyControl(tx: SqlClient, control: AppControl | null | undefined): Promise<void> {
+  if (!control) return;
+  await tx.query("DELETE FROM tenant_features");
+  await tx.query(
+    "INSERT INTO tenant_features (tenant_id, feature, enabled) SELECT t.id, f.key, f.value::boolean FROM tenants t, jsonb_each_text($1::jsonb) f",
+    [JSON.stringify(control.features)],
+  );
+}
+
 /** يُستدعى عند فتح قاعدة الجهاز: يفرض الحالة فوراً، ثم يعيد الفحص كل دقائق ويجدد حين يوجد إنترنت. */
 export async function startDesktop(admin: Database): Promise<void> {
   await admin.transaction(async (tx) => enforce(tx, await read(tx)));
@@ -67,7 +78,7 @@ export async function startDesktop(admin: Database): Promise<void> {
   setInterval(() => void admin.transaction(async (tx) => enforce(tx, await read(tx))).catch(() => undefined), TICK_MS).unref();
 }
 
-export async function desktopState(): Promise<{ verdict: AppVerdict; support: string | null; message: string | null }> {
+export async function desktopState(): Promise<{ verdict: AppVerdict; support: string | null; message: string | null; notice: AppControl["notice"] }> {
   await connection(); // حالة هذا الجهاز وقت الطلب، لا وقت البناء
   const { admin } = await getRuntime();
   const record = await admin!.transaction(read);
@@ -78,7 +89,7 @@ export async function desktopState(): Promise<{ verdict: AppVerdict; support: st
     const seen = readClockMark();
     if (now - seen > (verdict.ok ? 30_000 : 0)) writeClockMark(now);
   }
-  return { verdict, support: record?.support ?? null, message: record?.revoked ?? null };
+  return { verdict, support: record?.support ?? null, message: record?.revoked ?? null, notice: record?.control?.notice ?? null };
 }
 
 /** قوالب المهن مفتوحة لهذه النسخة؟ من الشهادة الموقّعة وحدها. */
@@ -90,7 +101,7 @@ export async function templatesOpen(): Promise<boolean> {
 
 // ── الاتصال بخادم كايروس ──
 
-interface Granted { status: "granted"; token: string; serverTime: number; support: string | null; server: string | null }
+interface Granted { control?: unknown; status: "granted"; token: string; serverTime: number; support: string | null; server: string | null }
 type Reply = Granted | { status: "refused"; code: number; message: string } | { status: "offline" };
 
 async function ask(path: string, body: Record<string, string>, server: string | null): Promise<Reply> {
@@ -101,7 +112,7 @@ async function ask(path: string, body: Record<string, string>, server: string | 
       const res = await fetch(`${base}${path}`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, version: process.env.DESKTOP_APP_VERSION ?? "", platform: process.env.DESKTOP_PHONE === "1" ? "android" : "windows", hardware: process.env.DESKTOP_HARDWARE_ID ?? "" }),
         signal: AbortSignal.timeout(Math.max(1_000, until - Date.now())),
       });
       // رد ليس من تطبيقنا (صفحة إيقاظ الاستضافة، بوابة واي فاي): نعيد المحاولة حتى المهلة
@@ -119,12 +130,12 @@ async function ask(path: string, body: Record<string, string>, server: string | 
 
 const CLOCK = "ساعة هذا الجهاز غير صحيحة. اضبط التاريخ والوقت والمنطقة الزمنية ثم حاول مجدداً.";
 
-function recordFrom(g: Granted): AppLicenseRecord {
+function recordFrom(g: Granted, old: AppLicenseRecord | null): AppLicenseRecord {
   if (Math.abs(Date.now() - g.serverTime) > APP_CLOCK_SKEW_MS) {
     throw new DomainError("VALIDATION", CLOCK);
   }
   writeClockMark(Date.now()); // وقت مؤكد من الخادم: يمحو علامة ساعة كانت متقدمة
-  return { token: g.token, lastSeen: Date.now(), revoked: null, support: g.support, server: g.server };
+  return { token: g.token, lastSeen: Date.now(), revoked: null, support: g.support, server: g.server, control: parseControl(g.control) ?? old?.control ?? null };
 }
 
 const OFFLINE = "تعذر الوصول إلى كايروس. تأكد من اتصال الجهاز بالإنترنت ثم حاول مجدداً.";
@@ -133,7 +144,7 @@ const OFFLINE = "تعذر الوصول إلى كايروس. تأكد من اتص
 export async function refreshLicense(admin: Database): Promise<string | null> {
   const record = await admin.transaction(read);
   if (!record) return "النسخة غير مفعّلة";
-  const reply = await ask("/api/app/refresh", { token: record.token }, record.server);
+  const reply = await ask("/api/app/refresh", { token: record.token, applied: String(record.control?.rev ?? 0) }, record.server);
   if (reply.status === "offline") return OFFLINE;
   // 403 وحدها قرار من كايروس بالإيقاف؛ أي خطأ آخر لا يوقف نسخة تعمل
   if (reply.status === "refused" && reply.code !== 403) return reply.message;
@@ -147,11 +158,16 @@ export async function refreshLicense(admin: Database): Promise<string | null> {
     });
     return CLOCK;
   }
-  const next = reply.status === "granted" ? recordFrom(reply) : { ...record, revoked: reply.message };
+  const next = reply.status === "granted" ? recordFrom(reply, record) : { ...record, revoked: reply.message };
   await admin.transaction(async (tx) => {
     await write(tx, next);
-    await enforce(tx, next);
+    // قبل التطبيق وبعده: متجر مقفل لا يقبل الكتابة، ومتجر انفتح الآن يأخذ ميزاته
+    if ((await enforce(tx, next)).ok) await applyControl(tx, next.control);
   });
+  // وصل تغيير جديد: اتصال ثانٍ قصير يخبر غرفة التحكم أنه وصل
+  if (!next.revoked && (next.control?.rev ?? 0) > (record.control?.rev ?? 0)) {
+    await ask("/api/app/refresh", { token: next.token, applied: String(next.control?.rev ?? 0) }, next.server).catch(() => undefined);
+  }
   return next.revoked;
 }
 
@@ -195,7 +211,7 @@ async function open_(path: string, body: Record<string, string>, password: strin
   const reply = await ask(path, { ...body, app: EDITION.id, device: device(), deviceName: process.env.DESKTOP_DEVICE_NAME ?? "" }, old?.server ?? null);
   if (reply.status === "offline") return { ok: false, message: OFFLINE };
   if (reply.status === "refused") return { ok: false, message: reply.message };
-  const record = recordFrom(reply);
+  const record = recordFrom(reply, old);
   const passwordHash = await hashNewPassword(password);
   return admin.transaction(async (tx) => {
     const verdict = await evaluateAppLicense(record, expected(), Date.now());
@@ -214,7 +230,7 @@ async function open_(path: string, body: Record<string, string>, password: strin
       tenantId = await insertStoreTx(tx, { userId, name: cert.store, section: EDITION.id });
     }
     await write(tx, record);
-    await enforce(tx, record);
+    if ((await enforce(tx, record)).ok) await applyControl(tx, record.control);
     // تجربة هذا الجهاز انتهت من قبل (ثُبّت البرنامج من جديد): الموعد القديم نفسه، والشاشة التالية تشرح
     return { ok: true as const, email, tenantId: tenantId! };
   });

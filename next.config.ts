@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   ...(desktop
     ? { output: "standalone" as const, experimental: { isrFlushToDisk: false }, outputFileTracingIncludes: { "/*": ["./db/migrations/*.sql", "./node_modules/@electric-sql/pglite/dist/**"] },
         // بيانات هذا الجهاز وأسراره لا تُحزَم أبداً مع التطبيق
-        outputFileTracingExcludes: { "/*": ["./.data/**", "./.env*", "./desktop/**", "./.next/**", "./.next-homeware/**", "./.next-accounting/**"] } }
+        outputFileTracingExcludes: { "/*": ["./.data/**", "./.env*", "./desktop/**", "./mobile/**", "./test/**", "./.next/**", "./.next-homeware/**", "./.next-accounting/**"] } }
     : {}),
   // الصفحة المفتوحة تعلن نسختها مع كل طلب: الموزّع يعرف قسمها (scripts/sections.mjs)، والنسخة القديمة تُحدَّث بعد كل نشر.
   deploymentId: `${edition || "warehouse"}-${(process.env.RENDER_GIT_COMMIT ?? "local").slice(0, 12)}`,
