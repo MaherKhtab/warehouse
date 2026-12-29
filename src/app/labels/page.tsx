@@ -20,7 +20,8 @@ import { LabelPicker } from "@/components/labels/LabelPicker";
 import { PrintButton } from "@/components/labels/PrintButton";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
-import { requireStore } from "@/server/auth/session";
+import { FeatureLocked } from "@/components/wms/common";
+import { getFeatures, requireStore } from "@/server/auth/session";
 import { renderBarcodeSvg } from "@/server/barcode-svg";
 import { btn } from "@/components/ui/styles";
 
@@ -79,6 +80,7 @@ function LabelCard({ label, svg }: { label: LabelContent; svg: string | null }) 
 
 async function LabelsContent({ searchParams }: { searchParams: Promise<Params> }) {
   const ctx = await requireStore();
+  if (!(await getFeatures()).has("labels")) return <FeatureLocked feature="labels" />;
   const sp = await searchParams;
   const [variants, locations] = await Promise.all([listLabelVariants(ctx.db, ctx.tenant.id), listLocations(ctx.db, ctx.tenant.id)]);
   const physical = locations.filter((l) => !l.isVirtual);

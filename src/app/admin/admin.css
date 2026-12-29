@@ -422,6 +422,7 @@ main > .kx { animation: none; }
 .kx-creds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1.4rem; align-items: baseline; }
 .kx-creds dt { color: var(--kx-ink4); font-size: 0.875rem; }
 .kx-creds dd { justify-self: start; font-family: ui-monospace, Consolas, monospace; font-size: 1.1875rem; font-weight: 600; color: var(--kx-gold2); overflow-wrap: anywhere; user-select: all; }
+.kx-creds.words dd { font-family: inherit; font-size: 1rem; }
 
 /* ═══════════════ الشاشات الأضيق ═══════════════ */
 @media (max-width: 1180px) {
