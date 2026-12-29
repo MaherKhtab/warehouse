@@ -98,6 +98,7 @@ async function main() {
     BETTER_AUTH_SECRET: secret("session"),
     BETTER_AUTH_URL: origin,
     DESKTOP_DATA_DIR: DATA,
+    DESKTOP_CLOCK_FILE: path.join(ROOT, "clock"),
     DESKTOP_PHONE: "1",
   });
   require(path.join(SITE, "server.js"));

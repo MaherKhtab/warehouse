@@ -8,6 +8,7 @@ import { EDITION } from "@/core/edition";
 import { APP_CLOCK_SKEW_MS, evaluateAppLicense, type AppLicenseRecord, type AppVerdict } from "@/core/license/app-certificate";
 import { hashNewPassword, insertStoreTx, insertUserTx } from "@/core/services/accounts";
 import { getRuntime } from "./db";
+import { readClockMark, writeClockMark } from "./desktop-clock";
 import { lanEnabled, open } from "./desktop-lan";
 
 const KEY = "desktop_license";
@@ -31,11 +32,18 @@ async function write(tx: SqlClient, record: AppLicenseRecord): Promise<void> {
   await tx.query("INSERT INTO platform_settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [KEY, JSON.stringify(record)]);
 }
 
+/** القرار الآن: الشهادة، وأعلى وقت شوهد في القاعدة وخارجها. */
+const decide = (record: AppLicenseRecord | null, now: number): Promise<AppVerdict> =>
+  evaluateAppLicense(record && { ...record, lastSeen: Math.max(record.lastSeen, readClockMark()) }, expected(), now);
+
 /** يقيّم الشهادة ويطبّق النتيجة على متجر الجهاز. */
 async function enforce(tx: SqlClient, record: AppLicenseRecord | null): Promise<AppVerdict> {
   const now = Date.now();
-  const verdict = await evaluateAppLicense(record, expected(), now);
-  if (record && (verdict.ok || verdict.reason === "expired") && now > record.lastSeen) await write(tx, { ...record, lastSeen: now });
+  const verdict = await decide(record, now);
+  if (record && (verdict.ok || verdict.reason === "expired") && now > record.lastSeen) {
+    await write(tx, { ...record, lastSeen: now });
+    writeClockMark(now);
+  }
   const cert = verdict.cert;
   if (cert && (verdict.ok || verdict.reason === "expired")) {
     const end = new Date(cert.expiresAt).toISOString();
@@ -63,7 +71,14 @@ export async function desktopState(): Promise<{ verdict: AppVerdict; support: st
   await connection(); // حالة هذا الجهاز وقت الطلب، لا وقت البناء
   const { admin } = await getRuntime();
   const record = await admin!.transaction(read);
-  return { verdict: await evaluateAppLicense(record, expected(), Date.now()), support: record?.support ?? null, message: record?.revoked ?? null };
+  const now = Date.now();
+  const verdict = await decide(record, now);
+  // ما ظهر منتهياً يبقى منتهياً ولو رجعت الساعة بعد ثانية، والوقت يُسجَّل مع الاستعمال لا كل خمس دقائق فقط
+  if (verdict.ok || verdict.reason === "expired") {
+    const seen = readClockMark();
+    if (now - seen > (verdict.ok ? 30_000 : 0)) writeClockMark(now);
+  }
+  return { verdict, support: record?.support ?? null, message: record?.revoked ?? null };
 }
 
 // ── الاتصال بخادم كايروس ──
@@ -95,10 +110,13 @@ async function ask(path: string, body: Record<string, string>, server: string | 
   }
 }
 
+const CLOCK = "ساعة هذا الجهاز غير صحيحة. اضبط التاريخ والوقت والمنطقة الزمنية ثم حاول مجدداً.";
+
 function recordFrom(g: Granted): AppLicenseRecord {
   if (Math.abs(Date.now() - g.serverTime) > APP_CLOCK_SKEW_MS) {
-    throw new DomainError("VALIDATION", "ساعة هذا الجهاز غير صحيحة. اضبط التاريخ والوقت والمنطقة الزمنية ثم حاول مجدداً.");
+    throw new DomainError("VALIDATION", CLOCK);
   }
+  writeClockMark(Date.now()); // وقت مؤكد من الخادم: يمحو علامة ساعة كانت متقدمة
   return { token: g.token, lastSeen: Date.now(), revoked: null, support: g.support, server: g.server };
 }
 
@@ -112,6 +130,16 @@ export async function refreshLicense(admin: Database): Promise<string | null> {
   if (reply.status === "offline") return OFFLINE;
   // 403 وحدها قرار من كايروس بالإيقاف؛ أي خطأ آخر لا يوقف نسخة تعمل
   if (reply.status === "refused" && reply.code !== 403) return reply.message;
+  // ساعة الجهاز متأخرة عن ساعة كايروس: يُحفظ الوقت الحقيقي فيُقفل حتى تُضبط، ولا تطول المدة بإرجاعها
+  if (reply.status === "granted" && Date.now() < reply.serverTime - APP_CLOCK_SKEW_MS) {
+    const behind = { ...record, lastSeen: Math.max(record.lastSeen, reply.serverTime) };
+    writeClockMark(behind.lastSeen);
+    await admin.transaction(async (tx) => {
+      await write(tx, behind);
+      await enforce(tx, behind);
+    });
+    return CLOCK;
+  }
   const next = reply.status === "granted" ? recordFrom(reply) : { ...record, revoked: reply.message };
   await admin.transaction(async (tx) => {
     await write(tx, next);
@@ -132,7 +160,7 @@ export async function resumeTrial(password: string): Promise<{ email: string; te
   const { admin } = await getRuntime();
   const passwordHash = await hashNewPassword(password);
   return admin!.transaction(async (tx) => {
-    const verdict = await evaluateAppLicense(await read(tx), expected(), Date.now());
+    const verdict = await decide(await read(tx), Date.now());
     if (!verdict.ok || verdict.cert.email !== "") return null;
     const { rows } = await tx.query<{ id: string; tenant_id: string }>(`SELECT u.id, m.tenant_id FROM auth."user" u JOIN memberships m ON m.user_id = u.id WHERE u.email = $1`, [TRIAL_EMAIL]);
     if (!rows[0]) return null;

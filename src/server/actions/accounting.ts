@@ -289,7 +289,7 @@ export async function createCashAccountAction(_prev: ActionState, fd: FormData):
 export async function cashTransferAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const ctx = await requireFeature("accounting", "manager");
-    const e = await postCashTransfer(ctx.db, ctx.tenant.id, {
+    await postCashTransfer(ctx.db, ctx.tenant.id, {
       date: optionalText(fd, "date"),
       fromAccountId: text(fd, "fromAccountId"),
       toAccountId: text(fd, "toAccountId"),

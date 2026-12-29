@@ -9,6 +9,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { DESKTOP } from "@/core/edition";
 import { DomainError } from "@/core/db/errors";
 import { memberDatabase, viewerDatabase } from "@/core/db/tenant-context";
 import type { Database } from "@/core/db/types";
@@ -85,6 +86,8 @@ export async function requireStore(minRole: MemberRole = "staff"): Promise<Store
   await requireUser();
   const ctx = await getStoreContext();
   if (!ctx) redirect("/stores");
+  // بعد انتهاء المدة لا صفحة ولا عملية، ولو كان الغلاف مفتوحاً في المتصفح من قبل
+  if (await getTrialLock()) redirect("/locked");
   if (!hasRole(ctx.role, minRole)) {
     throw new DomainError("FORBIDDEN_ROLE", "صلاحياتك في هذا المتجر لا تسمح بهذه العملية");
   }
@@ -127,6 +130,12 @@ export type StoreLockReason = "trial" | "suspended" | "expired";
 export const getTrialLock = cache(async (): Promise<{ tenantName: string; reason: StoreLockReason } | null> => {
   const ctx = await getStoreContext();
   if (!ctx || (await isPlatformAdmin())) return null;
+  if (DESKTOP) {
+    // على جهاز الزبون: الشهادة والساعة تُفحصان مع كل طلب، لا بما كُتب في القاعدة آخر مرة
+    const { desktopState } = await import("../desktop");
+    const { verdict } = await desktopState();
+    if (!verdict.ok) return { tenantName: ctx.tenant.name, reason: verdict.reason === "expired" ? "expired" : "suspended" };
+  }
   const license = await getLicenseState(ctx.db, ctx.tenant.id);
   if (license && !license.active) {
     return { tenantName: ctx.tenant.name, reason: license.status === "suspended" ? "suspended" : "expired" };

@@ -289,6 +289,8 @@ export function PosTerminal({
         playCue("success");
         setOutcome({ tone: "ok", text: "تم البيع", receipt, message: receipt && whatsappLink(customer?.phone, receiptText(receipt)) });
         finish();
+      } else if (entry && entry.status !== "failed" && entry.lastError?.code === "SUBSCRIPTION_INACTIVE") {
+        window.location.reload(); // انتهت المدة: شاشة القفل تشرح، والبيع محفوظ على الجهاز ويُسجَّل بعد التجديد
       } else if (entry && entry.status !== "failed") {
         playCue("queued");
         setOutcome({ tone: "queued", text: "حُفظ البيع على هذا الجهاز، ويُرسل وحده ما إن يجيب الخادم. أكمل عملك.", key: entry.idempotencyKey });

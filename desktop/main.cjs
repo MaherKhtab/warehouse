@@ -124,6 +124,8 @@ async function startServer() {
       BETTER_AUTH_URL: origin,
       BETTER_AUTH_TRUSTED_ORIGINS: "",
       DESKTOP_DATA_DIR: DATA,
+      // خارج مجلد البيانات عمداً (src/server/desktop-clock.ts)
+      DESKTOP_CLOCK_FILE: path.join(process.env.LOCALAPPDATA || app.getPath("appData"), "Kairos", `${config.dataDir}.clock`),
       DESKTOP_DEVICE_ID: deviceId,
       DESKTOP_DEVICE_NAME: os.hostname(),
       DESKTOP_SERVER: config.server,
