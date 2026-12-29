@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EDITION, visibleSectors } from "@/core/edition";
+import { EDITION, PLAIN, visibleSectors } from "@/core/edition";
 import { PRESETS, isSectorId } from "@/core/presets";
 import { listTemplates } from "@/core/services/catalog";
 import { getTenantCustomization } from "@/core/services/customization";
@@ -57,7 +57,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
         ) : (
           <>
             <p className="text-xs text-ink-500">
-              {count(templates.length, "item")} · {count(templates.reduce((n, t) => n + t.variantCount, 0), "variant")}{q ? ` · نتائج «${q}»` : ""}
+              {count(templates.length, "item")}{PLAIN ? "" : ` · ${count(templates.reduce((n, t) => n + t.variantCount, 0), "variant")}`}{q ? ` · نتائج «${q}»` : ""}
             </p>
             <ul className="-mx-5 divide-y divide-ink-900/5 border-t border-ink-900/5">
               {templates.map((t) => {
@@ -94,7 +94,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
         )}
       </Card>
       {canManage ? (
-        <Card title="صنف جديد" icon="plus" description="بعد الإنشاء تضيف نسخه (عبوة، مقاس، لون) وباركوداتها" className="lg:sticky lg:top-20 lg:self-start">
+        <Card title="صنف جديد" icon="plus" description={PLAIN ? undefined : "بعد الإنشاء تضيف نسخه (عبوة، مقاس، لون) وباركوداتها"} className="lg:sticky lg:top-20 lg:self-start">
           <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} customization={customization} fx={fx} />
         </Card>
       ) : null}
@@ -120,8 +120,8 @@ export default function CatalogPage({ searchParams }: { searchParams: Promise<{ 
     <div className="space-y-6">
       <PageHeader
         icon="catalog"
-        title="الكتالوج"
-        description="الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب."
+        title={PLAIN ? "الأصناف" : "الكتالوج"}
+        description={PLAIN ? undefined : "الأصناف ونسخها: لكل نسخة رمز وباركود وسعر وحد إعادة طلب."}
         actions={
           <Link href="/catalog/import" className={btn("secondary", "sm")}>
             <Icon name="download" className="size-4" />
@@ -132,9 +132,11 @@ export default function CatalogPage({ searchParams }: { searchParams: Promise<{ 
       <Suspense fallback={null}>
         <SimpleGuide page="catalog" />
       </Suspense>
-      <Suspense fallback={null}>
-        <FxRateBar />
-      </Suspense>
+      {PLAIN ? null : (
+        <Suspense fallback={null}>
+          <FxRateBar />
+        </Suspense>
+      )}
       <Suspense fallback={<Loading />}>
         <CatalogContent searchParams={searchParams} />
       </Suspense>

@@ -26,6 +26,9 @@ export function inThisSection(section: EditionId, combined = COMBINED, current: 
   return !combined || section === current;
 }
 
+/** «كايروس للمحاسبة»: واجهة لصاحب محل لا لمحاسب. الأساسي ظاهر، والباقي مطوي أو في المستوى المتقدم. */
+export const PLAIN = EDITION.id === "accounting";
+
 /** كلمات المكان للإصدار الجاري (مستودع / متجر). */
 export const TERMS = EDITION.terms;
 

@@ -1,3 +1,5 @@
+import { DESKTOP, PLAIN } from "@/core/edition";
+import { More } from "@/components/ui/More";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { COMMON_CURRENCIES } from "@/core/accounting/currency";
@@ -25,48 +27,8 @@ async function SettingsContent() {
     ? COMMON_CURRENCIES
     : [{ code: settings.baseCurrency, name: settings.baseCurrency }, ...COMMON_CURRENCIES];
 
-  return (
-    <div className="space-y-6">
-      <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/settings" />
-      <Card
-        title="وضع الكاشير"
-        icon="cart"
-        description="يسمح للموظف ببيع البضاعة من «نقطة البيع» وقبض المبالغ من العملاء فقط — بلا مشتريات ولا مرتجعات ولا مصروفات ولا تقارير مالية."
-        action={
-          <ActionButton
-            action={setCashierModeAction}
-            fields={{ on: settings.cashierStaff ? "0" : "1" }}
-            label={settings.cashierStaff ? "إيقاف وضع الكاشير" : "تفعيل وضع الكاشير"}
-            variant={settings.cashierStaff ? "ghost" : "primary"}
-          />
-        }
-      >
-        <p className="text-sm text-ink-600">
-          الحالة: <Badge tone={settings.cashierStaff ? "emerald" : "neutral"}>{settings.cashierStaff ? "مفعّل — الموظفون يبيعون ويقبضون" : "متوقف — البيع للمدير والمالك"}</Badge>
-        </p>
-      </Card>
-      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
-        <Card title="الإعدادات العامة" icon="setup">
-          <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="مستوى الواجهة" hint="بسيط: فواتير وقبض ودفع وكشوف. متوسط: + الحسابات وميزان المراجعة. متقدم: + القيود والإقفال">
-                <select name="uiLevel" defaultValue={settings.uiLevel} className={inputClass}>
-                  {UI_LEVELS.map((l) => (
-                    <option key={l} value={l}>
-                      {UI_LEVEL_LABELS[l]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="العملة الأساسية" hint="تُثبَّت بعد أول فاتورة أو قيد يدوي">
-                <select name="baseCurrency" defaultValue={settings.baseCurrency} className={inputClass}>
-                  {currencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
-              </Field>
+  const rare = (
+    <>
               <Field label="المنطقة الزمنية" hint="تحدد يوم قيد كل حركة">
                 <input name="timezone" defaultValue={settings.timezone} className={`${inputClass} ltr-value`} />
               </Field>
@@ -79,11 +41,9 @@ async function SettingsContent() {
                   ))}
                 </select>
               </Field>
-            </div>
-            {!settings.activatedAt ? <input type="hidden" name="activate" value="1" /> : null}
-          </ActionForm>
-        </Card>
-
+    </>
+  );
+  const taxCard = (
         <Card title="الضرائب" icon="percent" description="النسبة ثابتة بعد الإنشاء (الفواتير تحفظ لقطة منها)؛ لتغييرها أنشئ قاعدة جديدة وأوقف القديمة.">
           {taxes.length === 0 ? (
             <EmptyState icon="percent">لا قواعد ضريبة؛ الفواتير بلا ضريبة.</EmptyState>
@@ -127,6 +87,58 @@ async function SettingsContent() {
             </label>
           </ActionForm>
         </Card>
+  );
+
+  return (
+    <div className="space-y-6">
+      <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/settings" />
+      {DESKTOP ? null : <Card
+        title={PLAIN ? "السماح للموظف بالبيع" : "وضع الكاشير"}
+        icon="cart"
+        description="يسمح للموظف ببيع البضاعة من «نقطة البيع» وقبض المبالغ من العملاء فقط — بلا مشتريات ولا مرتجعات ولا مصروفات ولا تقارير مالية."
+        action={
+          <ActionButton
+            action={setCashierModeAction}
+            fields={{ on: settings.cashierStaff ? "0" : "1" }}
+            label={settings.cashierStaff ? "إيقاف وضع الكاشير" : "تفعيل وضع الكاشير"}
+            variant={settings.cashierStaff ? "ghost" : "primary"}
+          />
+        }
+      >
+        <p className="text-sm text-ink-600">
+          الحالة: <Badge tone={settings.cashierStaff ? "emerald" : "neutral"}>{settings.cashierStaff ? "مفعّل — الموظفون يبيعون ويقبضون" : "متوقف — البيع للمدير والمالك"}</Badge>
+        </p>
+      </Card>}
+      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
+        <Card title="الإعدادات العامة" icon="setup">
+          <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="مستوى الواجهة" hint={PLAIN ? "«بسيط» يكفي صاحب المحل. «متوسط» و«متقدم» للمحاسب" : "بسيط: فواتير وقبض ودفع وكشوف. متوسط: + الحسابات وميزان المراجعة. متقدم: + القيود والإقفال"}>
+                <select name="uiLevel" defaultValue={settings.uiLevel} className={inputClass}>
+                  {UI_LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {UI_LEVEL_LABELS[l]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={PLAIN ? "عملة المحل" : "العملة الأساسية"} hint={PLAIN ? "لا تتغير بعد أول فاتورة" : "تُثبَّت بعد أول فاتورة أو قيد يدوي"}>
+                <select name="baseCurrency" defaultValue={settings.baseCurrency} className={inputClass}>
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {PLAIN ? null : rare}
+            </div>
+            {PLAIN ? <More>{rare}</More> : null}
+            {!settings.activatedAt ? <input type="hidden" name="activate" value="1" /> : null}
+          </ActionForm>
+        </Card>
+
+        {PLAIN && taxes.length === 0 ? <More card label="أصدر فواتير بضريبة" hint="إن كنت لا تحتاجها فاتركها">{taxCard}</More> : taxCard}
       </div>
     </div>
   );
@@ -135,7 +147,7 @@ async function SettingsContent() {
 export default function AccountingSettingsPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="setup" title="إعدادات المحاسبة" description="مستوى الواجهة والعملة والضرائب — للمالك." />
+      <PageHeader icon="setup" title={PLAIN ? "الإعدادات" : "إعدادات المحاسبة"} description={PLAIN ? undefined : "مستوى الواجهة والعملة والضرائب — للمالك."} />
       <Suspense fallback={<Loading variant="split" />}>
         <SettingsContent />
       </Suspense>

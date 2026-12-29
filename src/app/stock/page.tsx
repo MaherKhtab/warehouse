@@ -1,5 +1,6 @@
+import { More } from "@/components/ui/More";
 import { count } from "@/lib/arabic";
-import { DESKTOP } from "@/core/edition";
+import { DESKTOP, PLAIN } from "@/core/edition";
 import type { Metadata } from "next";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
@@ -90,33 +91,131 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
   // الحركات المسجلة خلال آخر 90 ثانية تحمل شارة «جديد» (تأكيد بصري بعد الحفظ أو المزامنة)
   const freshSince = requestTime() - 90_000;
 
+  const movementCard = (
+        <Card title={PLAIN ? "سجّل بضاعة دخلت أو خرجت" : "حركة جديدة"} icon="scan" description={PLAIN ? "البيع والشراء بالفواتير يُسجَّلان وحدهما، فلا تكررهما هنا" : DESKTOP ? "بالكتابة أو المسح أو الكاميرا" : "بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال"} id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
+          <MovementForm
+            key={initial ? `${initial.kind ?? ""}-${initial.variantId ?? ""}-${initial.quantity ?? ""}` : "blank"}
+            variants={variants}
+            locations={physical}
+            userId={ctx.user.id}
+            tenantId={tenant.id}
+            initial={initial}
+          />
+        </Card>
+  );
+  const historyCard = (
+      <Card
+        title={fullHistory ? `سجل الحركات (آخر ${HISTORY_FULL})` : "آخر الحركات"}
+        icon="history"
+        description={PLAIN ? "أخطأت؟ زر «عكس» يلغي الحركة" : "الحركات لا تُعدَّل ولا تُحذف؛ التصحيح بحركة عكسية تبقى في السجل"}
+        action={
+          fullHistory ? (
+            <Link href="/stock" className="text-sm font-medium text-ink-700 hover:text-ink-900">
+              عرض أقل
+            </Link>
+          ) : hasMore ? (
+            <Link href="/stock?history=all#history" className="text-sm font-medium text-ink-700 hover:text-ink-900">
+              السجل الكامل ←
+            </Link>
+          ) : null
+        }
+        id="history"
+      >
+        {shownMovements.length === 0 ? (
+          <EmptyState icon="history">لا توجد حركات.</EmptyState>
+        ) : (
+          <div className={table.wrap}>
+            <table className={`stack-table ${table.table}`}>
+              <thead className={table.head}>
+                <tr>
+                  <th scope="col" className={table.th}>الوقت</th>
+                  <th scope="col" className={table.th}>النوع</th>
+                  <th scope="col" className={table.th}>الصنف</th>
+                  {PLAIN ? null : <th scope="col" className={table.th}>من ← إلى</th>}
+                  <th scope="col" className={`${table.th} text-end`}>الكمية</th>
+                  <th scope="col" className={table.th}>المرجع</th>
+                  <th scope="col" className={table.th}>
+                    <span className="sr-only">إجراء</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {stackRows(shownMovements.map((m) => {
+                  const meta = MOVEMENT_META[m.type];
+                  return (
+                    <tr key={m.id} className={`${table.row} ${m.reversed ? "opacity-50" : ""}`}>
+                      <td className={`${table.td} whitespace-nowrap text-xs text-ink-500`}>{formatDateTime(m.occurredAt, WAREHOUSE_TZ)}</td>
+                      <td className={table.td}>
+                        <Badge tone={meta.tone} dot>
+                          {meta.label}
+                        </Badge>
+                        {m.reversed ? <span className="ms-1.5 text-[11px] text-ink-500">(معكوسة)</span> : null}
+                        {m.occurredAt.getTime() >= freshSince ? (
+                          <span className="pop-in ms-1.5 inline-block">
+                            <Badge tone="brand">جديد</Badge>
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className={table.td}>
+                        <span className="block leading-snug text-ink-900">{skuOf.get(m.variantId)?.fullName ?? m.sku}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="ltr-value text-xs text-ink-500">{m.sku}</span>
+                          {m.serialNumber ? <Badge tone="sky">#{m.serialNumber}</Badge> : m.lotCode ? <Badge tone="violet">{m.lotCode}</Badge> : null}
+                        </span>
+                      </td>
+                      {PLAIN ? null : (
+                        <td className={`${table.td} whitespace-nowrap text-xs`}>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Code muted>{m.fromPath}</Code>
+                            <Icon name="arrow" className="size-3.5 text-ink-400 ltr:rotate-180" />
+                            <Code>{m.toPath}</Code>
+                          </span>
+                        </td>
+                      )}
+                      <td className={`${table.td} text-end font-semibold`}>
+                        <Qty value={m.quantity} />
+                      </td>
+                      <td className={`${table.td} text-xs text-ink-600`}>{m.reference ?? "—"}</td>
+                      <td className={`${table.td} text-end`}>
+                        {canManage && !m.reversed && m.type !== "reversal" && !m.operationId ? <ReverseButton movementId={m.id} /> : null}
+                      </td>
+                    </tr>
+                  );
+                }), ["الوقت", "النوع", "الصنف", ...(PLAIN ? [] : ["من ← إلى"]), "الكمية", "المرجع", ""])}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+  );
+
   return (
     <div className="space-y-6">
       <StatStrip label="ملخص المخزون">
-        <Stat icon="box" label="إجمالي الوحدات" value={formatQty(totalUnits)} hint={count(onHand.length, "stockCard")} />
-        <Stat icon="catalog" label="أصناف بها رصيد" value={new Set(onHand.map((r) => r.variantId)).size} hint={`من أصل ${variants.length}`} />
+        {PLAIN ? null : <Stat icon="box" label="إجمالي الوحدات" value={formatQty(totalUnits)} hint={count(onHand.length, "stockCard")} />}
+        <Stat icon="catalog" label={PLAIN ? "أصناف متوفرة" : "أصناف بها رصيد"} value={new Set(onHand.map((r) => r.variantId)).size} hint={`من أصل ${variants.length}`} />
         <Stat
           icon="tag"
           tone={lowStock.length ? "amber" : "emerald"}
-          label="تحت حد إعادة الطلب"
+          label={PLAIN ? "قاربت على النفاد" : "تحت حد إعادة الطلب"}
           value={lowStock.length}
           hint={lowStock.length ? "تحتاج توريداً" : "كل الأصناف فوق الحد"}
         />
-        <Stat
+        {PLAIN ? null : <Stat
           icon="shield"
           tone={balanced ? "emerald" : "rose"}
           label="الدفتر"
           value={balanced ? "متوازن" : count(discrepancies.length, "difference")}
           hint={balanced ? "الأرصدة = مجموع الحركات" : "يحتاج تدقيقاً"}
-        />
+        />}
       </StatStrip>
 
       <LowStockAlert rows={lowStock} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_26rem] [&>*]:min-w-0">
-        <Card title="الرصيد الحالي" icon="locations" description="مجمّعاً حسب الموقع، محسوباً من دفتر الحركات">
+      <div className={`grid gap-6 [&>*]:min-w-0 ${PLAIN ? "" : "lg:grid-cols-[1fr_26rem]"}`}>
+        <Card title={PLAIN ? "ماذا بقي عندك" : "الرصيد الحالي"} icon="locations" description={PLAIN ? undefined : "مجمّعاً حسب الموقع، محسوباً من دفتر الحركات"}>
           {onHand.length === 0 ? (
-            <EmptyState icon="box">لا يوجد رصيد بعد. سجّل أول استلام.</EmptyState>
+            <EmptyState icon="box">{PLAIN ? "لم تُدخل كميات بعد. سجّل فاتورة شراء، فتظهر الكميات هنا." : "لا يوجد رصيد بعد. سجّل أول استلام."}</EmptyState>
           ) : (
             <ListFilter label="ابحث في الرصيد" placeholder="اسم الصنف أو رمزه أو الموقع" entries={onHand.map((r) => { const v = skuOf.get(r.variantId); return { key: rowKey(r), name: v?.fullName ?? "", codes: [v?.sku, v?.barcode, r.serialNumber, r.lotCode], extra: [nameOf.get(r.locationPath)] }; })}>
             <div className={`${table.wrap} max-h-[42rem] overflow-y-auto overscroll-contain`} tabIndex={0} aria-label="جدول الرصيد (قابل للتمرير)">
@@ -134,7 +233,7 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
                     <tr className="bg-canvas/70">
                       <th scope="rowgroup" colSpan={tracked ? 4 : 2} className="px-5 py-2 text-start text-xs font-medium text-ink-600">
                         <span className="inline-flex items-center gap-2">
-                          <Code>{g.path}</Code>
+                          {PLAIN ? null : <Code>{g.path}</Code>}
                           {nameOf.get(g.path)}
                           <span className="text-ink-400">· {g.rows.length}</span>
                         </span>
@@ -167,101 +266,17 @@ async function StockContent({ searchParams }: { searchParams: Search }) {
             </ListFilter>
           )}
         </Card>
-        <Card title="حركة جديدة" icon="scan" description={DESKTOP ? "بالكتابة أو المسح أو الكاميرا" : "بالمسح أو الكاميرا أو الصوت، وتُحفظ دون اتصال"} id="movement-form" className="max-lg:order-first lg:sticky lg:top-20 lg:self-start">
-          <MovementForm
-            key={initial ? `${initial.kind ?? ""}-${initial.variantId ?? ""}-${initial.quantity ?? ""}` : "blank"}
-            variants={variants}
-            locations={physical}
-            userId={ctx.user.id}
-            tenantId={tenant.id}
-            initial={initial}
-          />
-        </Card>
+        {PLAIN ? null : movementCard}
       </div>
 
       <OutboxPanel userId={ctx.user.id} tenantId={tenant.id} />
 
-      <Card
-        title={fullHistory ? `سجل الحركات (آخر ${HISTORY_FULL})` : "آخر الحركات"}
-        icon="history"
-        description="الحركات لا تُعدَّل ولا تُحذف؛ التصحيح بحركة عكسية تبقى في السجل"
-        action={
-          fullHistory ? (
-            <Link href="/stock" className="text-sm font-medium text-ink-700 hover:text-ink-900">
-              عرض أقل
-            </Link>
-          ) : hasMore ? (
-            <Link href="/stock?history=all#history" className="text-sm font-medium text-ink-700 hover:text-ink-900">
-              السجل الكامل ←
-            </Link>
-          ) : null
-        }
-        id="history"
-      >
-        {shownMovements.length === 0 ? (
-          <EmptyState icon="history">لا توجد حركات.</EmptyState>
-        ) : (
-          <div className={table.wrap}>
-            <table className={`stack-table ${table.table}`}>
-              <thead className={table.head}>
-                <tr>
-                  <th scope="col" className={table.th}>الوقت</th>
-                  <th scope="col" className={table.th}>النوع</th>
-                  <th scope="col" className={table.th}>الصنف</th>
-                  <th scope="col" className={table.th}>من ← إلى</th>
-                  <th scope="col" className={`${table.th} text-end`}>الكمية</th>
-                  <th scope="col" className={table.th}>المرجع</th>
-                  <th scope="col" className={table.th}>
-                    <span className="sr-only">إجراء</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {stackRows(shownMovements.map((m) => {
-                  const meta = MOVEMENT_META[m.type];
-                  return (
-                    <tr key={m.id} className={`${table.row} ${m.reversed ? "opacity-50" : ""}`}>
-                      <td className={`${table.td} whitespace-nowrap text-xs text-ink-500`}>{formatDateTime(m.occurredAt, WAREHOUSE_TZ)}</td>
-                      <td className={table.td}>
-                        <Badge tone={meta.tone} dot>
-                          {meta.label}
-                        </Badge>
-                        {m.reversed ? <span className="ms-1.5 text-[11px] text-ink-500">(معكوسة)</span> : null}
-                        {m.occurredAt.getTime() >= freshSince ? (
-                          <span className="pop-in ms-1.5 inline-block">
-                            <Badge tone="brand">جديد</Badge>
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className={table.td}>
-                        <span className="block leading-snug text-ink-900">{skuOf.get(m.variantId)?.fullName ?? m.sku}</span>
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="ltr-value text-xs text-ink-500">{m.sku}</span>
-                          {m.serialNumber ? <Badge tone="sky">#{m.serialNumber}</Badge> : m.lotCode ? <Badge tone="violet">{m.lotCode}</Badge> : null}
-                        </span>
-                      </td>
-                      <td className={`${table.td} whitespace-nowrap text-xs`}>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Code muted>{m.fromPath}</Code>
-                          <Icon name="arrow" className="size-3.5 text-ink-400 ltr:rotate-180" />
-                          <Code>{m.toPath}</Code>
-                        </span>
-                      </td>
-                      <td className={`${table.td} text-end font-semibold`}>
-                        <Qty value={m.quantity} />
-                      </td>
-                      <td className={`${table.td} text-xs text-ink-600`}>{m.reference ?? "—"}</td>
-                      <td className={`${table.td} text-end`}>
-                        {canManage && !m.reversed && m.type !== "reversal" && !m.operationId ? <ReverseButton movementId={m.id} /> : null}
-                      </td>
-                    </tr>
-                  );
-                }), ["الوقت", "النوع", "الصنف", "من ← إلى", "الكمية", "المرجع", ""])}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      {PLAIN ? (
+        <>
+          <More card open={Boolean(initial)} label="بضاعة دخلت أو تلفت أو عددتها" hint="البيع والشراء بالفواتير يُسجَّلان وحدهما">{movementCard}</More>
+          <More card open={fullHistory} label="سجل ما دخل وما خرج">{historyCard}</More>
+        </>
+      ) : historyCard}
     </div>
   );
 }
@@ -272,8 +287,8 @@ export default function StockPage({ searchParams }: { searchParams: Search }) {
       <PageHeader
         icon="stock"
         title="المخزون"
-        description="كل تغيير في الرصيد حركة بقيد مزدوج قابلة للتدقيق. لا تعديل مباشر للأرصدة، والتصحيح بحركة عكسية."
-        actions={
+        description={PLAIN ? undefined : "كل تغيير في الرصيد حركة بقيد مزدوج قابلة للتدقيق. لا تعديل مباشر للأرصدة، والتصحيح بحركة عكسية."}
+        actions={PLAIN ? undefined :
           <>
             <a href="/export/stock.csv" download className={ACTION_LINK}>
               <Icon name="download" className="size-4" /> الأرصدة CSV

@@ -1,3 +1,4 @@
+import { PLAIN } from "@/core/edition";
 import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -120,7 +121,7 @@ export default function InstallmentsPage() {
       <PageHeader
         icon="history"
         title="الأقساط"
-        description="بيع بالتقسيط بلا دفاتر ورقية: جدول لكل فاتورة، حالة كل قسط لحظة بلحظة، وتذكير العميل بواتساب بضغطة."
+        description={PLAIN ? "من عليه أقساط، ومتى يدفع." : "بيع بالتقسيط بلا دفاتر ورقية: جدول لكل فاتورة، حالة كل قسط لحظة بلحظة، وتذكير العميل بواتساب بضغطة."}
       />
       <Suspense fallback={<Loading variant="stats" />}>
         <InstallmentsContent />

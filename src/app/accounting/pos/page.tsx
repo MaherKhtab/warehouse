@@ -11,6 +11,7 @@ import { listLocations } from "@/core/services/locations";
 import { accountingGate } from "@/server/accounting-page";
 import { Stat, StatStrip } from "@/components/ui/kit";
 import { Loading, Notice, PageHeader } from "@/components/ui/layout";
+import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 import { PosTerminal } from "@/components/accounting/PosTerminal";
 
@@ -52,14 +53,16 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
   const usd = rates.USD ? Number(rates.USD) : null;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       {manager ? <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/pos" /> : null}
+      <div className="max-lg:order-last">
       <StatStrip label={manager ? "مبيعات اليوم" : "مبيعاتي اليوم"}>
         <Stat label="فواتير اليوم" value={day.invoices} icon="receipt" />
         <Stat label="مجموع البيع" value={<Amount value={day.total} decimals={d} />} icon="report" tone="brand" hint={currencyUnit(settings.baseCurrency)} />
         <Stat label="نقداً" value={<Amount value={day.cash} decimals={d} />} icon="receipt" tone="emerald" />
         <Stat label="على الحساب" value={<Amount value={day.credit} decimals={d} />} icon="members" />
       </StatStrip>
+      </div>
 
       {cash.length === 0 ? (
         <Notice tone="warning" title="نقطة البيع تحتاج صندوقاً">أضف صندوقاً بالعملة الأساسية من «الصناديق والعملات» أولاً.</Notice>
@@ -68,7 +71,7 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
           items={[...items].sort((a, b) => Number(sellable(b)) - Number(sellable(a)))}
           customers={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone }))}
           cashAccounts={cash.map((a) => ({ id: a.id, name: a.name }))}
-          locations={locations.map((l) => ({ id: l.id, label: `${l.name} (${l.code})` }))}
+          locations={locations.map((l) => ({ id: l.id, label: locations.filter((x) => x.name === l.name).length > 1 ? `${l.name} (${l.code})` : l.name }))}
           defaultLocationId={defaultLocation?.id ?? ""}
           fx={fx}
           currency={currencyShort(settings.baseCurrency)}
@@ -87,7 +90,7 @@ async function PosContent({ searchParams }: { searchParams: Search }) {
 export default function PosPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
-      <PageHeader icon="cart" title="نقطة البيع" description="بيع في ثوانٍ: امسح الباركود أو اكتب اسم الصنف وسعره، والفاتورة والمخزون والصندوق يتحدثون معاً." />
+      <PageHeader icon="cart" title={PLAIN ? "بيع" : "نقطة البيع"} description={PLAIN ? undefined : "بيع في ثوانٍ: امسح الباركود أو اكتب اسم الصنف وسعره، والفاتورة والمخزون والصندوق يتحدثون معاً."} />
       <Suspense fallback={<Loading variant="split" />}>
         <PosContent searchParams={searchParams} />
       </Suspense>

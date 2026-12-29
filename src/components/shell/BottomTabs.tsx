@@ -8,7 +8,7 @@ import { Icon, type IconName } from "./icons";
 
 // «كايروس للمحاسبة»: أهم أربع شاشات لصاحب المحل في متناول الإبهام
 const ACC_TABS: readonly { href: string; label: string; icon: IconName }[] = [
-  { href: "/accounting", label: "الحسابات", icon: "dashboard" },
+  { href: "/accounting", label: "الرئيسية", icon: "dashboard" },
   { href: "/accounting/pos", label: "بيع", icon: "cart" },
   { href: "/accounting/vouchers", label: "قبض ودفع", icon: "receipt" },
   { href: "/accounting/parties", label: "الزبائن", icon: "members" },

@@ -19,6 +19,7 @@ import { ListFilter } from "@/components/ui/ListFilter";
 import { btn, inputClass } from "@/components/ui/styles";
 import { InvoiceLines, type InvoiceItem } from "@/components/accounting/InvoiceLines";
 import { PaymentFields } from "@/components/accounting/PaymentFields";
+import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "الفواتير" };
@@ -33,6 +34,7 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const kind = KINDS.includes(sp.kind as InvoiceKind) ? (sp.kind as InvoiceKind) : undefined;
   const newKind: "sale" | "purchase" = sp.new === "purchase" ? "purchase" : "sale";
+  const asking = sp.new === "sale" || sp.new === "purchase";
   const [invoices, catalog, locations, parties, accounts, taxes, bought] = await Promise.all([
     listInvoices(ctx.db, ctx.tenant.id, { kind, limit: 200 }),
     posCatalog(ctx.db, ctx.tenant.id, null),
@@ -61,11 +63,17 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/invoices" />
-      <div className="grid gap-6 min-[1700px]:grid-cols-[1fr_38rem] [&>*]:min-w-0">
+      {PLAIN && !asking ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Link href="/accounting/invoices?new=sale" className={`${btn("primary", "md")} min-h-14`}>فاتورة بيع</Link>
+          <Link href="/accounting/invoices?new=purchase" className={`${btn("secondary", "md")} min-h-14`}>فاتورة شراء</Link>
+        </div>
+      ) : null}
+      <div className={`grid gap-6 [&>*]:min-w-0 ${PLAIN ? "" : "min-[1700px]:grid-cols-[1fr_38rem]"}`}>
         <Card
           title="الفواتير"
           icon="receipt"
-          action={
+          action={PLAIN ? undefined :
             <a href="#new-invoice" className={`${btn("primary", "sm")} min-[1700px]:hidden`}>
               {newKind === "sale" ? "فاتورة بيع جديدة" : "فاتورة شراء جديدة"}
             </a>
@@ -120,12 +128,12 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
           )}
         </Card>
 
-        <Card
+        {PLAIN && !asking ? null : <Card
           title={newKind === "sale" ? "فاتورة بيع جديدة" : "فاتورة شراء جديدة"}
           icon="plus"
-          description="تُحفظ فوراً: تتحرك البضاعة وتُسجَّل قيمتها. وتصحيحها بمرتجع من صفحتها."
+          description={PLAIN ? undefined : "تُحفظ فوراً: تتحرك البضاعة وتُسجَّل قيمتها. وتصحيحها بمرتجع من صفحتها."}
           id="new-invoice"
-          className="min-[1700px]:sticky min-[1700px]:top-20 min-[1700px]:self-start"
+          className={PLAIN ? "order-first" : "min-[1700px]:sticky min-[1700px]:top-20 min-[1700px]:self-start"}
           action={
             <Link href={`/accounting/invoices?new=${newKind === "sale" ? "purchase" : "sale"}`} className="text-sm text-brand-700 hover:underline">
               {newKind === "sale" ? "شراء بدلاً من ذلك" : "بيع بدلاً من ذلك"}
@@ -142,15 +150,17 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
                 partyLabel={newKind === "sale" ? "العميل" : "المورد"}
                 anonymous={newKind === "sale" ? "زبون نقدي" : "بلا اسم"}
               />
+              {places.length === 1 && places[0] ? <input type="hidden" name="locationId" value={places[0].id} /> : (
               <Field label={newKind === "sale" ? "يخرج من" : "يدخل إلى"}>
                 <select name="locationId" required defaultValue={shelf} className={inputClass}>
                   {places.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.path} — {l.name}
+                      {PLAIN ? l.name : `${l.path} — ${l.name}`}
                     </option>
                   ))}
                 </select>
               </Field>
+              )}
               <Field label="التاريخ">
                 <input type="date" name="date" defaultValue={zonedDay(new Date(requestTime()))} className={`${inputClass} ltr-value`} />
               </Field>
@@ -166,7 +176,7 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
               <input name="notes" className={inputClass} />
             </Field>
           </ActionForm>
-        </Card>
+        </Card>}
       </div>
     </div>
   );
@@ -175,7 +185,7 @@ async function InvoicesContent({ searchParams }: { searchParams: Search }) {
 export default function InvoicesPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="space-y-6">
-      <PageHeader icon="receipt" title="الفواتير" description="بيع وشراء ومرتجعات، نقداً أو آجلاً — كل فاتورة تحرّك المخزون وتقيّد قيمتها في معاملة واحدة." />
+      <PageHeader icon="receipt" title="الفواتير" description={PLAIN ? undefined : "بيع وشراء ومرتجعات، نقداً أو آجلاً — كل فاتورة تحرّك المخزون وتقيّد قيمتها في معاملة واحدة."} />
       <Suspense fallback={<Loading variant="split" />}>
         <InvoicesContent searchParams={searchParams} />
       </Suspense>

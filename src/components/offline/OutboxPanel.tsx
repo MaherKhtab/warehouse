@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useOutbox } from "@/lib/offline/outbox-client";
+import { PLAIN } from "@/core/edition";
 import { Notice } from "@/components/ui/layout";
 import { btn } from "@/components/ui/styles";
 import type { OutboxEntry, OutboxStatus } from "@/lib/offline/types";
@@ -34,6 +35,7 @@ export function OutboxPanel({ userId, tenantId }: { userId: string; tenantId: st
     .slice(0, RECENT_SYNCED);
   const rows: OutboxEntry[] = [...open, ...recent];
 
+  if (PLAIN && open.length === 0 && !s.storage?.message && s.available) return null; // لا شيء ينتظر: لا بطاقة فارغة
   return (
     <section id="outbox" className="space-y-3 rounded-2xl bg-paper p-5 shadow-card ring-1 ring-ink-900/5">
       <div className="flex flex-wrap items-center justify-between gap-2">

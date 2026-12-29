@@ -563,7 +563,7 @@ export function PosTerminal({
             </select>
           </label>
           <div className="grid gap-2 sm:grid-cols-2">
-            <label className={`block text-xs text-white/60 ${mode === "credit" ? "hidden" : ""}`}>
+            <label className={`block text-xs text-white/60 ${mode === "credit" || cashAccounts.length < 2 ? "hidden" : ""}`}>
               الصندوق
               <select value={cashId} onChange={(e) => setCashId(e.target.value)} className={field}>
                 {cashAccounts.map((a) => (
@@ -573,7 +573,7 @@ export function PosTerminal({
                 ))}
               </select>
             </label>
-            <label className={`block text-xs text-white/60 ${mode === "credit" ? "sm:col-span-2" : ""} ${locations.length ? "" : "hidden"}`}>
+            <label className={`block text-xs text-white/60 ${mode === "credit" ? "sm:col-span-2" : ""} ${locations.length > 1 ? "" : "hidden"}`}>
               تخرج البضاعة من
               <select value={defaultLocationId} onChange={(e) => router.replace(`/accounting/pos?loc=${e.target.value}`, { scroll: false })} className={field}>
                 {locations.map((l) => (

@@ -56,7 +56,7 @@ async function LicenseContent() {
 export default function LicenseSettingsPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="shield" title="الاشتراك والترخيص" description={`كم يوماً متبقياً للعمل دون اتصال على هذا الجهاز، وحالة اشتراك ${TERMS.thePlace} الشهري.`} />
+      <PageHeader icon="shield" title={DESKTOP ? "النسخ الاحتياطي والاشتراك" : "الاشتراك والترخيص"} description={DESKTOP ? undefined : `كم يوماً متبقياً للعمل دون اتصال على هذا الجهاز، وحالة اشتراك ${TERMS.thePlace} الشهري.`} />
       <Suspense fallback={<Loading variant="split" />}>
         <LicenseContent />
       </Suspense>

@@ -12,6 +12,7 @@ import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
 import { VoucherFields } from "@/components/accounting/VoucherFields";
 import { ListFilter } from "@/components/ui/ListFilter";
+import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
 export const metadata: Metadata = { title: "القبض والدفع" };
@@ -37,7 +38,7 @@ async function VouchersContent() {
     <div className="space-y-6">
       <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/vouchers" />
       <div className="grid gap-6 xl:grid-cols-[1fr_26rem] [&>*]:min-w-0">
-        <Card title="السندات" icon="receipt">
+        <Card title={PLAIN ? "ما سُجّل" : "السندات"} icon="receipt">
           {vouchers.length === 0 ? (
             <EmptyState icon="receipt">لا سندات بعد.</EmptyState>
           ) : (
@@ -66,8 +67,8 @@ async function VouchersContent() {
           )}
         </Card>
 
-        <Card title="سند جديد" icon="plus" description="ما قبضته من عميل أو دفعته لمورد، أو مصروف كالكهرباء والإيجار." className="xl:sticky xl:top-20 xl:self-start">
-          <ActionForm action={postVoucherAction} submitLabel="حفظ السند">
+        <Card title={PLAIN ? "سجّل مالاً دخل أو خرج" : "سند جديد"} icon="plus" description="ما قبضته من عميل أو دفعته لمورد، أو مصروف كالكهرباء والإيجار." className="max-xl:order-first xl:sticky xl:top-20 xl:self-start">
+          <ActionForm action={postVoucherAction} submitLabel={PLAIN ? "حفظ" : "حفظ السند"}>
             <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
             <VoucherFields
               parties={parties.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, phone: p.phone, kind: p.kind }))}
@@ -92,7 +93,7 @@ async function VouchersContent() {
 export default function VouchersPage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon="receipt" title="القبض والدفع" description="كل ما يدخل الصندوق أو يخرج منه بسند مرقّم، مرتبط بالعميل أو المورد أو بحساب المصروف." />
+      <PageHeader icon="receipt" title="القبض والدفع" description={PLAIN ? undefined : "كل ما يدخل الصندوق أو يخرج منه بسند مرقّم، مرتبط بالعميل أو المورد أو بحساب المصروف."} />
       <Suspense fallback={<Loading variant="split" />}>
         <VouchersContent />
       </Suspense>

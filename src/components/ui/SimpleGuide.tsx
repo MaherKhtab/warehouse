@@ -1,6 +1,6 @@
 // شريط «كيف أستخدم هذه الصفحة؟» — يظهر في الوضع البسيط فقط، لمن لم يستخدم نظام مستودعات من قبل.
 // جملة تشرح الغرض بكلمات يومية، وثلاث خطوات مرقّمة. بلا مصطلحات (لا FEFO ولا SKU ولا قيد مزدوج).
-import { DESKTOP, EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, PLAIN, TERMS } from "@/core/edition";
 import { getUiMode } from "@/server/ui-mode";
 import { Icon, type IconName } from "@/components/shell/icons";
 
@@ -57,7 +57,7 @@ const GUIDES: Readonly<Record<GuidePage, { icon: IconName; purpose: string; step
 };
 
 export async function SimpleGuide({ page }: { page: GuidePage }) {
-  if ((await getUiMode()) !== "simple") return null;
+  if (PLAIN || (await getUiMode()) !== "simple") return null; // «كايروس للمحاسبة»: الصفحة نفسها بسيطة
   const g = GUIDES[page];
   return (
     <section aria-label="كيف أستخدم هذه الصفحة؟" className="no-print rounded-2xl bg-paper p-4 ring-1 ring-ink-900/10 sm:p-5">

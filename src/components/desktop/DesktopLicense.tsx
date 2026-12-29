@@ -29,10 +29,18 @@ export async function DesktopLock() {
       </span>
       <h1 id="desktop-lock" className="text-2xl font-bold text-ink-900">{copy.title}</h1>
       <p className="leading-relaxed text-ink-600">{(reason === "revoked" && message) || copy.body}</p>
-      {trialOver ? <div className="w-full max-w-sm"><ActivateForm /></div> : <CheckLicense />}
+      {trialOver ? <div className="w-full max-w-sm"><ActivateForm /></div> : (
+        <>
+          <CheckLicense />
+          {/* هنا لا في /activate: القفل يغطي كل الصفحات لمن دخل، وتلك منها */}
+          <details className="w-full max-w-sm">
+            <summary className="cursor-pointer text-sm font-medium text-ink-900 underline">لديّ كلمة مرور جديدة</summary>
+            <div className="pt-4"><ActivateForm /></div>
+          </details>
+        </>
+      )}
       <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
         {contact ? <a href={contact} target="_blank" rel="noreferrer" className="font-medium text-ink-900 underline">تواصل مع كايروس بواتساب</a> : null}
-        {trialOver ? null : <Link href="/activate" className="font-medium text-ink-900 underline">لديّ كلمة مرور جديدة</Link>}
       </p>
     </section>
   );

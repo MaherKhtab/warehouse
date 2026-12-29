@@ -3,6 +3,7 @@
 // وحسب تخصيص المتجر (ترتيب الخانات وتسمياتها وإلزامها وإخفاؤها، والخانات المخصصة).
 import { useState } from "react";
 import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
+import { PLAIN } from "@/core/edition";
 import { PRESETS, type SectorId } from "@/core/presets";
 import type { PriceFx } from "@/core/usd-pricing";
 import { PriceFields } from "@/components/pricing/PriceFields";
@@ -62,18 +63,63 @@ export function TemplateForm({
     ),
     // من له عدة ألوان أو مقاسات يكتب الدولار مع كل واحد بعد الإنشاء: السعر الأساسي لا يتبع الصرف
     base_price: (fd) => fx && !later ? (
-      <PriceFields label={fieldLabel(fd)} name="basePrice" required={fd.required} fx={fx} />
+      <PriceFields label={PLAIN && fd.label === fd.defaultLabel ? "السعر" : fieldLabel(fd)} name="basePrice" required={fd.required} fx={fx} />
     ) : (
       <Field label={fieldLabel(fd)} hint={fx ? "سعر الدولار يُكتب مع كل لون أو مقاس بعد الإنشاء" : undefined}>
         <input name="basePrice" required={fd.required} inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
       </Field>
     ),
     base_cost: (fd) => (
-      <Field label={fieldLabel(fd)}>
+      <Field label={PLAIN && fd.label === fd.defaultLabel ? "كم كلّفك؟" : fieldLabel(fd)} hint={PLAIN ? "ليُحسب ربحك. اتركه فارغاً إن لم تعرفه" : undefined}>
         <input name="baseCost" required={fd.required} inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
       </Field>
     ),
   };
+
+  const flags = (f.serialTracking || f.lotTracking || f.kits) && (
+          <div className="flex flex-wrap gap-4 text-sm">
+            {f.serialTracking && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="trackSerial" /> تتبع بالرقم التسلسلي
+              </label>
+            )}
+            {f.lotTracking && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="trackLot" /> تتبع بالتشغيلة والصلاحية
+              </label>
+            )}
+            {f.kits && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="isKit" /> طقم
+              </label>
+            )}
+          </div>
+        );
+  const firstFields = FIRST_FIELDS.map((key) => {
+                const def = preset.fields.find((x) => x.level === "variant" && x.key === key && x.type === "text");
+                return def && f.variantMatrix ? (
+                  <Field key={key} label={def.required ? `${def.label} *` : def.label}>
+                    <input name={`first.${key}`} required={def.required} maxLength={def.maxLength} className={inputClass} />
+                  </Field>
+                ) : null;
+              });
+  const barcode = (
+              <Field label="الباركود" hint="امسحه أو اتركه فارغاً">
+                {/* قارئ الباركود يضغط Enter بعد الرمز: لا يُرسل النموذج قبل أن يكتمل */}
+                <input name="barcode" onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
+              </Field>
+  );
+  const sku = (
+              <Field label={preset.terminology.sku} hint="فارغ = رمز تلقائي">
+                <input name="sku" maxLength={64} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
+              </Field>
+  );
+  const several = (
+          <label className="flex items-center gap-2 text-sm text-ink-700">
+            <input type="checkbox" name="later" checked={later} onChange={(e) => setLater(e.target.checked)} />
+            له عدة {f.variantMatrix ? "ألوان أو مقاسات" : "عبوات أو مقاسات"}، أضيفها بعد الإنشاء
+          </label>
+  );
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -93,61 +139,30 @@ export function TemplateForm({
 
       {/* key: إعادة بناء الحقول عند تبديل القطاع، وبعد كل إنشاء ناجح */}
       <div key={`${sector}-${state.status === "ok" ? state.at : "form"}`} className="space-y-4">
-        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} />
+        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} basic={PLAIN ? ["name", "base_price", "base_cost"] : undefined} after={PLAIN && !later ? <>{firstFields}{barcode}</> : undefined} extra={PLAIN ? <>{later ? null : sku}{flags}{several}</> : undefined} />
 
-        {(f.serialTracking || f.lotTracking || f.kits) && (
-          <div className="flex flex-wrap gap-4 text-sm">
-            {f.serialTracking && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="trackSerial" /> تتبع بالرقم التسلسلي
-              </label>
-            )}
-            {f.lotTracking && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="trackLot" /> تتبع بالتشغيلة والصلاحية
-              </label>
-            )}
-            {f.kits && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="isKit" /> طقم
-              </label>
-            )}
-          </div>
-        )}
+        {PLAIN ? null : flags}
 
         {/* النسخة الأولى مع الصنف: يُباع ويُستلم فوراً بلا خطوة ثانية */}
+        {PLAIN ? null : (
         <fieldset className="space-y-3 rounded-2xl bg-canvas/60 p-3.5 ring-1 ring-ink-900/5">
           <legend className="float-start mb-2 w-full text-sm font-medium text-ink-800">الباركود والرمز</legend>
           {later ? (
             <p className="clear-both text-xs text-ink-500">تفتح صفحة الصنف بعد الإنشاء لتضيف كل {preset.terminology.variant} برمزه وباركوده وسعره.</p>
           ) : (
             <div className="clear-both grid gap-3 sm:grid-cols-2">
-              {FIRST_FIELDS.map((key) => {
-                const def = preset.fields.find((x) => x.level === "variant" && x.key === key && x.type === "text");
-                return def && f.variantMatrix ? (
-                  <Field key={key} label={def.required ? `${def.label} *` : def.label}>
-                    <input name={`first.${key}`} required={def.required} maxLength={def.maxLength} className={inputClass} />
-                  </Field>
-                ) : null;
-              })}
-              <Field label="الباركود" hint="امسحه أو اتركه فارغاً">
-                {/* قارئ الباركود يضغط Enter بعد الرمز: لا يُرسل النموذج قبل أن يكتمل */}
-                <input name="barcode" onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
-              </Field>
-              <Field label={preset.terminology.sku} hint="فارغ = رمز تلقائي">
-                <input name="sku" maxLength={64} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className={`${inputClass} ltr-value`} />
-              </Field>
+              {firstFields}
+              {barcode}
+              {sku}
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm text-ink-700">
-            <input type="checkbox" name="later" checked={later} onChange={(e) => setLater(e.target.checked)} />
-            له عدة {f.variantMatrix ? "ألوان أو مقاسات" : "عبوات أو مقاسات"}، أضيفها بعد الإنشاء
-          </label>
+          {several}
         </fieldset>
+        )}
       </div>
 
       <FormStatus state={state} pending={pending} />
-      <SubmitButton pending={pending}>إنشاء {preset.terminology.template}</SubmitButton>
+      <SubmitButton pending={pending}>{PLAIN ? "حفظ الصنف" : `إنشاء ${preset.terminology.template}`}</SubmitButton>
     </form>
   );
 }

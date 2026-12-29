@@ -1,3 +1,4 @@
+import { More } from "@/components/ui/More";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,6 +17,7 @@ import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
+import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice, WhatsAppLink } from "@/components/accounting/shared";
 import { PaymentFields } from "@/components/accounting/PaymentFields";
 import { InstallmentsPanel } from "@/components/accounting/InstallmentsPanel";
@@ -53,8 +55,41 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
       },
     ),
   );
+  // فاتورة بلا خصم ولا ضريبة: لا أعمدة أصفار
+  const plain = PLAIN && Number(inv.discountTotal) === 0 && Number(inv.taxTotal) === 0;
   const returnable = inv.kind === "sale" || inv.kind === "purchase";
   const cashAccounts = accounts.filter((a) => a.cashKind && a.isActive && !a.currency);
+
+  const returnForm = (
+        <Card title={PLAIN ? "إرجاع بضاعة من هذه الفاتورة" : inv.kind === "sale" ? "مرتجع بيع من هذه الفاتورة" : "مرتجع شراء من هذه الفاتورة"} icon="history" className="no-print" description={PLAIN ? "اكتب كم قطعة عادت من كل صنف." : "السعر والخصم والضريبة تُؤخذ من الفاتورة بالتناسب، ولا يُرتجع أكثر من المتبقي."}>
+          <ActionForm action={postReturnAction} submitLabel="تسجيل المرتجع">
+            <input type="hidden" name="kind" value={inv.kind === "sale" ? "sale_return" : "purchase_return"} />
+            <input type="hidden" name="originalInvoiceId" value={inv.id} />
+            <input type="hidden" name="locationId" value={inv.locationId ?? ""} />
+            <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <PaymentFields
+                cashAccounts={cashAccounts.map((a) => ({ id: a.id, name: a.name }))}
+                defaultMode={inv.paymentMode}
+                defaultCashAccountId={cashAccounts.some((a) => a.id === inv.cashAccountId) ? inv.cashAccountId! : undefined}
+                labels={{ cash: inv.kind === "sale" ? "نعيد له المبلغ نقداً" : "نسترد المبلغ نقداً", credit: "على حسابه" }}
+                creditAllowed={Boolean(inv.partyId)}
+              />
+            </div>
+            <div className="space-y-2">
+              {inv.lines.map((l) => (
+                <div key={l.id} className="grid grid-cols-[1fr_7rem] items-center gap-3">
+                  <input type="hidden" name="originalLineId" value={l.id} />
+                  <span className="text-sm">
+                    {l.name} <span className="text-ink-500">(من {Number(l.quantity)})</span>
+                  </span>
+                  <input name="quantity" inputMode="decimal" placeholder="0" aria-label={`الكمية المرتجعة من ${l.name}`} className={`${inputClass} ltr-value`} />
+                </div>
+              ))}
+            </div>
+          </ActionForm>
+        </Card>
+  );
 
   return (
     <div className="space-y-6">
@@ -72,7 +107,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
       >
-        <DataTable head={["#", "الصنف", "الكمية", "السعر", "الخصم", "الصافي", "الضريبة", "المجموع"]} label="سطور الفاتورة">
+        <DataTable head={["#", "الصنف", "الكمية", "السعر", ...(plain ? [] : ["الخصم", "الصافي", "الضريبة"]), "المجموع"]} label="سطور الفاتورة">
           {inv.lines.map((l) => (
             <tr key={l.id} className={table.row}>
               <td className={table.td}>{l.lineNo}</td>
@@ -83,16 +118,20 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
               <td className={table.td}>
                 <Amount value={l.unitPrice} decimals={d} />
               </td>
-              <td className={table.td}>
-                <Amount value={l.discount} decimals={d} />
-              </td>
-              <td className={table.td}>
-                <Amount value={l.netAmount} decimals={d} />
-              </td>
-              <td className={table.td}>
-                <Amount value={l.taxAmount} decimals={d} />
-                {Number(l.taxRate) > 0 ? <span className="ms-1 text-xs text-ink-500">({Number(l.taxRate)}%)</span> : null}
-              </td>
+              {plain ? null : (
+                <>
+                  <td className={table.td}>
+                    <Amount value={l.discount} decimals={d} />
+                  </td>
+                  <td className={table.td}>
+                    <Amount value={l.netAmount} decimals={d} />
+                  </td>
+                  <td className={table.td}>
+                    <Amount value={l.taxAmount} decimals={d} />
+                    {Number(l.taxRate) > 0 ? <span className="ms-1 text-xs text-ink-500">({Number(l.taxRate)}%)</span> : null}
+                  </td>
+                </>
+              )}
               <td className={`${table.td} font-semibold`}>
                 <Amount value={l.lineTotal} decimals={d} />
               </td>
@@ -100,12 +139,16 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
           ))}
         </DataTable>
         <dl className="ms-auto grid max-w-xs grid-cols-2 gap-x-6 gap-y-1 text-sm">
-          <dt className="text-ink-500">الإجمالي</dt>
-          <dd className="text-end"><Amount value={inv.grossTotal} decimals={d} /></dd>
-          <dt className="text-ink-500">الخصم</dt>
-          <dd className="text-end"><Amount value={inv.discountTotal} decimals={d} /></dd>
-          <dt className="text-ink-500">الضريبة</dt>
-          <dd className="text-end"><Amount value={inv.taxTotal} decimals={d} /></dd>
+          {plain ? null : (
+            <>
+              <dt className="text-ink-500">الإجمالي</dt>
+              <dd className="text-end"><Amount value={inv.grossTotal} decimals={d} /></dd>
+              <dt className="text-ink-500">الخصم</dt>
+              <dd className="text-end"><Amount value={inv.discountTotal} decimals={d} /></dd>
+              <dt className="text-ink-500">الضريبة</dt>
+              <dd className="text-end"><Amount value={inv.taxTotal} decimals={d} /></dd>
+            </>
+          )}
           <dt className="font-semibold">المستحق</dt>
           <dd className="text-end font-bold"><Amount value={inv.total} decimals={d} currency={settings.baseCurrency} /></dd>
           {inv.paymentMode === "credit" ? (
@@ -136,7 +179,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
         />
       ) : null}
 
-      {entry ? (
+      {entry && (!PLAIN || settings.uiLevel !== "basic") ? (
         <Card title={`القيد رقم ${entry.number}`} icon="history" description={entry.memo ?? undefined} className="no-print">
           <DataTable head={["الحساب", "مدين", "دائن"]} label="القيد">
             {entry.lines.map((l) => (
@@ -155,36 +198,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
         </Card>
       ) : null}
 
-      {returnable ? (
-        <Card title={inv.kind === "sale" ? "مرتجع بيع من هذه الفاتورة" : "مرتجع شراء من هذه الفاتورة"} icon="history" className="no-print" description="السعر والخصم والضريبة تُؤخذ من الفاتورة بالتناسب، ولا يُرتجع أكثر من المتبقي.">
-          <ActionForm action={postReturnAction} submitLabel="ترحيل المرتجع">
-            <input type="hidden" name="kind" value={inv.kind === "sale" ? "sale_return" : "purchase_return"} />
-            <input type="hidden" name="originalInvoiceId" value={inv.id} />
-            <input type="hidden" name="locationId" value={inv.locationId ?? ""} />
-            <input type="hidden" name="idempotencyKey" value={`ui:${crypto.randomUUID()}`} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <PaymentFields
-                cashAccounts={cashAccounts.map((a) => ({ id: a.id, name: a.name }))}
-                defaultMode={inv.paymentMode}
-                defaultCashAccountId={cashAccounts.some((a) => a.id === inv.cashAccountId) ? inv.cashAccountId! : undefined}
-                labels={{ cash: inv.kind === "sale" ? "نعيد له المبلغ نقداً" : "نسترد المبلغ نقداً", credit: "على حسابه" }}
-                creditAllowed={Boolean(inv.partyId)}
-              />
-            </div>
-            <div className="space-y-2">
-              {inv.lines.map((l) => (
-                <div key={l.id} className="grid grid-cols-[1fr_7rem] items-center gap-3">
-                  <input type="hidden" name="originalLineId" value={l.id} />
-                  <span className="text-sm">
-                    {l.name} <span className="text-ink-500">(من {Number(l.quantity)})</span>
-                  </span>
-                  <input name="quantity" inputMode="decimal" placeholder="0" aria-label={`الكمية المرتجعة من ${l.name}`} className={`${inputClass} ltr-value`} />
-                </div>
-              ))}
-            </div>
-          </ActionForm>
-        </Card>
-      ) : null}
+      {returnable ? (PLAIN ? <div className="no-print"><More card label="إرجاع بضاعة من هذه الفاتورة">{returnForm}</More></div> : returnForm) : null}
     </div>
   );
 }
