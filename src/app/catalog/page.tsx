@@ -7,6 +7,7 @@ import { EDITION, visibleSectors } from "@/core/edition";
 import { PRESETS, isSectorId } from "@/core/presets";
 import { listTemplates } from "@/core/services/catalog";
 import { getTenantCustomization } from "@/core/services/customization";
+import { getPriceFx } from "@/core/services/usd-pricing";
 import { CatalogSearch } from "@/components/catalog/CatalogSearch";
 import { HomewareCatalog } from "@/components/catalog-board/HomewareCatalog";
 import { TemplateForm } from "@/components/catalog/TemplateForm";
@@ -28,9 +29,10 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
   const { sector: raw, q: rawQ } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.slice(0, 80) : "";
   const sector = isSectorId(raw) && sectors.includes(raw) ? raw : EDITION.showSectorSetup ? undefined : sectors[0];
-  const [templates, customization] = await Promise.all([
+  const [templates, customization, fx] = await Promise.all([
     listTemplates(ctx.db, tenant.id, { sector, q: q || undefined }),
     getTenantCustomization(ctx.db, tenant.id),
+    canManage ? getPriceFx(ctx.db, tenant.id) : null,
   ]);
   const showSector = sectors.length > 1;
 
@@ -93,7 +95,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
       </Card>
       {canManage ? (
         <Card title="صنف جديد" icon="plus" description="بعد الإنشاء تضيف نسخه (عبوة، مقاس، لون) وباركوداتها" className="lg:sticky lg:top-20 lg:self-start">
-          <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} customization={customization} />
+          <TemplateForm sectors={sectors} defaultSector={sector ?? sectors[0] ?? tenant.primarySector} customization={customization} fx={fx} />
         </Card>
       ) : null}
     </div>

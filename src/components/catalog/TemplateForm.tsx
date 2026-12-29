@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
 import { PRESETS, type SectorId } from "@/core/presets";
+import type { PriceFx } from "@/core/usd-pricing";
+import { PriceFields } from "@/components/pricing/PriceFields";
 import { createTemplateAction } from "@/server/actions/catalog";
 import { Field, FormStatus, SubmitButton, inputClass } from "@/components/ui/form";
 import { useFormAction } from "@/components/ui/use-form-action";
@@ -16,10 +18,13 @@ export function TemplateForm({
   sectors,
   defaultSector,
   customization = EMPTY_CUSTOMIZATION,
+  fx = null,
 }: {
   sectors: readonly SectorId[];
   defaultSector: SectorId;
   customization?: TenantCustomization;
+  /** null = المتجر يبيع بالدولار أصلاً. */
+  fx?: PriceFx | null;
 }) {
   const { state, pending, onSubmit } = useFormAction(createTemplateAction);
   const [sector, setSector] = useState<SectorId>(defaultSector);
@@ -55,8 +60,11 @@ export function TemplateForm({
         </select>
       </Field>
     ),
-    base_price: (fd) => (
-      <Field label={fieldLabel(fd)}>
+    // من له عدة ألوان أو مقاسات يكتب الدولار مع كل واحد بعد الإنشاء: السعر الأساسي لا يتبع الصرف
+    base_price: (fd) => fx && !later ? (
+      <PriceFields label={fieldLabel(fd)} name="basePrice" required={fd.required} fx={fx} />
+    ) : (
+      <Field label={fieldLabel(fd)} hint={fx ? "سعر الدولار يُكتب مع كل لون أو مقاس بعد الإنشاء" : undefined}>
         <input name="basePrice" required={fd.required} inputMode="decimal" className={`${inputClass} ltr-value`} placeholder="0" />
       </Field>
     ),
@@ -85,7 +93,7 @@ export function TemplateForm({
 
       {/* key: إعادة بناء الحقول عند تبديل القطاع، وبعد كل إنشاء ناجح */}
       <div key={`${sector}-${state.status === "ok" ? state.at : "form"}`} className="space-y-4">
-        <CustomizedFields form="template" preset={preset} customization={customization} core={core} />
+        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} />
 
         {(f.serialTracking || f.lotTracking || f.kits) && (
           <div className="flex flex-wrap gap-4 text-sm">

@@ -4,7 +4,9 @@
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
-import { convertedPrice, isFxStep, type FxStep } from "../usd-pricing";
+import { convertedPrice, isFxStep, type FxStep, type PriceFx } from "../usd-pricing";
+import { currencyUnit } from "../accounting/currency";
+import { getAccountingSettings } from "./accounting/settings";
 
 export interface UsdPricingState {
   rate: number | null;
@@ -117,6 +119,28 @@ export async function currentUsdRate(tx: SqlClient): Promise<{ rate: number; ste
   if (!rows[0]) return null;
   const step = Number(rows[0].round_to);
   return { rate: Number(rows[0].rate), step: isFxStep(step) ? step : 1 };
+}
+
+/** خانات السعر بالدولار لنماذج الأصناف. null = المتجر يبيع بالدولار أصلاً، فخانة سعر واحدة تكفي. */
+export async function getPriceFx(db: Database, tenantId: string): Promise<PriceFx | null> {
+  const [fx, settings] = await Promise.all([getUsdPricing(db, tenantId), getAccountingSettings(db, tenantId)]);
+  return settings.baseCurrency === "USD" ? null : { rate: fx.rate, step: fx.roundTo, unit: currencyUnit(settings.baseCurrency) };
+}
+
+/**
+ * سعر البيع من سعر دولاري داخل معاملة قائمة. أول سعر صرف في المتجر يُقبل من النموذج نفسه (firstRate) ويُحفظ؛
+ * وبعده لا يغيّره إلا صفحة الأسعار، لأن تغييره يعيد تسعير كل الأصناف.
+ */
+export async function priceFromUsd(tx: SqlClient, tenantId: string, usd: number, firstRate?: number): Promise<number> {
+  if (!Number.isFinite(usd) || usd < 0 || usd > 1e9) throw new DomainError("VALIDATION", "السعر بالدولار رقم موجب", [{ key: "priceUsd", message: "رقم موجب" }]);
+  let fx = await currentUsdRate(tx);
+  if (!fx) {
+    if (firstRate === undefined) throw new DomainError("VALIDATION", "حدّد سعر صرف الدولار أولاً", [{ key: "usdRate", message: "مطلوب" }]);
+    assertRate(firstRate);
+    await tx.query("INSERT INTO fx_rates (tenant_id, currency, rate, round_to) VALUES ($1, 'USD', $2::numeric, 1)", [tenantId, String(firstRate)]);
+    fx = { rate: firstRate, step: 1 };
+  }
+  return convertedPrice(usd, fx.rate, fx.step);
 }
 
 export interface PriceRow {

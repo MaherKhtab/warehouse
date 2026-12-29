@@ -28,6 +28,8 @@ interface Props {
   core?: CoreRenderers;
   /** مصادر الخانات المرسومة (الافتراضي: كلها). */
   only?: readonly FieldSource[];
+  /** خانات أساسية تأخذ السطر كله (السعر بخانتيه). */
+  wide?: readonly string[];
   /** عمود كامل للخانات الطويلة (الأبعاد). */
   className?: string;
 }
@@ -38,7 +40,7 @@ export function fieldLabel(field: ResolvedField, fallback?: string): string {
   return field.required ? `${base} *` : base;
 }
 
-export function CustomizedFields({ form, preset, customization, core = {}, only, className = "grid gap-3 sm:grid-cols-2" }: Props) {
+export function CustomizedFields({ form, preset, customization, core = {}, only, wide, className = "grid gap-3 sm:grid-cols-2" }: Props) {
   const [attrs, setAttrs] = useState<Record<string, unknown>>({});
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -88,7 +90,7 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
           if (!isShown(f.custom?.rules, all)) return null;
           if (f.source === "core") {
             const render = core[f.key];
-            return render ? <div key={f.id}>{render(f)}</div> : null;
+            return render ? <div key={f.id} className={wide?.includes(f.key) ? "sm:col-span-2" : undefined}>{render(f)}</div> : null;
           }
           if (!f.def) return null;
           const isCustom = f.source === "custom";
