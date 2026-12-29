@@ -30,8 +30,8 @@ async function AppCustomer({ params }: { params: Promise<{ no: string }> }) {
   const log = await appLicenseLog(access.sites[0]!.admin, l.id);
   const now = new Date(at);
   const edition = EDITIONS[l.app];
-  // الربط مع أنظمة خارجية لا معنى له على جهاز الزبون
-  const ids = new Set<string>(siteFeatures(edition).filter((f) => f !== "api"));
+  // الربط مع أنظمة خارجية والعمل دون اتصال لا معنى لمفتاحيهما على جهاز الزبون
+  const ids = new Set<string>(siteFeatures(edition).filter((f) => f !== "api" && f !== "offline"));
   const features = FEATURES.filter((f) => ids.has(f.id)).map((f) => ({ id: f.id, label: f.label, group: f.group, description: f.description, on: featureOn({ features: l.features }, f.id, edition) }));
   const status = appStatus(l, at);
   const left = appDaysLeft(l, at);
@@ -47,7 +47,7 @@ async function AppCustomer({ params }: { params: Promise<{ no: string }> }) {
       <BackLink href="/admin/apps" label="كل التطبيقات" always />
       <section className="kx-panel" aria-label="حالة النسخة">
         <h2>نسخته الآن <span className={`kx-tag ${status.tone}`}>{status.text}</span></h2>
-        <div className="in"><dl className="kx-creds">{facts.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl></div>
+        <div className="in"><dl className="kx-creds words">{facts.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl></div>
       </section>
       <LicenseDesk license={licenseRow(l, at)} />
       <section className="kx-panel" aria-label="رسالة إلى تطبيقه">

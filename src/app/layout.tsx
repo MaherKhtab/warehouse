@@ -376,7 +376,7 @@ async function TopBar() {
       </header>
     );
   }
-  const [store, items, lock, admin] = await Promise.all([getStoreContext(), navItems(), getTrialLock(), isPlatformAdmin()]);
+  const [store, items, lock, admin, features] = await Promise.all([getStoreContext(), navItems(), getTrialLock(), isPlatformAdmin(), getFeatures()]);
   const ctx = lock ? null : store;
   const initials = session.user.name.trim().slice(0, 1);
   // نطاق التخزين دون اتصال: تغيّر المستخدم أو المتجر يمسح الصفحات المخزنة على الجهاز
@@ -404,7 +404,7 @@ async function TopBar() {
         </Link>
         <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
           {ctx ? <SyncIndicator userId={session.user.id} tenantId={ctx.tenant.id} /> : null}
-          {ctx && items ? (
+          {ctx && items && features.has("voice") ? (
             <VoiceAssistant
               storeId={ctx.tenant.id}
               pages={[
