@@ -53,7 +53,7 @@ function Interest({ report, days }: { report: VisitReport; days: number }) {
               <li key={t.id}>
                 <b>{t.name}</b>
                 <i aria-hidden="true"><span style={{ inlineSize: `${Math.max(2, Math.round((t.views / top) * 100))}%` }} /></i>
-                <span>{visitsCount(t.views)}{t.asks ? <em>{asksCount(t.asks)}</em> : null}</span>
+                <span>{visitsCount(t.views)}{t.asks ? <em>{" "}{asksCount(t.asks)}</em> : null}</span>
               </li>
             ))}
           </ol>

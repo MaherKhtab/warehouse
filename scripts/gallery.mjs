@@ -1,5 +1,6 @@
 // قوالب المهن خارج الخادم، من مكوّنات الموقع نفسها (scripts/gallery/):
 //   npm run gallery -- covers                    ← صور الغلاف في public/templates/covers (تحتاج Chrome على الجهاز)
+//   AD_PHONE=… npm run gallery -- ads <مجلد>     ← صور الإعلان الممول 1080×1350 وصورة القصص 1080×1920
 //   npm run gallery -- ../almustawda-gateway     ← صفحة لكل مهنة على GitHub Pages: لا تنام، ومعاينتها تظهر في واتساب
 // يُعاد التشغيل بعد أي تعديل في template-gallery.ts أو مكوّنات gallery، ثم يُنشر مستودع البوابة.
 // SUPPORT_WHATSAPP: رقم زر «أريد هذا القالب» بالصيغة الدولية. بلا رقم يبقى زر التجربة وحده.
@@ -20,7 +21,7 @@ const here = path.join(root, "scripts/gallery");
 const covers = path.join(root, "public/templates/covers");
 const tmp = mkdtempSync(path.join(tmpdir(), "kairos-gallery-"));
 
-const [target] = process.argv.slice(2);
+const [target, folder] = process.argv.slice(2);
 if (!target) throw new Error("حدّد: covers، أو مجلد مستودع البوابة");
 
 /** حزمة واحدة بلا ملف إعداد: نفس مسارات الموقع (@/…)، و<a> بدل next/link. */
@@ -88,23 +89,27 @@ function html({ title, description, url, image, home, base, js, style, body, pro
 `;
 }
 
-async function makeCovers(server) {
+/** أقسام فوق بعضها في لقطة واحدة ثم تُقصّ: تشغيل Chrome مرة واحدة، بملف تعريف مؤقت لا يمس متصفح المستخدم. */
+async function shoot(body, width, cuts, quality) {
   const { default: sharp } = await import("sharp");
   const chrome = process.env.CHROME ?? ["C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
   if (!chrome) throw new Error("Chrome غير موجود. حدّد مساره في CHROME");
   const style = await css(pathToFileURL(path.join(root, "src/app/fonts")).href);
-  const page = path.join(tmp, "covers.html");
-  writeFileSync(page, `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>${style}\nhtml{font-size:16px}</style><body>${server.covers(pathToFileURL(path.join(here, "kairos.svg")).href)}</body></html>`);
-  const png = path.join(tmp, "covers.png");
-  // لقطة واحدة لكل الصور ثم تُقصّ: تشغيل Chrome مرة واحدة، بملف تعريف مؤقت لا يمس متصفح المستخدم
+  const page = path.join(tmp, "shoot.html");
+  writeFileSync(page, `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>${style}\nhtml{font-size:16px}</style><body>${body}</body></html>`);
+  const png = path.join(tmp, "shoot.png");
+  const total = cuts.reduce((n, c) => n + c.height, 0);
   const flags = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--allow-file-access-from-files", "--force-device-scale-factor=1", `--user-data-dir=${path.join(tmp, "chrome")}`, "--virtual-time-budget=4000"];
-  execFileSync(chrome, [...flags, `--window-size=1200,${server.TRADES.length * 630 + 200}`, `--screenshot=${png}`, pathToFileURL(page).href], { stdio: "ignore", timeout: 90_000 });
-  mkdirSync(covers, { recursive: true });
-  for (const [i, id] of server.TRADES.entries()) {
-    await sharp(png).extract({ left: 0, top: i * 630, width: 1200, height: 630 }).jpeg({ quality: 84, mozjpeg: true }).toFile(path.join(covers, `${id ?? "all"}.jpg`));
+  execFileSync(chrome, [...flags, `--window-size=${width},${total + 200}`, `--screenshot=${png}`, pathToFileURL(page).href], { stdio: "ignore", timeout: 90_000 });
+  let top = 0;
+  for (const c of cuts) {
+    mkdirSync(path.dirname(c.file), { recursive: true });
+    await sharp(png).extract({ left: 0, top, width, height: c.height }).jpeg({ quality, mozjpeg: true }).toFile(c.file);
+    top += c.height;
   }
-  console.log(`${server.TRADES.length} صورة في ${path.relative(root, covers)}`);
+  console.log(`${cuts.length} صورة في ${path.dirname(cuts[0].file)}`);
 }
+const logo = pathToFileURL(path.join(here, "kairos.svg")).href;
 
 async function makePages(server, dir) {
   if (!existsSync(path.join(dir, "index.html"))) throw new Error(`${dir} ليس مجلد مستودع البوابة`);
@@ -140,7 +145,11 @@ async function makePages(server, dir) {
 
 try {
   const server = await import(pathToFileURL(await bundle("server.tsx", true)).href);
-  if (target === "covers") await makeCovers(server);
+  if (target === "covers") await shoot(server.covers(logo), 1200, server.TRADES.map((id) => ({ file: path.join(covers, `${id ?? "all"}.jpg`), height: 630 })), 84);
+  else if (target === "ads") {
+    if (!folder || !process.env.AD_PHONE) throw new Error("ads تحتاج مجلداً، ورقم واتساب كما يُكتب على الصورة في AD_PHONE");
+    await shoot(server.ads(logo, process.env.AD_PHONE), 1080, server.adSizes.map((a) => ({ file: path.join(folder, `${a.file}.jpg`), height: a.height })), 93);
+  }
   else await makePages(server, path.resolve(target));
 } finally {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

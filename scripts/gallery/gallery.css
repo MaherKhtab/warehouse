@@ -1,5 +1,6 @@
 /* تنسيق الموقع نفسه (كايروس ليلي)، وخطوطه من مجلد البوابة. */
 @import "../../src/app/globals.css";
+@import "../../src/components/gallery/motion.css";
 
 @font-face { font-family: "Plex"; src: url("__FONTS__/plex-arabic-400.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
 @font-face { font-family: "Plex"; src: url("__FONTS__/plex-arabic-600.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }

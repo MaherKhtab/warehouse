@@ -2,11 +2,12 @@
 // صفحات القوالب على GitHub Pages: مكوّنات الموقع نفسها بترويسة كايروس، ونافذة انتظار عربية للروابط التي تفتح النظام.
 import { useEffect, useRef, useState } from "react";
 import { GalleryHome } from "@/components/gallery/GalleryHome";
-import { SampleFields } from "@/components/gallery/SampleCard";
+import { Emblem } from "@/components/gallery/Emblem";
+import { Phone, Ribbons } from "@/components/gallery/Phone";
 import { TradeView } from "@/components/gallery/TradeView";
 import { trialEntry } from "@/components/gallery/links";
-import { Icon } from "@/components/shell/icons";
 import { GALLERY } from "@/core/template-gallery";
+import { storyOf } from "@/core/trade-story";
 
 export interface Site {
   /** مسار الصفحات على الاستضافة: ‎/almustawda/templates */
@@ -125,32 +126,65 @@ function Wake({ app }: { app: string }) {
   );
 }
 
-/** صورة الغلاف 1200×630 (معاينة الرابط، ومنشور جاهز): المهنة واسمها، وبطاقتها الحقيقية. */
+/** صورة الغلاف 1200×630 (معاينة الرابط في واتساب): المهنة ورمزها، وشاشتها الحقيقية على الهاتف. */
 export function Cover({ trade, logo }: { trade: string | null; logo: string }) {
   const t = GALLERY.find((x) => x.id === trade);
+  const scene = (id: string, step = 0) => storyOf(GALLERY.find((x) => x.id === id)!)[step]!.scene;
   return (
-    <section className="relative grid h-[630px] w-[1200px] grid-cols-[minmax(0,1fr)_560px] items-center gap-12 overflow-hidden bg-canvas ps-16 pe-14">
-      <div className="space-y-7">
-        <img src={logo} alt="" className="h-[92px] w-auto" />
-        <div>
-          <p className="text-[27px] font-medium text-brand-600">{t ? "نظام جاهز لمهنتك" : "عشر مهن، ولكل مهنة خاناتها"}</p>
-          <p className={`mt-1 font-[family-name:var(--font-display)] font-bold text-balance text-ink-900 ${(t?.name.length ?? 99) > 14 ? "text-[60px] leading-[1.25]" : "text-[78px] leading-[1.2]"}`}>{t?.name ?? "نظامك جاهز لمهنتك"}</p>
-        </div>
-        <ul className="space-y-3">
-          {(t ? t.gains.slice(0, 3) : ["جرّب النموذج قبل أن تشترك", "نعدّل أي خانة أو اسم لك وحدك", "بالعربية كاملاً، على الهاتف والكمبيوتر"]).map((g) => (
-            <li key={g} className="flex gap-3 text-[25px] leading-[1.45] text-ink-700"><Icon name="check" className="mt-1.5 size-[26px] shrink-0 text-gold" strokeWidth={2.6} />{g}</li>
-          ))}
-        </ul>
+    <section className="relative h-[630px] w-[1200px] overflow-hidden bg-canvas">
+      <Ribbons className="absolute -start-[40px] -top-[90px] w-[820px] translate-x-[-470px]" />
+      <div className="absolute inset-y-0 start-[64px] flex w-[570px] flex-col justify-center">
+        <img src={logo} alt="" className="absolute top-[44px] h-[74px] w-auto self-start" />
+        {t ? <Emblem id={t.id} className="mt-[70px] size-[124px]" /> : null}
+        <p className={`mt-4 font-[family-name:var(--font-display)] font-bold text-balance text-ink-900 ${t && t.name.length <= 14 ? "text-[76px] leading-[1.2]" : t ? "text-[56px] leading-[1.3]" : "mt-[110px] max-w-[420px] text-[60px] leading-[1.28]"}`}>{t?.name ?? "نظامك جاهز لمهنتك"}</p>
+        <p className="mt-4 text-[29px] leading-[1.5] text-ink-700">{t ? t.about.slice(t.about.indexOf(":") + 1).trim() : "عشر مهن، ولكل مهنة خاناتها."}</p>
+        {t ? null : <ul className="mt-8 grid w-fit grid-cols-5 gap-x-6 gap-y-4">{GALLERY.map((x) => <li key={x.id}><Emblem id={x.id} className="size-[62px]" /></li>)}</ul>}
       </div>
-      <div className="w-[373px] origin-right scale-150 self-center justify-self-start rounded-3xl bg-paper p-5 shadow-lift">
-        {t ? (
-          <SampleFields t={t} />
-        ) : (
-          <ul className="grid grid-cols-2 gap-2.5">
-            {GALLERY.map((x) => <li key={x.id} className="grid min-h-11 place-items-center rounded-xl border border-ink-300/60 bg-canvas/60 px-2 py-2 text-center text-[13px] leading-snug font-semibold text-ink-900">{x.name}</li>)}
-          </ul>
-        )}
-      </div>
+      <div className="absolute end-[96px] top-[52px] origin-top scale-[1.18]"><Phone still scene={t ? scene(t.id, t.id === "distribution" ? 2 : 0) : scene("auto-parts", 1)} /></div>
     </section>
   );
+}
+
+/** بطاقات الإعلان الممول: 1080×1350 للمنشور، و1080×1920 للقصص. الكلام عامية سورية كصوت كايروس على فيسبوك. */
+const ADS: readonly { file: string; height: 1350 | 1920; title: string; text: string; trade: string; step: number; gold?: true; show: "phone" | "trades" | "ask" }[] = [
+  { file: "1-الرئيسية", height: 1350, title: "زبون بيسألك عن قطعة. بتلاقيها هلق، ولا بتقلّب بالدفتر؟", text: "", trade: "auto-parts", step: 1, gold: true, show: "phone" },
+  { file: "2-ألبسة", height: 1350, title: "كم حبة باقي من كل مقاس؟", text: "المقاس واللون والسعر، من أول كلمة.", trade: "clothing", step: 1, show: "phone" },
+  { file: "3-مواد-غذائية", height: 1350, title: "القديم بيطلع قبل الجديد", text: "النظام بيقلّك من أي دفعة تاخد.", trade: "food", step: 2, show: "phone" },
+  { file: "4-موبايلات", height: 1350, title: "مجمرك؟ رقم البيان معه", text: "حالة كل جهاز وكفالته محفوظة.", trade: "phones", step: 0, show: "phone" },
+  { file: "5-الناقص", height: 1350, title: "شو لازم تطلب بكرا؟", text: "الناقص قدّامك، وكم تطلب منه.", trade: "homeware", step: 3, show: "phone" },
+  { file: "6-المهن", height: 1350, title: "وين مهنتك؟", text: "", trade: "auto-parts", step: 0, show: "trades" },
+  { file: "7-جرّب", height: 1350, title: "ابعتلنا اسم مهنتك، ومنجهّزلك نظامك", text: "تجربة مجانية قبل ما تدفع شي.", trade: "clothing", step: 0, gold: true, show: "ask" },
+  { file: "قصة-9x16", height: 1920, title: "زبون بيسألك عن قطعة. بتلاقيها هلق، ولا بتقلّب بالدفتر؟", text: "", trade: "auto-parts", step: 1, gold: true, show: "phone" },
+];
+export const adSizes = ADS.map(({ file, height }) => ({ file, height }));
+
+export function Ads({ logo, phone }: { logo: string; phone: string }) {
+  return ADS.map((a) => {
+    const t = GALLERY.find((x) => x.id === a.trade)!;
+    const story = a.height === 1920;
+    return (
+      <section key={a.file} style={{ height: a.height }} className={`relative w-[1080px] overflow-hidden ${a.gold ? "bg-gold text-night" : "bg-canvas text-ink-900"}`}>
+        {a.show === "phone" ? <Ribbons className={`absolute start-1/2 w-[1250px] max-w-none translate-x-1/2 ${story ? "top-[640px]" : "top-[380px]"} ${a.gold ? "opacity-0" : ""}`} /> : null}
+        <div className={`absolute start-[72px] ${story ? "top-[230px]" : "top-0"} ${a.gold ? "rounded-b-[34px] bg-night px-9 pt-9 pb-7" : "pt-12"} ${story ? "rounded-t-[34px]" : ""}`}><img src={logo} alt="" className="h-[78px] w-auto" /></div>
+        <div className={`absolute inset-x-[72px] ${story ? "top-[430px]" : a.gold ? "top-[196px]" : "top-[170px]"}`}>
+          <p className={`font-[family-name:var(--font-display)] font-bold text-balance ${a.show === "ask" ? "mt-10 text-[104px] leading-[1.25]" : a.gold ? "text-[80px] leading-[1.34]" : "text-[88px] leading-[1.22]"}`}>{a.title}</p>
+          {a.text ? <p className={`mt-4 text-[42px] leading-[1.45] ${a.gold ? "" : "text-ink-700"}`}>{a.text}</p> : null}
+          {a.show === "trades" ? (
+            <ul className="mt-12 grid grid-cols-2 gap-x-10">
+              {GALLERY.map((x) => <li key={x.id} className="flex items-center gap-6 border-t border-ink-900/15 py-[30px] text-[36px] font-semibold"><Emblem id={x.id} className="size-[104px]" />{x.name}</li>)}
+            </ul>
+          ) : null}
+          {a.show === "ask" ? (
+            <div className="mt-16 rounded-[44px] bg-night px-12 py-12 text-ink-900">
+              <p className="text-[40px] text-ink-700">واتساب</p>
+              <p dir="ltr" className="mt-2 text-end font-[family-name:var(--font-display)] text-[106px] leading-none font-bold text-gold">{phone}</p>
+              <ul className="mt-12 flex justify-between">{GALLERY.slice(0, 7).map((x) => <li key={x.id}><Emblem id={x.id} className="size-[92px]" /></li>)}</ul>
+            </div>
+          ) : null}
+        </div>
+        {a.show === "phone" ? <div className={`absolute start-1/2 origin-top translate-x-1/2 scale-[2.2] ${story ? "top-[830px]" : a.gold ? "top-[590px]" : a.title.length < 21 ? "top-[430px]" : "top-[500px]"}`}><Phone still scene={storyOf(t)[a.step]!.scene} /></div> : null}
+        {story ? <p className="absolute inset-x-[120px] top-[1450px] rounded-[36px] bg-gold py-9 text-center text-[46px] leading-[1.4] font-semibold text-night shadow-[0_0_0_10px_#060e22]">جرّبه مجاناً. راسلنا واتساب<br /><bdi className="font-[family-name:var(--font-display)] text-[64px] font-bold">{phone}</bdi></p> : null}
+      </section>
+    );
+  });
 }
