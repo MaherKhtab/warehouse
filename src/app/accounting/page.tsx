@@ -12,7 +12,7 @@ import { dueInstallments } from "@/core/services/accounting/installments";
 import { today } from "@/core/services/accounting/shared";
 import { listCashAccounts } from "@/core/services/accounting/treasury";
 import { listLocations } from "@/core/services/locations";
-import { SeedDemo } from "@/components/dashboard/SeedDemo";
+import { SeedDemoCard } from "@/components/dashboard/SeedDemoCard";
 import { MonthBars } from "@/components/charts/MonthBars";
 import { LiveFlow } from "@/components/flow/LiveFlow";
 import { isolate, moneyFlow } from "@/core/flow/models";
@@ -78,7 +78,7 @@ async function Overview() {
           </More>
         )}
         <More card label="أريد التجربة على بيانات جاهزة" hint="للتعلم فقط">
-          <SeedDemo />
+          <SeedDemoCard db={ctx.db} tenantId={ctx.tenant.id} />
         </More>
       </div>
     );
@@ -91,7 +91,7 @@ async function Overview() {
       {isOwner && locations.every((l) => l.isVirtual) ? (
         // متجر جديد: لا بيع بلا مكان تخرج منه البضاعة
         <div className="space-y-3">
-          <SeedDemo />
+          <SeedDemoCard db={ctx.db} tenantId={ctx.tenant.id} />
           <p className="text-sm text-ink-600">
             تريد البدء ببضاعتك أنت؟ <Link href="/accounting/pos" className="font-medium text-ink-900 underline">بِع الآن بالاسم والسعر</Link>، ويُحفظ كل صنف تبيعه وحده.
           </p>

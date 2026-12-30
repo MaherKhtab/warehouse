@@ -20,8 +20,12 @@ const monthEnd = (back: number) => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 28)).toISOString().slice(0, 10);
 };
 
-export async function seedDemoAccounting(db: Database, tenantId: string): Promise<DemoSeedResult> {
-  const base = await seedDemoWarehouse(db, tenantId);
+/**
+ * stock: من أين تأتي البضاعة (الافتراضي مستودع عام، وقالب المهنة ببضاعته). scale: مضاعف الغلّة والمصاريف الشهرية، ليناسب
+ * مستوى أسعار البضاعة. enough: أقل كمية في مكان واحد تكفي للفواتير التجريبية.
+ */
+export async function seedDemoAccounting(db: Database, tenantId: string, stock: typeof seedDemoWarehouse = seedDemoWarehouse, { scale = 1, enough = 12 } = {}): Promise<DemoSeedResult> {
+  const base = await stock(db, tenantId);
   // كل خطوة اختيارية: إن تعذّر شيء (صلاحية أو مخزون) تبقى بقية البيانات صحيحة
   const safe = async <T>(fn: () => Promise<T>): Promise<T | null> => fn().catch(() => null);
 
@@ -37,9 +41,10 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
            JOIN product_variants v ON v.tenant_id = s.tenant_id AND v.id = s.variant_id
            JOIN product_templates t ON t.tenant_id = v.tenant_id AND t.id = v.template_id
            LEFT JOIN acc_item_costs c ON c.tenant_id = s.tenant_id AND c.variant_id = s.variant_id
-          WHERE s.quantity >= 12 AND s.serial_number IS NULL AND s.lot_code IS NULL AND NOT t.track_lot AND NOT t.track_serial
+          WHERE s.quantity >= $1::numeric AND s.serial_number IS NULL AND s.lot_code IS NULL AND NOT t.track_lot AND NOT t.track_serial
             AND coalesce(v.price, t.base_price) > 0
           ORDER BY s.variant_id, s.quantity DESC`,
+        [enough],
       )
     ).rows,
   );
@@ -114,8 +119,8 @@ export async function seedDemoAccounting(db: Database, tenantId: string): Promis
   const running = accounts.find((a) => a.systemKey === "general_expense");
   for (const [back, takings, costs] of [[4, 2900, 1700], [3, 3400, 1780], [2, 3100, 1740], [1, 4200, 1860], [0, 5600, 940]] as const) {
     const date = back ? monthEnd(back) : day(0);
-    if (sales) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: sales.id, cashAccountId: cash, amount: String(takings), date, memo: "غلّة البيع النقدي" }));
-    if (running) await safe(() => postVoucher(db, tenantId, { kind: "payment", counterAccountId: running.id, cashAccountId: cash, amount: String(costs), date, memo: "إيجار وكهرباء وأجور" }));
+    if (sales) await safe(() => postVoucher(db, tenantId, { kind: "receipt", counterAccountId: sales.id, cashAccountId: cash, amount: String(takings * scale), date, memo: "غلّة البيع النقدي" }));
+    if (running) await safe(() => postVoucher(db, tenantId, { kind: "payment", counterAccountId: running.id, cashAccountId: cash, amount: String(costs * scale), date, memo: "إيجار وكهرباء وأجور" }));
   }
 
   // سعر صرف جاهز في خانة التسعير (نفس سعر شراء الدولار أدناه)

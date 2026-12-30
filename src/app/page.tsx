@@ -13,7 +13,7 @@ import { zonedMinutes } from "@/core/time";
 import { requestTime } from "@/server/clock";
 import { Stat, StatStrip } from "@/components/ui/kit";
 import { listLocations } from "@/core/services/locations";
-import { SeedDemo } from "@/components/dashboard/SeedDemo";
+import { SeedDemoCard } from "@/components/dashboard/SeedDemoCard";
 
 import { LowStockAlert } from "@/components/stock/LowStockAlert";
 import { Icon, type IconName } from "@/components/shell/icons";
@@ -122,7 +122,7 @@ async function Dashboard() {
             : `حركة المخزون كما سجّلها الدفتر: ما دخل من الموردين، وما خرج ${home ? "للزبائن" : "للعملاء"}، وما عدّلته الجرود والتجميع.`
         }
       />
-      {empty ? <SeedDemo /> : null}
+      {empty ? <SeedDemoCard db={ctx.db} tenantId={ctx.tenant.id} /> : null}
       {simple && !empty ? (
         <section aria-labelledby="tasks-title" className="space-y-4">
           <h2 id="tasks-title" className="text-xl font-bold text-ink-900">

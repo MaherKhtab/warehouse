@@ -8,7 +8,8 @@ import { getCustomValues, getTenantCustomization } from "../src/core/services/cu
 import { getEnabledFeatures } from "../src/core/services/features";
 import { chooseOwnTemplate, currentTemplate } from "../src/core/services/own-template";
 import { createTenant } from "../src/core/services/tenants";
-import { galleryFor } from "../src/core/template-gallery";
+import { applyTemplateNamed } from "../src/core/services/console";
+import { GALLERY, galleryFor } from "../src/core/template-gallery";
 import { executeQueuedMovement } from "../src/server/outbox-sync";
 import { createTestDb, createTestUser, type TestDb } from "./helpers/db";
 
@@ -16,6 +17,15 @@ let db: TestDb;
 beforeAll(async () => { db = await createTestDb(); }, 60_000);
 afterAll(() => db.close());
 const edition = EDITIONS.accounting;
+
+it("recognises every trade on its own store, distribution included, and no other", async () => {
+  for (const g of GALLERY) {
+    const { id } = await createTenant(db.app, { slug: `cur-${g.id}`, name: "م", sectors: [g.sector] });
+    expect(currentTemplate(await getTenantCustomization(db.app, id), GALLERY)).toBeNull();
+    expect(await applyTemplateNamed({ id: g.sites[0]!, edition: EDITIONS[g.sites[0]!], admin: db.owner }, id, g.name)).toBe(true);
+    expect(currentTemplate(await getTenantCustomization(db.app, id), GALLERY)?.id).toBe(g.id);
+  }
+}, 60_000);
 
 it("every trade of the accounting app can be chosen, sold with, switched and undone without losing data", async () => {
   const user = (await createTestUser(db, "own")).id;

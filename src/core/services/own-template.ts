@@ -10,12 +10,12 @@ import { getPreset } from "../presets";
 import { GALLERY, type GalleryTemplate } from "../template-gallery";
 import { adminEdit, applySnapshot, readSnapshot, type AdminActor } from "./customization";
 
-/** القالب الساري: كل خاناته الخاصة بالصنف مفعّلة عند المتجر. */
+/** القالب الساري: كل خاناته في الصنف مفعّلة عند المتجر، وواحدة على الأقل من خاناته أينما كانت (التوزيع خاناته في الاستلام والحجز). */
 export function currentTemplate(c: TenantCustomization, choices: readonly GalleryTemplate[]): GalleryTemplate | null {
   const on = new Set(c.customFields.filter((f) => f.active).map((f) => `${f.form}/${f.key}`));
   return choices.find((t) => {
-    const own = t.snapshot.customFields.filter((f) => f.form === "template");
-    return own.length > 0 && own.every((f) => on.has(`template/${f.key}`));
+    const own = t.snapshot.customFields;
+    return own.some((f) => on.has(`${f.form}/${f.key}`)) && own.every((f) => f.form !== "template" || on.has(`template/${f.key}`));
   }) ?? null;
 }
 

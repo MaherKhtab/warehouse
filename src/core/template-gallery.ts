@@ -89,7 +89,7 @@ export const GALLERY: readonly GalleryTemplate[] = [
     tryIt: "اختر حالة القطعة «مستعملة» لتظهر خانة وصف حالتها.",
     sample: [["template/core:name", "فحمات فرام أمامية"], ["template/attr:part_number", "04465-0K240"], ["template/cf:car", "تويوتا هايلوكس"], ["template/cf:year_from", "2016"], ["template/cf:condition", "مستعملة"], ["template/cf:wear", "سماكة 70%"]],
     snapshot: snapshot(
-      [set("template", "attr:part_number", { label: "رقم القطعة الأصلي (OEM)", required: true }), warranty(), ...hide("template", "attr:storage", "attr:shelf_life_days"), set("template", "attr:manufacturer", { label: "الشركة الصانعة" }), set("template", "core:brand", { label: "ماركة القطعة" }), ...hide("variant", "attr:pack_size", "attr:shipping_dimensions", "attr:shipping_weight_kg")],
+      [set("template", "attr:part_number", { label: "رقم القطعة الأصلي (OEM)", required: true }), warranty(), ...hide("template", "attr:storage", "attr:shelf_life_days"), set("template", "attr:manufacturer", { label: "المنشأ" }), set("template", "core:brand", { label: "ماركة القطعة" }), ...hide("variant", "attr:pack_size", "attr:shipping_dimensions", "attr:shipping_weight_kg")],
       [
         add("template", "car", "السيارة", "text", { required: true, rules: { min: 2 } }),
         add("template", "year_from", "من سنة", "integer", { rules: { min: 1950, max: 2035 } }),
@@ -135,7 +135,7 @@ export const GALLERY: readonly GalleryTemplate[] = [
     tryIt: "اختر «تركيب» لتظهر نسبة الزيت.",
     sample: [["template/core:name", "عطر خشبي"], ["template/core:brand", "خلطة المحل"], ["template/cf:origin_kind", "تركيب"], ["template/cf:oil", "30"], ["variant/attr:size", "50"], ["template/attr:shelf_life_days", "720"]],
     snapshot: snapshot(
-      [...hide("template", "attr:part_number", "attr:storage", "attr:warranty_months"), set("template", "attr:shelf_life_days", { required: true }), set("template", "core:brand", { label: "الماركة", required: true }), ...hide("variant", "attr:pack_size", "attr:shipping_dimensions", "attr:shipping_weight_kg"), set("variant", "attr:size", { label: "الحجم (مل)", required: true }), set("variant", "attr:color", { label: "اللون أو الدرجة" })],
+      [...hide("template", "attr:part_number", "attr:storage", "attr:warranty_months"), set("template", "attr:shelf_life_days", { required: true }), set("template", "core:brand", { label: "الماركة", required: true }), set("template", "attr:manufacturer", { label: "المنشأ" }), ...hide("variant", "attr:pack_size", "attr:shipping_dimensions", "attr:shipping_weight_kg"), set("variant", "attr:size", { label: "الحجم (مل)", required: true }), set("variant", "attr:color", { label: "اللون أو الدرجة" })],
       [add("template", "origin_kind", "النوع", "select", { required: true, options: ["أصلي", "تركيب"] }), add("template", "oil", "نسبة الزيت %", "integer", { required: true, rules: { min: 1, max: 100, when: { field: "cf:origin_kind", in: ["تركيب"] } } })],
       off(...HEAVY, "quarantine"),
       { template: ["core:brand", "cf:origin_kind", "cf:oil", "attr:shelf_life_days"], variant: ["attr:size", "attr:color"] },
