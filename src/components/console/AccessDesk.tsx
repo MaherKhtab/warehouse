@@ -244,7 +244,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
           ) : null}
           {error ? <p className="kx-bad" role="alert">{error}</p> : null}
           <div className="kx-picks">
-            <button className="kx-btn gold" disabled={pending}>{pending ? "يُنشأ…" : noStore ? "أنشئ الحساب" : site ? "أنشئ الحساب (3 أيام مجاناً)" : "أنشئ الدخول"}</button>
+            <button className="kx-btn gold" disabled={pending}>{pending ? "يُنشأ…" : noStore ? "أنشئ الحساب" : site ? "أنشئ الحساب (7 أيام مجاناً)" : "أنشئ الدخول"}</button>
           </div>
         </form>
       </section>

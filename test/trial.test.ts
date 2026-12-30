@@ -1,4 +1,4 @@
-// الفترة التجريبية (3 أيام) مفروضة في قاعدة البيانات: بعد انتهائها «قراءة فقط»، ومالك المنصة يتحكم بها.
+// الفترة التجريبية (7 أيام) مفروضة في قاعدة البيانات: بعد انتهائها «قراءة فقط»، ومالك المنصة يتحكم بها.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DomainError } from "../src/core/db/errors";
 import { memberDatabase } from "../src/core/db/tenant-context";
@@ -32,11 +32,11 @@ afterAll(async () => {
   await db.close();
 });
 
-describe("3-day trial window", () => {
-  it("a new store gets exactly 3 days by default", async () => {
+describe("7-day trial window", () => {
+  it("a new store gets exactly 7 days by default", async () => {
     const st = await getTrialState(mdb, tenantId);
-    expect(st).toMatchObject({ plan: "trial", enforced: true, expired: false, daysLeft: 3 });
-    expect(await adminGetTrialSettings(db.owner)).toEqual({ days: 3, enforced: true });
+    expect(st).toMatchObject({ plan: "trial", enforced: true, expired: false, daysLeft: 7 });
+    expect(await adminGetTrialSettings(db.owner)).toEqual({ days: 7, enforced: true });
     expect(daysLeft(new Date(Date.now() + 36 * 3600_000))).toBe(2);
   });
 
@@ -51,7 +51,7 @@ describe("3-day trial window", () => {
 
   it("the platform owner extends, makes permanent, or returns a store to trial", async () => {
     await adminTrialAction(db.owner, tenantId, "extend");
-    expect(await getTrialState(mdb, tenantId)).toMatchObject({ expired: false, daysLeft: 3 });
+    expect(await getTrialState(mdb, tenantId)).toMatchObject({ expired: false, daysLeft: 7 });
     await receiveStock(mdb, tenantId, { variantId: item, locationId: shelf, quantity: 1 });
 
     await adminTrialAction(db.owner, tenantId, "end_now");
@@ -62,7 +62,7 @@ describe("3-day trial window", () => {
     await receiveStock(mdb, tenantId, { variantId: item, locationId: shelf, quantity: 1 });
 
     await adminTrialAction(db.owner, tenantId, "back_to_trial");
-    expect(await getTrialState(mdb, tenantId)).toMatchObject({ plan: "trial", daysLeft: 3 });
+    expect(await getTrialState(mdb, tenantId)).toMatchObject({ plan: "trial", daysLeft: 7 });
   });
 
   it("the owner can switch the trial limit off for everyone, and change the default length", async () => {

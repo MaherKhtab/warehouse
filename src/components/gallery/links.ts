@@ -14,4 +14,4 @@ export function askedTrade(raw: unknown, section: EditionId): GalleryTemplate | 
 }
 
 export const trialMessage = (section: EditionId, t: GalleryTemplate | null): string =>
-  `مرحباً، أريد تجربة ${EDITIONS[section].name} مجاناً ثلاثة أيام${t ? `، على قالب «${t.name}»` : ""}.`;
+  `مرحباً، أريد تجربة ${EDITIONS[section].name} مجاناً سبعة أيام${t ? `، على قالب «${t.name}»` : ""}.`;

@@ -171,10 +171,10 @@ describe("the decision on the device", () => {
 describe("website accounts come from the control room only", () => {
   const input = { name: "سامر", email: "Samer@k.test", password: "SITE-PASS-1234", storeName: "متجر سامر", section: "accounting" as const, whatsapp: "963900000000", actor: "owner@k.test" };
 
-  it("creates a login that works, with its store and a three-day trial", async () => {
+  it("creates a login that works, with its store and a seven-day trial", async () => {
     const r = await createSiteAccount(db.owner, input);
     expect(r).toMatchObject({ created: true, customerNo: expect.any(Number) });
-    expect(Math.round((r.trialEndsAt!.getTime() - Date.now()) / 60_000)).toBe(3 * 24 * 60);
+    expect(Math.round((r.trialEndsAt!.getTime() - Date.now()) / 60_000)).toBe(7 * 24 * 60);
     const options = { ...baseAuthOptions, secret: SECRET, baseURL: "http://localhost:3000", database: pgliteAuthDatabase(db.hub) };
     const auth = betterAuth({ ...options, emailAndPassword: { ...baseAuthOptions.emailAndPassword, disableSignUp: true } });
     const session = await auth.api.signInEmail({ body: { email: "samer@k.test", password: input.password } });

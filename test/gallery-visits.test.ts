@@ -31,7 +31,7 @@ describe("the trade travels with the trial request", () => {
   });
   it("ignores an unknown trade, or one that does not fit the section", () => {
     expect([askedTrade("nope", "warehouse"), askedTrade(["food"], "warehouse"), askedTrade(undefined, "warehouse"), askedTrade("homeware", "warehouse")]).toEqual([null, null, null, null]);
-    expect(trialMessage("warehouse", null)).toBe("مرحباً، أريد تجربة المستودع مجاناً ثلاثة أيام.");
+    expect(trialMessage("warehouse", null)).toBe("مرحباً، أريد تجربة المستودع مجاناً سبعة أيام.");
   });
 
   it("the account is born on its template: in its history, undoable, and nobody else is touched", async () => {

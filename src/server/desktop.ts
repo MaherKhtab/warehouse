@@ -173,7 +173,7 @@ export async function refreshLicense(admin: Database): Promise<string | null> {
 
 type Opened = { ok: true; email: string; tenantId: string } | { ok: false; message: string };
 
-/** أول تشغيل: يبدأ تجربة الأيام الثلاثة، وينشئ المتجر على الجهاز بلا بريد ولا كلمة مرور. */
+/** أول تشغيل: يبدأ التجربة المجانية، وينشئ المتجر على الجهاز بلا بريد ولا كلمة مرور. */
 export async function startTrial(input: { name: string; store: string; whatsapp: string }, password: string): Promise<Opened> {
   return open_("/api/app/trial", input, password);
 }

@@ -41,7 +41,7 @@ export function LandingFrame({ c }: { c: LandingContent }) {
                 لديّ حساب
               </Link>
             </div>
-            <p className="text-xs text-ink-500">3 أيام بكل الميزات · بلا بطاقة دفع · بيانات تجريبية جاهزة بنقرة</p>
+            <p className="text-xs text-ink-500">7 أيام بكل الميزات · بلا بطاقة دفع · بيانات تجريبية جاهزة بنقرة</p>
           </div>
           <LiveFlow model={c.flow} caption={c.caption} stamp={c.stamp} />
         </div>

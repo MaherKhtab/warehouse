@@ -29,7 +29,7 @@ async function SignUpContent({ searchParams }: { searchParams: Search }) {
       {trade ? <p className="rounded-xl bg-gold/10 px-4 py-3 leading-relaxed text-gold">اخترت قالب «{trade.name}». نجهّز حسابك عليه، فتدخل وتجد خانات مهنتك.</p> : null}
       <p className="leading-relaxed text-ink-600">
         {ask ? "راسلنا بواتساب باسمك واسم محلك، " : "تواصل مع كايروس باسمك واسم محلك، "}
-        ويصلك بريد وكلمة مرور تدخل بهما مباشرة. التجربة ثلاثة أيام بكل الميزات، وبياناتك تبقى معك إن اشتركت.
+        ويصلك بريد وكلمة مرور تدخل بهما مباشرة. التجربة سبعة أيام بكل الميزات، وبياناتك تبقى معك إن اشتركت.
       </p>
       {ask ? <a href={ask} target="_blank" rel="noreferrer" className={btn("primary")}>اطلبها بواتساب</a> : null}
       <p className="text-sm text-ink-600">
@@ -44,7 +44,7 @@ async function SignUpContent({ searchParams }: { searchParams: Search }) {
 
 export default function SignUpPage({ searchParams }: { searchParams: Search }) {
   return (
-    <AuthShell title="تجربتك المجانية" subtitle="ثلاثة أيام، ونحن نجهّز لك الحساب.">
+    <AuthShell title="تجربتك المجانية" subtitle="سبعة أيام، ونحن نجهّز لك الحساب.">
       <Suspense fallback={<Loading variant="lines" />}>
         <SignUpContent searchParams={searchParams} />
       </Suspense>
