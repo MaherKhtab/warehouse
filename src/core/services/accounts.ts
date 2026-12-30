@@ -67,6 +67,7 @@ export interface SiteAccountResult {
   /** false = البريد مسجل من قبل: أُضيف له المتجر وبقيت كلمة مروره كما هي. */
   created: boolean;
   customerNo: number | null;
+  tenantId: string | null;
   trialEndsAt: Date | null;
 }
 
@@ -79,12 +80,12 @@ export async function createSiteAccount(admin: Database, input: NewSiteAccount):
     const existing = await findUserIdTx(tx, email);
     if (existing && storeName === null) throw new DomainError("VALIDATION", "يوجد حساب بهذا البريد مسبقاً");
     const userId = existing ?? (await insertUserTx(tx, { name, email, passwordHash }));
-    if (storeName === null) return { created: true, customerNo: null, trialEndsAt: null };
+    if (storeName === null) return { created: true, customerNo: null, tenantId: null, trialEndsAt: null };
     const tenantId = await insertStoreTx(tx, { userId, name: storeName, section: input.section });
     if (input.whatsapp) await tx.query("INSERT INTO customer_contacts (tenant_id, whatsapp) VALUES ($1, $2)", [tenantId, input.whatsapp]);
     await tx.query("INSERT INTO customer_log (tenant_id, kind, summary, actor) VALUES ($1, 'note', $2, $3)", [tenantId, "أُنشئ الحساب من غرفة التحكم", input.actor]);
     const { rows } = await tx.query<{ no: number; ends: Date | string | null }>("SELECT customer_no AS no, trial_ends_at AS ends FROM tenants WHERE id = $1", [tenantId]);
     const row = rows[0]!;
-    return { created: !existing, customerNo: Number(row.no), trialEndsAt: row.ends ? new Date(row.ends) : null };
+    return { created: !existing, customerNo: Number(row.no), tenantId, trialEndsAt: row.ends ? new Date(row.ends) : null };
   });
 }

@@ -15,7 +15,7 @@ export interface LicenseRow {
   templates: boolean | null;
 }
 interface Links { site: string | null; shared: boolean; warehouse: string | null; accounting: string | null }
-interface Props { firstPassword: string; sites: readonly { id: EditionId; name: string }[]; links: Links; licenses: readonly LicenseRow[] }
+interface Props { firstPassword: string; sites: readonly { id: EditionId; name: string; trades: readonly { id: string; name: string }[] }[]; links: Links; licenses: readonly LicenseRow[] }
 
 const APPS = [{ id: "app:warehouse", name: "تطبيق المستودع" }, { id: "app:accounting", name: "تطبيق المحاسبة" }] as const;
 const SECTION_PATH: Readonly<Record<EditionId, string>> = { warehouse: "/almustawda", homeware: "/manzili", accounting: "/kairos-accounting" };
@@ -35,6 +35,7 @@ function messageFor(h: Handover, label: string, link: string | null): string {
     link ? `${app ? "التنزيل" : "الرابط"}: ${link}` : null,
     `البريد: ${h.email}`,
     h.password ? `كلمة المرور: ${h.password}` : "كلمة المرور: كلمتك الحالية نفسها",
+    h.template ? `جهّزناه على قالب «${h.template}»: خانات مهنتك بانتظارك.` : null,
     app ? "عند أول تشغيل فقط يلزم الإنترنت، وبعدها يعمل التطبيق بلا إنترنت. كلمة المرور لجهاز واحد." : null,
   ].filter(Boolean).join("\n");
 }
@@ -183,6 +184,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
   const [pending, start] = useTransition();
   const site = target.startsWith("site:");
   const noStore = site && employee;
+  const trades = sites.find((s) => target === `site:${s.id}`)?.trades ?? [];
   const label = (id: string) => targets.find((t) => t.id === id)?.name ?? "";
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -191,7 +193,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
     const fd = new FormData(form);
     const get = (k: string) => String(fd.get(k) ?? "");
     start(async () => {
-      const r = await createAccessAction({ target, name: get("name"), storeName: get("storeName"), email: get("email"), password, whatsapp: get("whatsapp"), employee: noStore, days });
+      const r = await createAccessAction({ target, name: get("name"), storeName: get("storeName"), email: get("email"), password, whatsapp: get("whatsapp"), employee: noStore, days, trade: get("trade") });
       if (!r.ok) return setError(r.message);
       setError(null);
       setHandover(r.handover ?? null);
@@ -225,6 +227,15 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
               </div>
             </div>
           </div>
+          {site && !noStore && trades.length ? (
+            <div className="kx-line">
+              <label htmlFor="access-trade">قالب مهنته <span className="kx-dim">يُنشأ حسابه جاهزاً عليه</span></label>
+              <select id="access-trade" key={target} name="trade" className="kx-input kx-trade" defaultValue="">
+                <option value="">بلا قالب</option>
+                {trades.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+          ) : null}
           {site ? null : (
             <div className="kx-line"><span>مدة النسخة</span><TermPicker onChange={setDays} /></div>
           )}

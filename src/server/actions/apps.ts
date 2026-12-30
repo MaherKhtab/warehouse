@@ -7,7 +7,9 @@ import { isEditionId } from "@/core/editions";
 import { isAppId } from "@/core/license/app-certificate";
 import { createSiteAccount } from "@/core/services/accounts";
 import { APP_LICENSE_OPS, approveTrial, createAppLicense, renewAppLicense, resetAppPassword, runAppLicenseOp, setAppFeature, setAppNotice, type AppLicense, type AppLicenseOp, type Term } from "@/core/services/app-licenses";
+import { applyTemplateNamed } from "@/core/services/console";
 import { suggestPassword } from "@/core/suggest-password";
+import { galleryFor } from "@/core/template-gallery";
 import { getConsole } from "../console-page";
 import { toErrorState } from "../action-utils";
 
@@ -19,6 +21,8 @@ export interface Handover {
   name: string;
   whatsapp: string | null;
   note: string;
+  /** قالب المهنة المطبّق على حسابه. */
+  template?: string;
 }
 export type AppsResult = { ok: true; handover?: Handover } | { ok: false; message: string };
 
@@ -33,7 +37,7 @@ async function console_() {
   return access;
 }
 
-export interface NewAccessInput { target: string; name: string; storeName: string; email: string; password: string; whatsapp: string; employee: boolean; days: Term }
+export interface NewAccessInput { target: string; name: string; storeName: string; email: string; password: string; whatsapp: string; employee: boolean; days: Term; /** قالب مهنة لحساب موقع، أو فارغ. */ trade: string }
 
 /** target = «app:warehouse» أو «site:homeware». */
 export async function createAccessAction(input: NewAccessInput): Promise<AppsResult> {
@@ -45,23 +49,32 @@ export async function createAccessAction(input: NewAccessInput): Promise<AppsRes
     const password = input.password.trim();
     const handover = { email: input.email.trim().toLowerCase(), password, target: input.target, name: input.name.trim(), whatsapp };
     let note: string;
+    let template: string | undefined;
     if (kind === "app" && isAppId(id)) {
       await createAppLicense(access.sites[0]!.admin, { app: id, name: input.name, storeName: input.storeName, email: input.email, password, days: input.days, whatsapp, actor: access.email });
       note = input.days === null ? "نسخة دائمة. تعمل كلمة المرور على أول جهاز يُدخلها." : "تعمل كلمة المرور على أول جهاز يُدخلها، وتبدأ المدة من تلك اللحظة.";
     } else if (kind === "site" && isEditionId(id)) {
       const site = access.sites.find((s) => s.id === id);
       if (!site) return { ok: false, message: "هذا الموقع غير موصول بغرفة التحكم" };
+      const trade = input.trade && !input.employee ? galleryFor(id).find((t) => t.id === input.trade) : null;
+      if (trade === undefined) return { ok: false, message: "هذا القالب لا يناسب هذا الموقع" };
       const r = await createSiteAccount(site.admin, { name: input.name, email: input.email, password, storeName: input.employee ? null : input.storeName, section: id, whatsapp, actor: access.email });
       note = input.employee
         ? "حساب موظف بلا متجر: يضيفه صاحب المتجر ببريده من صفحة «الفريق»."
         : `الزبون رقم ${r.customerNo}، وبدأت تجربته الآن.`;
+      if (trade && r.tenantId) {
+        // الحساب أُنشئ وصار صالحاً للتسليم: تعذّر القالب لا يلغيه، بل يُقال
+        const applied = await applyTemplateNamed(site, r.tenantId, trade.name, { email: access.email }).catch((error: unknown) => (console.error("template for new account", error), false));
+        note += applied ? ` حسابه جاهز على قالب «${trade.name}».` : ` تعذر تطبيق قالب «${trade.name}»: طبّقه من صفحته.`;
+        if (applied) template = trade.name;
+      }
       if (!r.created) {
         revalidatePath("/admin", "layout");
-        return { ok: true, handover: { ...handover, password: null, note: `${note} البريد مسجل من قبل، فأُضيف له المتجر وبقيت كلمة مروره القديمة.` } };
+        return { ok: true, handover: { ...handover, password: null, template, note: `${note} البريد مسجل من قبل، فأُضيف له المتجر وبقيت كلمة مروره القديمة.` } };
       }
     } else return { ok: false, message: "اختر التطبيق أو الموقع" };
     revalidatePath("/admin", "layout");
-    return { ok: true, handover: { ...handover, note } };
+    return { ok: true, handover: { ...handover, note, template } };
   } catch (error) {
     return failed(error);
   }

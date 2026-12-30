@@ -641,6 +641,16 @@ export async function previewCommand(sites: readonly ConsoleSite[], text: string
   return planReply(u.text, u, steps);
 }
 
+/** يطبّق قالباً باسمه على زبون بمعرّفه (حساب أُنشئ للتو): بالمحرك نفسه، فيظهر في محادثته ويُتراجع عنه. false = لم يُطبَّق. */
+export async function applyTemplateNamed(site: ConsoleSite, tenantId: string, name: string, actor?: AdminActor): Promise<boolean> {
+  const say = `طبّق قالب ${name}`;
+  const ctx: ConsoleContext = { current: refOf(site.id, tenantId) };
+  const plan = await previewCommand([site], say, ctx);
+  if (plan.kind !== "plan" || plan.customers.length !== 1) return false;
+  const done = await runCommand([site], say, plan.token, ctx, actor);
+  return done.kind === "done" && done.failed.length === 0 && done.customers.length === 1;
+}
+
 class StalePlan extends Error {}
 
 /**

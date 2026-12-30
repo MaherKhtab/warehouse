@@ -8,11 +8,11 @@ import { DESKTOP, EDITION } from "@/core/edition";
 import { isRouteOutsideEdition } from "@/core/edition-routes";
 import { AUTH_COOKIE_PREFIX } from "@/server/auth/cookie";
 
-const PUBLIC_PATHS = new Set(["/", "/templates", "/login", "/signup", "/activate", "/api/health"]);
+const PUBLIC_PATHS = new Set(["/", "/templates", "/login", "/signup", "/activate", "/api/health", "/api/gallery"]);
 
 /** التفعيل في تطبيق سطح المكتب وحده؛ وغرفة التحكم والتسجيل وصفحات العرض في المواقع وحدها. */
 export function isOtherShell(pathname: string, desktop = DESKTOP): boolean {
-  return desktop ? /^\/(admin|signup|templates)(\/|$)/.test(pathname) : pathname === "/activate";
+  return desktop ? /^\/(admin|signup|templates|api\/gallery)(\/|$)/.test(pathname) : pathname === "/activate";
 }
 
 /** هوية «المستودع» في جذر public (صورة المشاركة والأيقونات). */

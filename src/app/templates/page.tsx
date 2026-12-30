@@ -6,5 +6,5 @@ import { pageMeta } from "./meta";
 export const metadata: Metadata = pageMeta(null);
 
 export default function TemplatesPage() {
-  return <GalleryHome at="/templates/*" />;
+  return <GalleryHome at="/templates/*" api="/api/gallery" />;
 }

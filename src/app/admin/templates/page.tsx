@@ -1,5 +1,6 @@
 // قوالب الإعدادات في كل المواقع: محتواها، وتطبيقها على زبون (ببطاقة موافقة)، وتعديل اسمها أو حذفها.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { diffSnapshots, EMPTY_SNAPSHOT } from "@/core/customization-snapshot";
 import { getPreset, isSectorId } from "@/core/presets";
@@ -13,17 +14,70 @@ import { inputClass } from "@/components/ui/styles";
 import { GALLERY } from "@/core/template-gallery";
 import { galleryMeta } from "@/components/gallery/meta";
 import { GALLERY_URL } from "@/server/site-url";
+import { counted } from "@/core/console/ops";
+import { visitReport, type VisitReport } from "@/core/services/gallery-visits";
+import { zonedDay } from "@/core/time";
+import { requestTime } from "@/server/clock";
+import { visits } from "@/server/gallery-visits";
+import { OwnerDevice } from "@/components/console/OwnerDevice";
 import { CopyLink } from "@/components/console/CopyLink";
 import { ApplyTemplate } from "@/components/console/ApplyTemplate";
 import { Denied, PageFrame, PageSkeleton } from "@/components/console/frames";
 
 export const metadata: Metadata = { title: "القوالب" };
 
-async function Templates() {
+const PERIODS = [[7, "7 أيام"], [30, "30 يوماً"]] as const;
+const visitsCount = (n: number) => counted(n, "زيارة واحدة", "زيارتان", "زيارات", "زيارة");
+const asksCount = (n: number) => counted(n, "طلب واحد", "طلبان", "طلبات", "طلباً");
+
+/** أي المهن تفتحها الناس وتطلبها: لمن يقرر لأي مهنة يوجّه إعلانه. */
+function Interest({ report, days }: { report: VisitReport; days: number }) {
+  const seen = report.trades.filter((t) => t.views + t.asks > 0);
+  const none = report.trades.filter((t) => t.views + t.asks === 0);
+  const top = Math.max(1, ...seen.map((t) => t.views));
+  return (
+    <section className="kx-panel" aria-label="أي المهن تجذب الناس">
+      <div className="kx-bar">
+        <div>
+          <h2>أي المهن تجذب الناس</h2>
+          <p>{seen.length ? `في آخر ${PERIODS.find(([d]) => d === days)![1]}: ${visitsCount(report.views)} لصفحات المهن، ${report.asks ? `و${asksCount(report.asks)}` : "ولا طلبات بعد"}.` : "كل زيارة لصفحة مهنة تُحسب هنا، مرة لكل جهاز في اليوم. زياراتك من هذا الجهاز لا تُحسب."}</p>
+        </div>
+        <span className="kx-picks" role="group" aria-label="المدة">
+          {PERIODS.map(([d, label]) => <Link key={d} href={`/admin/templates?days=${d}`} scroll={false} aria-current={d === days ? "true" : undefined} className={`kx-btn sm ${d === days ? "gold" : ""}`}>{label}</Link>)}
+        </span>
+      </div>
+      {seen.length ? (
+        <>
+          <ol className="kx-rank">
+            {seen.map((t) => (
+              <li key={t.id}>
+                <b>{t.name}</b>
+                <i aria-hidden="true"><span style={{ inlineSize: `${Math.max(2, Math.round((t.views / top) * 100))}%` }} /></i>
+                <span>{visitsCount(t.views)}{t.asks ? <em>{asksCount(t.asks)}</em> : null}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="kx-rank-note">
+            «طلب» = ضغط زر الطلب في صفحة المهنة. {report.index ? `وفتح صفحة كل المهن: ${visitsCount(report.index)}. ` : ""}{none.length ? `بلا زيارات بعد: ${none.map((t) => t.name).join("، ")}.` : ""}
+          </p>
+        </>
+      ) : <div className="kx-empty"><b>لا زيارات بعد</b><p>انشر رابط القوالب أو أرسله لزبون، وتظهر هنا أكثر المهن جذباً.</p></div>}
+    </section>
+  );
+}
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+async function Templates({ searchParams }: { searchParams: Search }) {
   const access = await getConsole();
   if (!access.ok) return <Denied reason={access.reason} />;
-  const [{ customers }, lists] = await Promise.all([
+  const days = (await searchParams).days === "7" ? 7 : 30;
+  const admin = access.sites[0]!.admin;
+  // ما في ذاكرة الخادم يُكتب الآن: الأرقام أمامك حتى هذه اللحظة
+  const interest = visits().flush().then(() => visitReport(admin, zonedDay(new Date(requestTime() - (days - 1) * 86_400_000)))).catch((error: unknown) => (console.error("visit report", error), null));
+  const [{ customers }, report, lists] = await Promise.all([
     getConsoleCustomers(),
+    interest,
     Promise.all(perDatabase(access.sites).map(async (site) => ({ site, templates: await adminListTemplates(site.admin).catch(() => []) }))),
   ]);
   const many = lists.length > 1;
@@ -32,6 +86,8 @@ async function Templates() {
   const ready = GALLERY.filter((g) => access.sites.some((s) => g.sites.includes(s.id)));
   return (
     <PageFrame title="القوالب" about="إعدادات جاهزة تطبّقها على أي زبون. تطبيقها نسخ لا ربط: تعديل القالب لاحقاً لا يغيّر من طُبّق عليه.">
+      <OwnerDevice />
+      {report ? <Interest report={report} days={days} /> : null}
       <section className="kx-panel" aria-label="قوالب المهن الجاهزة">
         <div className="kx-bar">
           <div>
@@ -39,7 +95,7 @@ async function Templates() {
             <p>أرسل الرابط للزبون ليجرّب نموذجه ويختار، ثم طبّق اختياره عليه من هنا.</p>
           </div>
           <span className="kx-picks">
-            <a className="kx-btn sm" href={link()} target="_blank" rel="noopener">صفحة العرض</a>
+            <a className="kx-btn sm" href={`${link()}?me`} target="_blank" rel="noopener">صفحة العرض</a>
             <CopyLink url={link()} label="انسخ رابطها" />
           </span>
         </div>
@@ -109,6 +165,6 @@ async function Templates() {
   );
 }
 
-export default function TemplatesPage() {
-  return <Suspense fallback={<PageSkeleton />}><Templates /></Suspense>;
+export default function TemplatesPage({ searchParams }: { searchParams: Search }) {
+  return <Suspense fallback={<PageSkeleton />}><Templates searchParams={searchParams} /></Suspense>;
 }

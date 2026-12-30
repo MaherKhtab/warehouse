@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GalleryHome } from "@/components/gallery/GalleryHome";
 import { SampleFields } from "@/components/gallery/SampleCard";
 import { TradeView } from "@/components/gallery/TradeView";
-import { SECTIONS } from "@/components/shell/SectionSwitch";
+import { trialEntry } from "@/components/gallery/links";
 import { Icon } from "@/components/shell/icons";
 import { GALLERY } from "@/core/template-gallery";
 
@@ -19,6 +19,7 @@ export interface Site {
 export function StaticPage({ trade, site }: { trade: string | null; site: Site }) {
   const t = GALLERY.find((x) => x.id === trade);
   const at = `${site.base}/*/`;
+  const api = `${site.app}/api/gallery`;
   const ask = site.phone ? `https://wa.me/${site.phone}` : null;
   return (
     <>
@@ -27,7 +28,7 @@ export function StaticPage({ trade, site }: { trade: string | null; site: Site }
         {t ? <a href={`${site.base}/`} className="rounded-xl px-3 py-2 text-sm text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900">كل المهن</a> : null}
       </header>
       <main className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
-        {t ? <TradeView id={t.id} at={at} phone={site.phone} trial={`${site.app}${SECTIONS.find((s) => s.id === t.sites[0])!.href}?to=/signup`} /> : <GalleryHome at={at} />}
+        {t ? <TradeView id={t.id} at={at} phone={site.phone} trial={`${site.app}${trialEntry(t)}`} api={api} /> : <GalleryHome at={at} api={api} />}
       </main>
       <footer className="border-t border-ink-900/10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm text-ink-600 sm:px-6">

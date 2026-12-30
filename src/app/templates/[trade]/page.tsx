@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { COMBINED } from "@/core/edition";
 import { GALLERY } from "@/core/template-gallery";
 import { TradeView } from "@/components/gallery/TradeView";
-import { SECTIONS } from "@/components/shell/SectionSwitch";
+import { trialEntry, trialPath } from "@/components/gallery/links";
 import { pageMeta } from "../meta";
 
 type Props = { params: Promise<{ trade: string }> };
@@ -19,6 +19,6 @@ export default async function TradePage(props: Props) {
   const t = await find(props);
   const phone = (process.env.SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
   // الأقسام الثلاثة على خدمة واحدة: التجربة تُفتح في قسم هذه المهنة
-  const trial = COMBINED ? `${SECTIONS.find((s) => s.id === t.sites[0])!.href}?to=/signup` : "/signup";
-  return <TradeView key={t.id} id={t.id} at="/templates/*" phone={phone || null} trial={trial} />;
+  const trial = COMBINED ? trialEntry(t) : trialPath(t);
+  return <TradeView key={t.id} id={t.id} at="/templates/*" phone={phone || null} trial={trial} api="/api/gallery" />;
 }

@@ -185,7 +185,7 @@ describe("website accounts come from the control room only", () => {
 
   it("an existing email gets the store and keeps its password; an employee gets no store", async () => {
     expect(await createSiteAccount(db.owner, { ...input, storeName: "فرع ثانٍ", password: "ANOTHER-1234" })).toMatchObject({ created: false });
-    expect(await createSiteAccount(db.owner, { ...input, email: "staff@k.test", storeName: null })).toEqual({ created: true, customerNo: null, trialEndsAt: null });
+    expect(await createSiteAccount(db.owner, { ...input, email: "staff@k.test", storeName: null })).toEqual({ created: true, customerNo: null, tenantId: null, trialEndsAt: null });
     await expect(createSiteAccount(db.owner, { ...input, email: "staff@k.test", storeName: null })).rejects.toThrow(/مسبقاً/);
   });
 });

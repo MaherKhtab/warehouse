@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { suggestPassword } from "@/core/suggest-password";
+import { galleryFor } from "@/core/template-gallery";
 import { requestTime } from "@/server/clock";
 import { getAppCustomers, licenseRow } from "@/server/console-apps";
 import { getConsole } from "@/server/console-page";
@@ -20,7 +21,7 @@ async function Apps() {
     <PageFrame title="التطبيقات" about="كل تطبيق يعمل سبعة أيام تجربة، ثم لا يفتح إلا ببريد وكلمة مرور من هنا، وللمدة التي تقررها. ودخول المواقع يُفتح من هنا أيضاً.">
       <AccessDesk
         firstPassword={suggestPassword()}
-        sites={access.sites.map((s) => ({ id: s.id, name: s.edition.name }))}
+        sites={access.sites.map((s) => ({ id: s.id, name: s.edition.name, trades: galleryFor(s.id).map(({ id, name }) => ({ id, name })) }))}
         links={{
           site: SITE_URL ?? null,
           shared: access.sites.some((s) => s.shared),

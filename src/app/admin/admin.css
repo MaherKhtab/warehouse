@@ -396,6 +396,16 @@ main > .kx { animation: none; }
 .kx-input.tall { block-size: auto; padding-block: 0.5rem; }
 .kx-changes { display: grid; gap: 0.2rem; list-style: disc; padding-inline-start: 1.2rem; font-size: 0.9063rem; color: var(--kx-ink3); }
 .kx-changes ::marker { color: var(--kx-teal); }
+/* أي المهن تجذب الناس: الاسم والشريط والرقم، الأكثر أولاً */
+.kx-rank { display: grid; padding: 0.2rem 1.2rem 0.4rem; }
+.kx-rank li { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr) minmax(9.5rem, auto); gap: 1rem; align-items: center; padding-block: 0.5rem; }
+.kx-rank b { font-weight: 600; }
+.kx-rank i { block-size: 0.6rem; border-radius: 0.3rem; background: var(--kx-on); overflow: hidden; }
+.kx-rank i span { display: block; block-size: 100%; border-radius: inherit; background: var(--kx-teal2); }
+.kx-rank li > span { font-size: 0.875rem; color: var(--kx-ink3); }
+.kx-rank em { font-style: normal; font-weight: 600; color: var(--kx-gold); margin-inline-start: 0.7rem; }
+.kx-rank-note { padding: 0.2rem 1.2rem 1rem; font-size: 0.8438rem; line-height: 1.7; color: var(--kx-ink4); }
+.kx-trade { inline-size: auto; min-inline-size: 13rem; }
 .kx-cover { inline-size: min(100%, 27rem); block-size: auto; border-radius: 0.75rem; }
 .kx-wish { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.85rem 1.2rem; border-block-start: 1px solid var(--kx-line); }
 .kx-wish:first-child, .kx-item:first-child, .kx-need > li:first-child { border-block-start: 0; }
@@ -459,6 +469,8 @@ main > .kx { animation: none; }
   .kx-head .name { flex: 1 1 9rem; }
   .kx-head .name :is(h1, p) { white-space: normal; }
   .kx-lines { padding: 1rem 1rem 0.5rem; }
+  .kx-rank li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 0.75rem; }
+  .kx-rank i { grid-column: 1 / -1; grid-row: 2; }
   .kx-me, .kx-sys { max-inline-size: 90%; }
   .kx-say { padding: 0.5rem 0.75rem 0.75rem; }
   .kx-wrap { padding: 1.1rem 1rem 2rem; }

@@ -8,6 +8,7 @@ import { getPreset } from "@/core/presets";
 import { GALLERY, type GalleryTemplate } from "@/core/template-gallery";
 import { Icon } from "@/components/shell/icons";
 import { TemplatePreview } from "./TemplatePreview";
+import { countVisit, useVisit } from "./visits";
 
 /** النماذج التي غيّرها القالب: هي ما يستحق أن يراه الزبون. */
 const formsOf = (t: GalleryTemplate): FormId[] => {
@@ -18,9 +19,11 @@ const formsOf = (t: GalleryTemplate): FormId[] => {
 const GOLD = "inline-block rounded-xl bg-gold px-6 py-3.5 text-center text-sm font-semibold text-night transition-[background-color,transform] duration-150 hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100";
 const LINE = "inline-block rounded-xl px-5 py-3.5 text-center text-sm font-medium text-ink-900 ring-1 ring-ink-900/20 transition-colors hover:bg-ink-900/5";
 
-/** at: رابط صفحة المهنة و* مكان معرّفها. phone: رقم دولي بلا رموز. trial: رابط طلب التجربة في قسم هذه المهنة. */
-export function TradeView({ id, at, phone, trial }: { id: string; at: string; phone: string | null; trial: string }) {
+/** at: رابط صفحة المهنة و* مكان معرّفها. phone: رقم دولي بلا رموز. trial: رابط طلب التجربة في قسم هذه المهنة. api: عنوان عدّاد الزيارات. */
+export function TradeView({ id, at, phone, trial, api }: { id: string; at: string; phone: string | null; trial: string; api: string }) {
   const t = GALLERY.find((x) => x.id === id)!;
+  useVisit(api, id);
+  const asked = () => countVisit(api, id, "ask");
   const forms = formsOf(t);
   // قالب التوزيع تميّزه أوامر الاستلام لا نموذج الصنف: يُفتح على أول نموذج فيه خانات خاصة به
   const [form, setForm] = useState<FormId>(() => forms.find((f) => t.sample[0]![0].startsWith(`${f}/`)) ?? "template");
@@ -46,7 +49,7 @@ export function TradeView({ id, at, phone, trial }: { id: string; at: string; ph
               </li>
             ))}
           </ul>
-          <Order ask={ask} trial={trial} />
+          <Order ask={ask} trial={trial} onAsk={asked} />
           <p className="max-w-[46ch] text-sm leading-relaxed text-ink-500">تحتاج خانة أخرى أو اسماً مختلفاً؟ نعدّله لك وحدك.</p>
         </div>
 
@@ -67,7 +70,7 @@ export function TradeView({ id, at, phone, trial }: { id: string; at: string; ph
         {/* الهاتف: من جرّب النموذج صار بعيداً عن الزر الأول */}
         <div className="space-y-3 lg:hidden">
           <p className="font-semibold text-ink-900">أعجبك؟ اطلبه ونجهّزه لمحلك.</p>
-          <Order ask={ask} trial={trial} />
+          <Order ask={ask} trial={trial} onAsk={asked} />
         </div>
       </article>
 
@@ -86,11 +89,11 @@ export function TradeView({ id, at, phone, trial }: { id: string; at: string; ph
 }
 
 /** <a> عادي للتجربة عمداً: قد تكون في قسم آخر (تطبيق مستقل) أو في موقع آخر. */
-function Order({ ask, trial }: { ask: string | null; trial: string }) {
+function Order({ ask, trial, onAsk }: { ask: string | null; trial: string; onAsk: () => void }) {
   return (
     <div className="flex flex-wrap gap-3">
-      {ask ? <a href={ask} target="_blank" rel="noopener noreferrer" className={GOLD}>أريد هذا القالب</a> : null}
-      <a href={trial} className={ask ? LINE : GOLD}>اطلب تجربتك المجانية</a>
+      {ask ? <a href={ask} onClick={onAsk} target="_blank" rel="noopener noreferrer" className={GOLD}>أريد هذا القالب</a> : null}
+      <a href={trial} onClick={onAsk} className={ask ? LINE : GOLD}>اطلب تجربتك المجانية</a>
     </div>
   );
 }

@@ -6,12 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { GALLERY } from "@/core/template-gallery";
 import { Icon } from "@/components/shell/icons";
 import { SampleFields } from "./SampleCard";
+import { ALL_TRADES } from "@/core/gallery-visit";
 import { signatureOf } from "./sample";
+import { useVisit } from "./visits";
 
 const EVERY = 2600;
 
-/** at: رابط صفحة المهنة، و* مكان معرّفها: ‎"/templates/*". */
-export function GalleryHome({ at }: { at: string }) {
+/** at: رابط صفحة المهنة، و* مكان معرّفها: ‎"/templates/*". api: عنوان عدّاد الزيارات. */
+export function GalleryHome({ at, api }: { at: string; api: string }) {
+  useVisit(api, ALL_TRADES);
   const [now, setNow] = useState(0);
   const [picked, setPicked] = useState(false);
   const card = useRef<HTMLDivElement>(null);
