@@ -160,8 +160,8 @@ export function Ads({ logo, phone }: { logo: string; phone: string }) {
         <div className={`absolute start-1/2 origin-top translate-x-1/2 ${story ? "top-[800px] scale-[2.2]" : "top-[526px] scale-[2]"}`}><Phone still scene={scene} /></div>
         <div className={`absolute flex items-center justify-between gap-6 bg-night text-ink-900 ${story ? "inset-x-[72px] top-[1440px] rounded-[40px] px-11 py-9 shadow-[0_0_0_10px_#f1c682]" : "inset-x-0 bottom-0 px-[72px] py-9 shadow-[0_-10px_0_0_#f1c682]"}`}>
           <div>
-            <p className="font-[family-name:var(--font-display)] text-[42px] leading-[1.35] font-bold">نظام جاهز على مهنتك</p>
-            <p className="text-[32px] text-ink-700">10 مهن. جرّبه مجاناً</p>
+            <p className="font-[family-name:var(--font-display)] text-[42px] leading-[1.35] font-bold">محاسبة ومخزون لمحلك</p>
+            <p className="text-[32px] text-ink-700">جاهز على مهنتك. جرّبه مجاناً</p>
           </div>
           <div className="text-end">
             <p className="text-[30px] text-ink-700">واتساب</p>
