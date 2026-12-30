@@ -17,11 +17,11 @@ const days = (d: number) => (d <= 10 ? `${d} أيام` : `${d} يوماً`);
 /** تأخير الظهور بالمللي ثانية. */
 const at = (ms: number, more?: CSSProperties) => ({ "--at": `${ms}ms`, ...more }) as CSSProperties;
 
-function FieldRow({ f, ms, first }: { f: ShownField; ms: number; first?: boolean }) {
+function FieldRow({ f, ms, first, tight }: { f: ShownField; ms: number; first?: boolean; tight?: boolean }) {
   return (
     <div className={f.opened ? "g-open" : first ? "" : "g-in"} style={at(f.opened ? ms + 260 : ms)}>
       <p className="flex items-baseline gap-1 text-[10.5px] font-medium text-ink-600">{f.label}{f.required ? <span className="text-rose-600">*</span> : null}</p>
-      <p className={`mt-1 flex h-[33px] items-center gap-2 rounded-[9px] border bg-canvas/70 px-2.5 text-[12px] text-ink-900 ${f.opened ? "border-gold" : "border-ink-300/60"}`}>
+      <p className={`${tight ? "h-[28px]" : "h-[33px]"} mt-1 flex items-center gap-2 rounded-[9px] border bg-canvas/70 px-2.5 text-[12px] text-ink-900 ${f.opened ? "border-gold" : "border-ink-300/60"}`}>
         {f.checked ? <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-gold text-night"><Icon name="check" className="size-3" strokeWidth={3.2} /></span> : null}
         <span data-clip className="g-type truncate" style={at((f.opened ? ms + 420 : ms) + 90)}>{f.value}</span>
         {f.unit ? <span className="ms-auto shrink-0 text-[10.5px] text-ink-500">{f.unit}</span> : null}
@@ -72,20 +72,21 @@ function Body({ scene }: { scene: Scene }): ReactNode {
   if (scene.kind === "doc") {
     const step = 380;
     const end = 480 + scene.fields.length * step;
+    const tight = scene.fields.length > 4;
     return (
       <>
         <div className="mb-3 flex items-center gap-2.5 rounded-[12px] bg-canvas/70 px-3 py-2.5">
           <p className="min-w-0 flex-1 text-[12.5px] font-semibold leading-snug text-ink-900">{scene.item}</p>
           <p className="shrink-0 text-[12px] font-semibold text-gold">{scene.qty}</p>
         </div>
-        <div className="space-y-2.5">{scene.fields.map((f, i) => <FieldRow key={f.key} f={f} ms={160 + i * step} />)}</div>
+        <div className={tight ? "space-y-1.5" : "space-y-2.5"}>{scene.fields.map((f, i) => <FieldRow key={f.key} f={f} ms={160 + i * step} tight={tight} />)}</div>
         <Done button={scene.button} done={scene.done} ms={end} />
         {scene.left ? (
           <div className="mt-2.5 flex items-center justify-between border-t border-ink-900/10 pt-2.5 text-[11.5px] text-ink-600">
             المتاح للبيع
-            <span dir="ltr" className="flex items-center gap-2 text-[15px] font-bold tabular-nums">
-              <span className="text-ink-500">{n(scene.left.from)}</span>
-              <span className="g-in flex items-center gap-2 text-emerald-700" style={at(end + 560)}><Icon name="arrow" className="size-3.5 rotate-180 text-ink-500" />{n(scene.left.to)}</span>
+            <span className="flex items-baseline gap-2.5">
+              <span>كان {n(scene.left.from)}</span>
+              <span className="g-in text-[13px] font-bold text-emerald-700" style={at(end + 560)}>صار {n(scene.left.to)}</span>
             </span>
           </div>
         ) : null}

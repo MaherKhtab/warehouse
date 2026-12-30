@@ -145,45 +145,29 @@ export function Cover({ trade, logo }: { trade: string | null; logo: string }) {
   );
 }
 
-/** بطاقات الإعلان الممول: 1080×1350 للمنشور، و1080×1920 للقصص. الكلام عامية سورية كصوت كايروس على فيسبوك. */
-const ADS: readonly { file: string; height: 1350 | 1920; title: string; text: string; trade: string; step: number; gold?: true; show: "phone" | "trades" | "ask" }[] = [
-  { file: "1-الرئيسية", height: 1350, title: "زبون بيسألك عن قطعة. بتلاقيها هلق، ولا بتقلّب بالدفتر؟", text: "", trade: "auto-parts", step: 1, gold: true, show: "phone" },
-  { file: "2-ألبسة", height: 1350, title: "كم حبة باقي من كل مقاس؟", text: "المقاس واللون والسعر، من أول كلمة.", trade: "clothing", step: 1, show: "phone" },
-  { file: "3-مواد-غذائية", height: 1350, title: "القديم بيطلع قبل الجديد", text: "النظام بيقلّك من أي دفعة تاخد.", trade: "food", step: 2, show: "phone" },
-  { file: "4-موبايلات", height: 1350, title: "مجمرك؟ رقم البيان معه", text: "حالة كل جهاز وكفالته محفوظة.", trade: "phones", step: 0, show: "phone" },
-  { file: "5-الناقص", height: 1350, title: "شو لازم تطلب بكرا؟", text: "الناقص قدّامك، وكم تطلب منه.", trade: "homeware", step: 3, show: "phone" },
-  { file: "6-المهن", height: 1350, title: "وين مهنتك؟", text: "", trade: "auto-parts", step: 0, show: "trades" },
-  { file: "7-جرّب", height: 1350, title: "ابعتلنا اسم مهنتك، ومنجهّزلك نظامك", text: "تجربة مجانية قبل ما تدفع شي.", trade: "clothing", step: 0, gold: true, show: "ask" },
-  { file: "قصة-9x16", height: 1920, title: "زبون بيسألك عن قطعة. بتلاقيها هلق، ولا بتقلّب بالدفتر؟", text: "", trade: "auto-parts", step: 1, gold: true, show: "phone" },
-];
-export const adSizes = ADS.map(({ file, height }) => ({ file, height }));
+/** صورة الإعلان الممول: واحدة للمنشور 1080×1350 ونسختها للقصص 1080×1920. الكلام عامية سورية كصوت كايروس على فيسبوك. */
+const ADS = [{ file: "صورة-المنشور", height: 1350 }, { file: "صورة-القصة", height: 1920 }] as const;
+export const adSizes = ADS;
 
 export function Ads({ logo, phone }: { logo: string; phone: string }) {
-  return ADS.map((a) => {
-    const t = GALLERY.find((x) => x.id === a.trade)!;
-    const story = a.height === 1920;
+  const scene = storyOf(GALLERY.find((x) => x.id === "auto-parts")!)[1]!.scene;
+  return ADS.map(({ file, height }) => {
+    const story = height === 1920;
     return (
-      <section key={a.file} style={{ height: a.height }} className={`relative w-[1080px] overflow-hidden ${a.gold ? "bg-gold text-night" : "bg-canvas text-ink-900"}`}>
-        {a.show === "phone" ? <Ribbons className={`absolute start-1/2 w-[1250px] max-w-none translate-x-1/2 ${story ? "top-[640px]" : "top-[380px]"} ${a.gold ? "opacity-0" : ""}`} /> : null}
-        <div className={`absolute start-[72px] ${story ? "top-[230px]" : "top-0"} ${a.gold ? "rounded-b-[34px] bg-night px-9 pt-9 pb-7" : "pt-12"} ${story ? "rounded-t-[34px]" : ""}`}><img src={logo} alt="" className="h-[78px] w-auto" /></div>
-        <div className={`absolute inset-x-[72px] ${story ? "top-[430px]" : a.gold ? "top-[196px]" : "top-[170px]"}`}>
-          <p className={`font-[family-name:var(--font-display)] font-bold text-balance ${a.show === "ask" ? "mt-10 text-[104px] leading-[1.25]" : a.gold ? "text-[80px] leading-[1.34]" : "text-[88px] leading-[1.22]"}`}>{a.title}</p>
-          {a.text ? <p className={`mt-4 text-[42px] leading-[1.45] ${a.gold ? "" : "text-ink-700"}`}>{a.text}</p> : null}
-          {a.show === "trades" ? (
-            <ul className="mt-12 grid grid-cols-2 gap-x-10">
-              {GALLERY.map((x) => <li key={x.id} className="flex items-center gap-6 border-t border-ink-900/15 py-[30px] text-[36px] font-semibold"><Emblem id={x.id} className="size-[104px]" />{x.name}</li>)}
-            </ul>
-          ) : null}
-          {a.show === "ask" ? (
-            <div className="mt-16 rounded-[44px] bg-night px-12 py-12 text-ink-900">
-              <p className="text-[40px] text-ink-700">واتساب</p>
-              <p dir="ltr" className="mt-2 text-end font-[family-name:var(--font-display)] text-[106px] leading-none font-bold text-gold">{phone}</p>
-              <ul className="mt-12 flex justify-between">{GALLERY.slice(0, 7).map((x) => <li key={x.id}><Emblem id={x.id} className="size-[92px]" /></li>)}</ul>
-            </div>
-          ) : null}
+      <section key={file} style={{ height }} className="relative w-[1080px] overflow-hidden bg-gold text-night">
+        <div className={`absolute start-[72px] bg-night px-9 pt-8 pb-7 ${story ? "top-[230px] rounded-[34px]" : "top-0 rounded-b-[34px]"}`}><img src={logo} alt="" className="h-[74px] w-auto" /></div>
+        <p className={`absolute inset-x-[72px] font-[family-name:var(--font-display)] text-[80px] leading-[1.34] font-bold text-balance ${story ? "top-[410px]" : "top-[168px]"}`}>زبون بيسألك عن قطعة. بتلاقيها هلق، ولا بتقلّب بالدفتر؟</p>
+        <div className={`absolute start-1/2 origin-top translate-x-1/2 ${story ? "top-[800px] scale-[2.2]" : "top-[526px] scale-[2]"}`}><Phone still scene={scene} /></div>
+        <div className={`absolute flex items-center justify-between gap-6 bg-night text-ink-900 ${story ? "inset-x-[72px] top-[1440px] rounded-[40px] px-11 py-9 shadow-[0_0_0_10px_#f1c682]" : "inset-x-0 bottom-0 px-[72px] py-9 shadow-[0_-10px_0_0_#f1c682]"}`}>
+          <div>
+            <p className="font-[family-name:var(--font-display)] text-[42px] leading-[1.35] font-bold">نظام جاهز على مهنتك</p>
+            <p className="text-[32px] text-ink-700">10 مهن. جرّبه مجاناً</p>
+          </div>
+          <div className="text-end">
+            <p className="text-[30px] text-ink-700">واتساب</p>
+            <p dir="ltr" className="font-[family-name:var(--font-display)] text-[56px] leading-[1.2] font-bold text-gold">{phone}</p>
+          </div>
         </div>
-        {a.show === "phone" ? <div className={`absolute start-1/2 origin-top translate-x-1/2 scale-[2.2] ${story ? "top-[830px]" : a.gold ? "top-[590px]" : a.title.length < 21 ? "top-[430px]" : "top-[500px]"}`}><Phone still scene={storyOf(t)[a.step]!.scene} /></div> : null}
-        {story ? <p className="absolute inset-x-[120px] top-[1450px] rounded-[36px] bg-gold py-9 text-center text-[46px] leading-[1.4] font-semibold text-night shadow-[0_0_0_10px_#060e22]">جرّبه مجاناً. راسلنا واتساب<br /><bdi className="font-[family-name:var(--font-display)] text-[64px] font-bold">{phone}</bdi></p> : null}
       </section>
     );
   });
