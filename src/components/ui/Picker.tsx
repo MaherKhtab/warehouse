@@ -17,6 +17,8 @@ export interface PickOption {
   hint?: string;
   /** رمز وباركود: مطابقتهما كاملةً تختار مباشرة. */
   codes?: readonly (string | null | undefined)[];
+  /** كلمات يُبحث بها ولا تُعرض. */
+  words?: string;
 }
 
 const SHOWN = 40;
@@ -25,7 +27,7 @@ const indexes = new WeakMap<readonly PickOption[], SearchIndex<PickOption>>();
 export function pickIndex<T extends PickOption>(options: readonly T[]): SearchIndex<T> {
   let index = indexes.get(options);
   if (!index) {
-    index = new SearchIndex(options, (o) => ({ name: o.label, codes: o.codes, extra: [o.hint ?? ""] }));
+    index = new SearchIndex(options, (o) => ({ name: o.label, codes: o.codes, extra: [o.hint ?? "", o.words ?? ""] }));
     indexes.set(options, index);
   }
   return index as unknown as SearchIndex<T>;

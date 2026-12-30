@@ -22,6 +22,7 @@ import { chipsOf, understandQuery } from "@/lib/search/query";
 import type { BoardRow, CategoryNode } from "@/core/services/catalog-board";
 import { LiveSearch } from "@/components/catalog/CatalogSearch";
 import { Icon, type IconName } from "@/components/shell/icons";
+import { FactsLine } from "@/components/ui/FactsLine";
 import { FormStatus, SubmitButton } from "@/components/ui/form";
 import { btn, inputClass } from "@/components/ui/styles";
 import { useFormAction } from "@/components/ui/use-form-action";
@@ -395,6 +396,7 @@ export function CatalogBoard({
                               <span className="min-w-0">
                                 <span className="block font-semibold leading-snug text-ink-900 group-hover:text-brand-600">{r.name}</span>
                                 <span className="ltr-value block text-[11px] text-ink-400">{r.sku}</span>
+                                <FactsLine line={r.facts.line} className="mt-0.5 block text-xs font-normal leading-snug text-ink-600" />
                               </span>
                               {r.isKit ? <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-700">طقم</span> : null}
                               {r.trackSerial ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700">تسلسلي</span> : null}

@@ -20,6 +20,8 @@ import {
 import { variantNameFrom } from "../presets/variant-name";
 import { customizePreset, resolveForm, type TenantCustomization } from "../customization";
 import { applyCustomValuesOnCreate, enforceCoreFields, fieldsOfRecord, loadCustomization } from "./customization";
+import type { ItemFacts } from "../item-facts";
+import { loadItemFacts } from "./item-facts";
 
 export interface ProductTemplate {
   id: string;
@@ -540,6 +542,8 @@ export async function getVariantBySku(db: Database, tenantId: string, sku: strin
 
 export interface TemplateSummary extends ProductTemplate {
   variantCount: number;
+  /** ما يميّزه في مهنته، لسطر تحت اسمه. */
+  facts: readonly string[];
 }
 
 /** قائمة القوالب مع عدد النسخ، اختيارياً لقطاع واحد. */
@@ -563,8 +567,9 @@ export async function listTemplates(
       [filter.sector ?? null, filter.archived === true, q !== ""],
     );
     // البحث بمحرّك واحد للكتابة والصوت (lib/search): لهجة وجموع وأخطاء إملائية، والأقرب أولاً
-    const found = q ? new SearchIndex(rows, (r) => ({ name: r.name, codes: r.codes ?? [], extra: [r.words ?? "", r.category ?? "", r.brand ?? ""] })).search(understandQuery(q).text || q, 500).map((h) => h.item) : rows;
-    return found.map((r) => ({ ...toTemplate(r), variantCount: Number(r.variant_count) }));
+    const facts = await loadItemFacts(tx, tenantId);
+    const found = q ? new SearchIndex(rows, (r) => ({ name: r.name, codes: [...(r.codes ?? []), ...facts(r.id).codes], extra: [r.words ?? "", r.category ?? "", r.brand ?? "", facts(r.id).words] })).search(understandQuery(q).text || q, 500).map((h) => h.item) : rows;
+    return found.map((r) => ({ ...toTemplate(r), variantCount: Number(r.variant_count), facts: facts(r.id).line }));
   });
 }
 
@@ -598,6 +603,8 @@ export interface StockableVariant {
   allowFractional: boolean;
   trackSerial: boolean;
   trackLot: boolean;
+  /** ما يميّزه في مهنته: يُعرض ويُبحث به في كل قائمة اختيار. */
+  facts: ItemFacts;
 }
 
 /** النسخ النشطة مع أعلام التتبع — لنماذج الحركات المخزنية. */
@@ -605,6 +612,7 @@ export async function listStockableVariants(db: Database, tenantId: string): Pro
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
       id: string;
+      template_id: string;
       sku: string;
       barcode: string | null;
       label: string;
@@ -615,7 +623,7 @@ export async function listStockableVariants(db: Database, tenantId: string): Pro
       track_serial: boolean;
       track_lot: boolean;
     }>(
-      `SELECT v.id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label,
+      `SELECT v.id, t.id AS template_id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label,
               btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name, t.sector, t.unit,
               t.allow_fractional, t.track_serial, t.track_lot
          FROM product_variants v
@@ -623,8 +631,10 @@ export async function listStockableVariants(db: Database, tenantId: string): Pro
         WHERE v.status = 'active' AND t.status = 'active'
         ORDER BY v.sku`,
     );
+    const facts = await loadItemFacts(tx, tenantId);
     return rows.filter((r) => isSectorId(r.sector)).map((r) => ({
       id: r.id,
+      facts: facts(r.template_id),
       sku: r.sku,
       barcode: r.barcode,
       label: r.label,

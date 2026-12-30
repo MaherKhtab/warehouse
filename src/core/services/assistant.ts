@@ -11,6 +11,8 @@ import { periodIn, type Period } from "../../lib/voice/period";
 import { currencyUnit } from "../accounting/currency";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
+import type { ItemFacts } from "../item-facts";
+import { loadItemFacts } from "./item-facts";
 import { chequeSummary } from "./accounting/cheques";
 import { dueInstallments } from "./accounting/installments";
 import { unitName } from "./accounting/pos";
@@ -32,6 +34,8 @@ export interface AssistantItem {
   /** بلغ حد إعادة الطلب ولم ينفد. */
   low: boolean;
   unit: string;
+  /** غائب في نسخة محفوظة على الجهاز من إصدار سابق. */
+  facts?: ItemFacts;
 }
 
 export interface AssistantParty {
@@ -116,10 +120,10 @@ function subject(question: string): string {
 
 /** كل أصناف المتجر النشطة بما يلزم البحث والمرشّحات. */
 export async function assistantItems(db: Database, tenantId: string): Promise<AssistantItem[]> {
-  return withTenant(db, tenantId, loadItems);
+  return withTenant(db, tenantId, (tx) => loadItems(tx, tenantId));
 }
 
-async function loadItems(tx: SqlClient): Promise<AssistantItem[]> {
+async function loadItems(tx: SqlClient, tenantId: string): Promise<AssistantItem[]> {
   const { rows } = await tx.query<{
     id: string; template_id: string; sku: string; barcode: string | null; name: string; category: string | null; brand: string | null; price: string;
     price_usd: string | null; on_hand: string; reorder_point: string | null; unit: string; sector: string;
@@ -138,13 +142,14 @@ async function loadItems(tx: SqlClient): Promise<AssistantItem[]> {
       WHERE v.status = 'active' AND t.status = 'active'
       ORDER BY t.name, v.sku`,
   );
+  const facts = await loadItemFacts(tx, tenantId);
   return rows.map((r) => ({
     id: r.id, templateId: r.template_id, sku: r.sku, barcode: r.barcode, name: r.name, category: r.category, brand: r.brand, price: r.price, priceUsd: r.price_usd, onHand: r.on_hand,
-    low: Number(r.on_hand) > 0 && r.reorder_point !== null && Number(r.on_hand) <= Number(r.reorder_point), unit: unitName(r.sector, r.unit),
+    low: Number(r.on_hand) > 0 && r.reorder_point !== null && Number(r.on_hand) <= Number(r.reorder_point), unit: unitName(r.sector, r.unit), facts: facts(r.template_id),
   }));
 }
 
-export const itemIndex = (items: readonly AssistantItem[]) => new SearchIndex(items, (i) => ({ name: i.name, codes: [i.sku, i.barcode], extra: [i.category, i.brand] }));
+export const itemIndex = (items: readonly AssistantItem[]) => new SearchIndex(items, (i) => ({ name: i.name, codes: [i.sku, i.barcode, ...(i.facts?.codes ?? [])], extra: [i.category, i.brand, i.facts?.words] }));
 
 async function loadParties(tx: SqlClient): Promise<AssistantParty[]> {
   const { rows } = await tx.query<AssistantParty & { code: string }>(
@@ -186,7 +191,7 @@ export async function assistantQuery(db: Database, tenantId: string, query: stri
   const period = periodIn(q, opts.day);
 
   const { items, parties, invoices, places } = await withTenant(db, tenantId, async (tx) => {
-    const all = await loadItems(tx);
+    const all = await loadItems(tx, tenantId);
     const found = itemIndex(all).search(about || q, 8);
     const people = opts.accounting ? await loadParties(tx) : [];
     const who = opts.accounting && about ? new SearchIndex(people, (p) => ({ name: p.name, codes: [p.phone] })).search(about, 6) : [];

@@ -1,7 +1,9 @@
 // نقطة البيع: كتالوج البيع السريع (السعر والمتوفر في موقع البيع) وملخص يوم الكاشير.
 import { assertUuid, withTenant } from "../../db/tenant-context";
 import type { Database } from "../../db/types";
+import type { ItemFacts } from "../../item-facts";
 import { getPreset, isSectorId } from "../../presets";
+import { loadItemFacts } from "../item-facts";
 import { OVERSALE_REF, stockedSql } from "../oversale";
 import { assertIsoDate } from "./shared";
 
@@ -27,6 +29,8 @@ export interface PosItem {
   trackSerial: boolean;
   /** الأرقام التسلسلية المتوفرة في موقع البيع (للأصناف المتتبَّعة بالرقم). */
   serials: string[];
+  /** غائب في صفحة محفوظة من إصدار سابق. */
+  facts?: ItemFacts;
 }
 
 /** الأصناف النشطة بسعر البيع والمتوفر في مكان البيع (المكان الأعلى للموقع بكل رفوفه). */
@@ -34,7 +38,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
   if (locationId) assertUuid(locationId, "locationId");
   return withTenant(db, tenantId, async (tx) => {
     const { rows } = await tx.query<{
-      id: string; sku: string; barcode: string | null; label: string; full_name: string; price: string; on_hand: string;
+      id: string; template_id: string; sku: string; barcode: string | null; label: string; full_name: string; price: string; on_hand: string;
       unit: string; sector: string; allow_fractional: boolean; track_serial: boolean; serials: string[] | null; counted: boolean;
     }>(
       `WITH scope AS (
@@ -43,7 +47,7 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
             AND NOT l.on_hold
             AND ($1::uuid IS NULL OR split_part(l.path, '/', 1) = (SELECT split_part(p.path, '/', 1) FROM stock_locations p WHERE p.id = $1))
        )
-       SELECT v.id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
+       SELECT v.id, t.id AS template_id, v.sku, v.barcode, btrim(t.name || ' ' || coalesce(v.name, '')) AS label, btrim(t.name || ' ' || coalesce(v.name, '')) AS full_name,
               coalesce(v.price, t.base_price)::text AS price,
               coalesce((SELECT sum(s.quantity) FROM stock_items s WHERE s.variant_id = v.id AND s.location_id IN (SELECT id FROM scope)), 0)::text AS on_hand,
               t.unit, t.sector, t.allow_fractional, t.track_serial,
@@ -56,8 +60,9 @@ export async function posCatalog(db: Database, tenantId: string, locationId: str
         ORDER BY full_name, v.sku`,
       [locationId, OVERSALE_REF],
     );
+    const facts = await loadItemFacts(tx, tenantId);
     return rows.map((r) => ({
-      counted: r.counted, id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
+      facts: facts(r.template_id), counted: r.counted, id: r.id, sku: r.sku, barcode: r.barcode, label: r.label, fullName: r.full_name, price: r.price, onHand: r.on_hand,
       unit: unitName(r.sector, r.unit), allowFractional: r.allow_fractional, trackSerial: r.track_serial, serials: r.serials ?? [],
     }));
   });

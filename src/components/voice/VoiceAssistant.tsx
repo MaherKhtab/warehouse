@@ -113,7 +113,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
       alive = false;
     };
   }, [storeId]);
-  const index = useMemo(() => new SearchIndex(data?.items ?? [], (i) => ({ name: i.name, codes: [i.sku, i.barcode], extra: [i.category, i.brand] })), [data]);
+  const index = useMemo(() => new SearchIndex(data?.items ?? [], (i) => ({ name: i.name, codes: [i.sku, i.barcode, ...(i.facts?.codes ?? [])], extra: [i.category, i.brand, i.facts?.words] })), [data]);
   const currency = currencyUnit(data?.currency ?? "SYP");
 
   // ── فهم النص الحالي ──
@@ -182,7 +182,7 @@ function AssistantPanel({ pages, storeId, startWithVoice, onClose }: { pages: re
       href: `/catalog/${x.templateId}`,
       kind: "صنف",
       title: x.name,
-      note: Number(x.onHand) <= 0 ? "نفد" : `متوفر ${fmt(x.onHand)} ${x.unit}`,
+      note: [Number(x.onHand) <= 0 ? "نفد" : `متوفر ${fmt(x.onHand)} ${x.unit}`, ...(x.facts?.line ?? []).map((f) => `\u2068${f}\u2069`)].join(" · "),
       warn: Number(x.onHand) <= 0,
       side: fmt(x.price),
       item: x,

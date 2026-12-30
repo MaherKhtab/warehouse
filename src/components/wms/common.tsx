@@ -4,6 +4,7 @@ import { formatDay } from "@/lib/format";
 import { TERMS } from "@/core/edition";
 import type { ReactNode } from "react";
 import { featureLabel, type FeatureId } from "@/core/features";
+import { factsHint } from "@/core/item-facts";
 import type { StockableVariant } from "@/core/services/catalog";
 import { Field } from "@/components/ui/form";
 import { Notice } from "@/components/ui/layout";
@@ -18,11 +19,13 @@ export interface LocationOption {
   onHold?: boolean;
 }
 
+export const variantOption = (v: StockableVariant): PickOption => ({ value: v.id, label: v.fullName, hint: factsHint(v.sku, v.facts), codes: [v.sku, v.barcode, ...v.facts.codes], words: v.facts.words });
+
 // قائمة واحدة لكل مجموعة: الخانات المتعددة في الصفحة تتشارك الخيارات والفهرس، ولا تُرسل القائمة للمتصفح إلا مرة
 const variantLists = new WeakMap<readonly StockableVariant[], PickOption[]>();
 export function variantOptions(variants: readonly StockableVariant[]): PickOption[] {
   let list = variantLists.get(variants);
-  if (!list) variantLists.set(variants, (list = variants.map((v) => ({ value: v.id, label: v.fullName, hint: v.sku, codes: [v.sku, v.barcode] }))));
+  if (!list) variantLists.set(variants, (list = variants.map((v) => variantOption(v))));
   return list;
 }
 const locationLists = new WeakMap<readonly LocationOption[], PickOption[]>();

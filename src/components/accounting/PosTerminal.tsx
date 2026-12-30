@@ -21,6 +21,7 @@ import type { Heard } from "@/lib/voice/recognizer";
 import { isSpeaking, speak } from "@/lib/voice/speak";
 import { useVoice } from "@/lib/voice/useVoice";
 import { Icon } from "@/components/shell/icons";
+import { FactsLine } from "@/components/ui/FactsLine";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { btn } from "@/components/ui/styles";
 import { MicToggle, VoiceFailureNote } from "@/components/voice/SearchBox";
@@ -108,7 +109,7 @@ export function PosTerminal({
   const cartRef = useRef<HTMLElement>(null);
   const partyRef = useRef<HTMLSelectElement>(null);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const index = useMemo(() => new SearchIndex(items, (i) => ({ name: i.fullName, codes: [i.sku, i.barcode] })), [items]);
+  const index = useMemo(() => new SearchIndex(items, (i) => ({ name: i.fullName, codes: [i.sku, i.barcode, ...(i.facts?.codes ?? [])], extra: [i.facts?.words] })), [items]);
 
   // ما بيع على هذا الجهاز ولم يصل الخادم بعد يُطرح من المتوفر المعروض
   const waiting = useMemo(() => queue.entries.filter((e) => e.payload.kind === "sale" && e.status !== "synced" && !e.dismissed), [queue.entries]);
@@ -446,6 +447,7 @@ export function PosTerminal({
                   className="group flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-paper p-3 text-start shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:ring-brand-500/40 active:scale-[0.98]"
                 >
                   <span className="text-sm font-semibold leading-snug text-ink-900">{i.fullName}</span>
+                  <FactsLine line={i.facts?.line} className="text-[11px] leading-snug text-ink-600" />
                   <span className="ltr-value text-[11px] text-ink-400">{i.sku}</span>
                   <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-x-2 pt-1">
                     <span className="ltr-value text-base font-bold text-brand-700">{fmt(Number(i.price), decimals)}</span>

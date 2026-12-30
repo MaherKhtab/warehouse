@@ -1,5 +1,6 @@
 import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
+import { FactsLine } from "@/components/ui/FactsLine";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -79,6 +80,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
                           {t.trackSerial ? <Badge tone="sky">رقم تسلسلي</Badge> : null}
                           {t.isKit ? <Badge tone="brand">طقم</Badge> : null}
                         </span>
+                        <FactsLine line={t.facts} />
                       </span>
                       <span className="shrink-0 text-end text-xs text-ink-500">
                         <span className="ltr-value block text-sm font-semibold text-ink-900">{formatQty(t.basePrice)}</span>

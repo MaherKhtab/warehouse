@@ -6,6 +6,7 @@
 import { TERMS } from "@/core/edition";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CameraScanner } from "@/components/scan/CameraScanner";
+import { variantOption } from "@/components/wms/common";
 import { Picker } from "@/components/ui/Picker";
 import { Segmented } from "@/components/ui/Segmented";
 import { VoiceInput } from "@/components/voice/VoiceInput";
@@ -150,7 +151,7 @@ export function MovementForm({
     }),
     [locations, variants],
   );
-  const items = useMemo(() => variants.map((v) => ({ value: v.id, label: v.fullName, hint: v.sku, codes: [v.sku, v.barcode] })), [variants]);
+  const items = useMemo(() => variants.map(variantOption), [variants]);
   const places = useMemo(() => locations.map((l) => ({ value: l.id, label: l.name, hint: l.path, codes: [l.code, l.path] })), [locations]);
 
   /** ملخص ما فهمناه من الجملة، يظهر للمستخدم قبل التأكيد. */

@@ -18,6 +18,8 @@ import { applyFilter, hasFilter, understandQuery } from "../../lib/search/query"
 import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database } from "../db/types";
+import type { ItemFacts } from "../item-facts";
+import { loadItemFacts } from "./item-facts";
 import { getPreset, isSectorId } from "../presets";
 
 export interface BoardRow {
@@ -43,6 +45,7 @@ export interface BoardRow {
   isKit: boolean;
   trackSerial: boolean;
   trackLot: boolean;
+  facts: ItemFacts;
 }
 
 export interface CategoryNode {
@@ -87,6 +90,7 @@ export async function listBoardRows(db: Database, tenantId: string): Promise<Boa
         WHERE v.status = 'active' AND t.status = 'active'
         ORDER BY t.category NULLS LAST, t.name, v.sku`,
     );
+    const facts = await loadItemFacts(tx, tenantId);
     return rows.map((r) => {
       const { parent, child } = splitCategory(r.category);
       const onHand = Number(r.on_hand);
@@ -115,6 +119,7 @@ export async function listBoardRows(db: Database, tenantId: string): Promise<Boa
         isKit: r.is_kit,
         trackSerial: r.track_serial,
         trackLot: r.track_lot,
+        facts: facts(r.template_id),
       };
     });
   });
@@ -164,7 +169,7 @@ export function filterBoardRows(rows: readonly BoardRow[], filter: BoardFilter):
   const q = filter.q?.trim().slice(0, 80);
   if (!q) return pool;
   const asked = understandQuery(q);
-  const found = asked.text || !hasFilter(asked.filter) ? new SearchIndex(pool, (r) => ({ name: r.name, codes: [r.sku, r.barcode], extra: [r.category, r.brand ?? ""] })).search(asked.text || q, 1000).map((h) => h.item) : pool;
+  const found = asked.text || !hasFilter(asked.filter) ? new SearchIndex(pool, (r) => ({ name: r.name, codes: [r.sku, r.barcode, ...r.facts.codes], extra: [r.category, r.brand ?? "", r.facts.words] })).search(asked.text || q, 1000).map((h) => h.item) : pool;
   return applyFilter(found, asked.filter, (r) => ({ price: r.price, onHand: r.onHand, low: r.status === "low", priceUsd: r.priceUsd }), filter.usdRate);
 }
 
