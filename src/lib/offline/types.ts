@@ -51,6 +51,9 @@ export interface FreshItem {
   priceUsd?: string;
   /** أول سعر صرف في المتجر، إن كُتب مع الصنف. */
   usdRate?: string;
+  /** رقم القطعة وخانات قسمها، إن كُتبت وقت البيع: تُحفظ مع الصنف. */
+  partNumber?: string;
+  custom?: Readonly<Record<string, string>>;
 }
 
 export type OutboxPayload = MovementPayload | SalePayload;

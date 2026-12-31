@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { DESKTOP, EDITION, TERMS } from "@/core/edition";
+import { DESKTOP, EDITION, PLAIN, TERMS } from "@/core/edition";
 import { HomewareLanding } from "@/components/marketing/HomewareLanding";
 import { AccountingLanding } from "@/components/marketing/AccountingLanding";
 import { WarehouseLanding } from "@/components/marketing/WarehouseLanding";
@@ -177,7 +177,7 @@ async function HomeContent() {
     if (EDITION.homePath) {
       const ctx = await getStoreContext();
       // الموظف يبدأ من نقطة البيع، والإدارة من لوحة الحسابات
-      if (ctx) redirect(ctx.role === "staff" && EDITION.id === "accounting" ? "/accounting/pos" : EDITION.homePath);
+      if (ctx) redirect(ctx.role === "staff" && PLAIN ? "/accounting/pos" : EDITION.homePath);
     }
     return <Dashboard />;
   }

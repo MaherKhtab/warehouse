@@ -31,7 +31,7 @@ interface Props {
   only?: readonly FieldSource[];
   /** خانات أساسية تأخذ السطر كله (السعر بخانتيه). */
   wide?: readonly string[];
-  /** الأساسي الظاهر؛ ما عداه يُطوى تحت «خيارات أخرى». الإلزامي والخانات التي أضافها المتجر تبقى ظاهرة. */
+  /** الأساسي الظاهر (مفتاح خانة أساسية، أو معرّف خاصية مثل attr:part_number)؛ ما عداه يُطوى تحت «خيارات أخرى». الإلزامي والخانات التي أضافها المتجر تبقى ظاهرة. */
   basic?: readonly string[];
   /** ما يلي الأساسي مباشرة، قبل المطوي. */
   after?: ReactNode;
@@ -91,7 +91,7 @@ export function CustomizedFields({ form, preset, customization, core = {}, only,
   }
 
   // الوحدة لها قيمة جاهزة دائماً، فإلزامها لا يستدعي إظهارها
-  const shownFirst = (f: ResolvedField) => !basic || f.source === "custom" || (f.source === "core" ? basic.includes(f.key) || (f.required && f.key !== "unit") : Boolean(f.def?.required));
+  const shownFirst = (f: ResolvedField) => !basic || f.source === "custom" || (f.source === "core" ? basic.includes(f.key) || (f.required && f.key !== "unit") : basic.includes(f.id) || Boolean(f.def?.required));
   const render = (list: readonly ResolvedField[]) => list.map((f) => {
           if (!isShown(f.custom?.rules, all)) return null;
           if (f.source === "core") {

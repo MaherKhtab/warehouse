@@ -10,6 +10,7 @@ import { statementMessage, whatsappLink } from "@/core/accounting/whatsapp";
 import { accountingGate } from "@/server/accounting-page";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, PageHeader } from "@/components/ui/layout";
+import { PrintBrand } from "@/components/ui/PrintBrand";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
 import { AccountingTabs, Amount, GateNotice, PartyBalance, WhatsAppLink } from "@/components/accounting/shared";
 
@@ -42,6 +43,7 @@ async function StatementContent({ params }: { params: Promise<{ id: string }> })
 
   return (
     <div className="space-y-6">
+      <PrintBrand />
       <div className="no-print">
         <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/parties" />
       </div>

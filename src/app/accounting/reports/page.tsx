@@ -18,6 +18,7 @@ import { Field } from "@/components/ui/form";
 import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/layout";
 import { btn, inputClass } from "@/components/ui/styles";
+import { PrintBrand } from "@/components/ui/PrintBrand";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
 import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
@@ -193,6 +194,7 @@ async function ReportsContent({ searchParams }: { searchParams: Search }) {
 
   return (
     <div className="space-y-6">
+      <PrintBrand />
       <div className="no-print space-y-4">
         <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/reports" />
         <form className="flex flex-wrap items-end gap-3" method="get">

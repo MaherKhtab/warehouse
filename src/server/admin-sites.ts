@@ -2,13 +2,13 @@
 //   ADMIN_DB_WAREHOUSE / ADMIN_DB_HOMEWARE / ADMIN_DB_ACCOUNTING = رابط مالك جداول ذلك الموقع
 // بلا أي متغير تعمل الغرفة على زبائن هذا الموقع وحده كما كانت. للخادم فقط، ولمالك المنصة فقط (تتحقق كل صفحة وإجراء).
 import { COMBINED, EDITION } from "@/core/edition";
-import { EDITIONS, type EditionId } from "@/core/editions";
+import { EDITIONS, SITE_IDS, type EditionId } from "@/core/editions";
 import { createPgDatabase } from "@/core/db/pg-adapter";
 import type { Database } from "@/core/db/types";
 import type { ConsoleSite } from "@/core/services/console";
 import { getRuntime } from "./db";
 
-const ENV_NAMES: Readonly<Record<EditionId, string>> = {
+const ENV_NAMES: Readonly<Partial<Record<EditionId, string>>> = {
   warehouse: "ADMIN_DB_WAREHOUSE",
   homeware: "ADMIN_DB_HOMEWARE",
   accounting: "ADMIN_DB_ACCOUNTING",
@@ -35,12 +35,12 @@ export async function getConsoleSites(): Promise<ConsoleSite[]> {
   const { admin } = await getRuntime();
   // الخدمة المشتركة: الأقسام الثلاثة في هذه القاعدة نفسها، فكلها موصولة بلا إعداد
   if (admin && COMBINED) {
-    const ids = [EDITION.id, ...(Object.keys(EDITIONS) as EditionId[]).filter((id) => id !== EDITION.id)];
+    const ids = [EDITION.id, ...SITE_IDS.filter((id) => id !== EDITION.id)];
     return ids.map((id) => ({ id, edition: EDITIONS[id], admin, shared: true }));
   }
   const sites: ConsoleSite[] = admin ? [{ id: EDITION.id, edition: EDITION, admin }] : [];
   for (const id of Object.keys(ENV_NAMES) as EditionId[]) {
-    const url = process.env[ENV_NAMES[id]]?.trim();
+    const url = process.env[ENV_NAMES[id]!]?.trim();
     if (id === EDITION.id || !url) continue;
     sites.push({ id, edition: EDITIONS[id], admin: await remote(url) });
   }

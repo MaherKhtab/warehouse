@@ -5,6 +5,8 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { ActivateForm, ResumeTrial, TrialForm } from "@/components/desktop/DesktopForms";
 import { Loading } from "@/components/ui/layout";
 import { APP_LOCK_TEXT, TRIAL_OVER_TEXT } from "@/core/license/app-certificate";
+import { ALHADI_NAME, KAIROS_WHATSAPP } from "@/core/alhadi";
+import { ALHADI } from "@/core/edition";
 import { desktopState } from "@/server/desktop";
 import { supportLink } from "@/server/support";
 
@@ -13,6 +15,14 @@ export const metadata: Metadata = { title: "فتح النسخة" };
 async function Content() {
   const { verdict, support } = await desktopState();
   const trial = verdict.cert?.email === "";
+  if (ALHADI && !verdict.ok && verdict.reason === "missing") {
+    return (
+      <div className="space-y-6">
+        <ActivateForm />
+        <p className="text-sm text-ink-600">لا تعرف البريد أو كلمة المرور؟ <a href={supportLink(`مرحباً، أريد تفعيل تطبيق ${ALHADI_NAME}.`, KAIROS_WHATSAPP.international)!} target="_blank" rel="noreferrer" className="font-medium text-ink-900 underline">راسل كايروس بواتساب</a></p>
+      </div>
+    );
+  }
   if (!verdict.ok && verdict.reason === "missing") {
     return (
       <div className="space-y-6">
@@ -39,7 +49,7 @@ async function Content() {
 
 export default function ActivatePage() {
   return (
-    <AuthShell title="افتح نسختك" subtitle="يلزم الإنترنت في هذه الخطوة وحدها، وبعدها يعمل التطبيق بلا إنترنت.">
+    <AuthShell title={ALHADI ? `افتح ${ALHADI_NAME}` : "افتح نسختك"} subtitle="يلزم الإنترنت في هذه الخطوة وحدها، وبعدها يعمل التطبيق بلا إنترنت.">
       <Suspense fallback={<Loading variant="lines" />}>
         <Content />
       </Suspense>

@@ -23,7 +23,9 @@ import { Field } from "@/components/ui/form";
 import { Badge, DataTable, table } from "@/components/ui/kit";
 import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/layout";
 import { btn, inputClass } from "@/components/ui/styles";
-import { PLAIN } from "@/core/edition";
+import { ALHADI, PLAIN } from "@/core/edition";
+import { listLowStock } from "@/core/services/inventory";
+import { LowStockAlert } from "@/components/stock/LowStockAlert";
 import { More } from "@/components/ui/More";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
 
@@ -35,7 +37,7 @@ async function Overview() {
   const { ctx, settings, isOwner } = gate;
   const now = today(settings.timezone);
   const monthStart = now.slice(0, 8) + "01";
-  const [accounts, month, recent, perf, cheques, due, boxes, locations] = await Promise.all([
+  const [accounts, month, recent, perf, cheques, due, boxes, locations, low] = await Promise.all([
     listAccounts(ctx.db, ctx.tenant.id),
     incomeStatement(ctx.db, ctx.tenant.id, { from: monthStart }),
     listInvoices(ctx.db, ctx.tenant.id, { limit: 8 }),
@@ -44,6 +46,7 @@ async function Overview() {
     dueInstallments(ctx.db, ctx.tenant.id, now, 7),
     listCashAccounts(ctx.db, ctx.tenant.id),
     listLocations(ctx.db, ctx.tenant.id),
+    ALHADI ? listLowStock(ctx.db, ctx.tenant.id) : [],
   ]);
   const overdueInst = due.filter((x) => x.state === "overdue");
   const alerts: { tone: "rose" | "amber" | "sky"; text: string; href: string }[] = [
@@ -77,9 +80,9 @@ async function Overview() {
             </ActionForm>
           </More>
         )}
-        <More card label="أريد التجربة على بيانات جاهزة" hint="للتعلم فقط">
+        {ALHADI ? null : <More card label="أريد التجربة على بيانات جاهزة" hint="للتعلم فقط">
           <SeedDemoCard db={ctx.db} tenantId={ctx.tenant.id} />
-        </More>
+        </More>}
       </div>
     );
   }
@@ -191,6 +194,8 @@ async function Overview() {
           ))}
         </ul>
       ) : null}
+
+      <LowStockAlert rows={low} compact />
 
       <MonthBars
         currency={settings.baseCurrency}

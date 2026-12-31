@@ -146,7 +146,7 @@ const HOME_SIMPLE_NAV: readonly NavDef[] = [
 ];
 
 const HOME = EDITION.id === "homeware";
-const ACC = EDITION.id === "accounting";
+const ACC = PLAIN;
 
 // «كايروس للمحاسبة»: قائمة واحدة قصيرة بلغة صاحب المحل — البيع والمال أولاً، والمخزون بقدر ما تحتاجه الفاتورة.
 // ما يُفتح كل يوم أولاً، والنادر آخراً.

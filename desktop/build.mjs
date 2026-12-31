@@ -18,11 +18,17 @@ const ROOT = path.dirname(HERE);
 const APPS = {
   warehouse: { name: "المستودع", file: "Kairos-Warehouse", appId: "com.kairos.warehouse", dataDir: "KairosWarehouse", port: 47310, icon: "public/icon-512.png" },
   accounting: { name: "كايروس للمحاسبة", file: "Kairos-Accounting", appId: "com.kairos.accounting", dataDir: "KairosAccounting", port: 47350, icon: "public/brand/accounting/icon-512.png" },
+  // تطبيق أندرويد وحده: نسخة ويندوز متوقفة بطلب المالك (أزل siteOnly لتفعيلها)
+  alhadi: { name: "مركز الهادي", file: "AlHadi", appId: "com.kairos.alhadi", dataDir: "AlHadi", port: 47390, icon: "public/brand/alhadi/icon-512.png", siteOnly: true },
 };
 const id = process.argv[2];
 const spec = Object.hasOwn(APPS, id ?? "") ? APPS[id] : null;
 if (!spec) {
-  console.error("usage: node desktop/build.mjs <warehouse|accounting> [--dir] [--skip-next]");
+  console.error("usage: node desktop/build.mjs <warehouse|accounting|alhadi> [--dir] [--skip-next]");
+  process.exit(1);
+}
+if (spec.siteOnly && !process.argv.includes("--site-only")) {
+  console.error(`${spec.name}: أندرويد فقط. شغّله مع --site-only ثم node mobile/offline/build.mjs ${id}`);
   process.exit(1);
 }
 const server = (process.env.KAIROS_SERVER ?? "https://warehouse-l0k6.onrender.com").replace(/\/+$/, "");

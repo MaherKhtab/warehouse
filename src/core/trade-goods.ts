@@ -92,6 +92,24 @@ const GOODS: Readonly<Record<string, TradeGoods>> = {
     rma: { item: 5, qty: 6, customer: "بقالية الحارة", reason: "أكياس مثقوبة" },
   },
 
+  "parts-center": {
+    code: "PC",
+    places: [["SHOP", "المحل"], ["FRONT", "الرفوف الأمامية"], ["STORE", "المخزن"]],
+    items: [
+      { name: "صدام أمامي", category: "هيكل", price: 6800, cost: 4300, a: { part_number: "86511-3X000" }, cf: { part_section: "قطع خارجية", body_kind: "صدام", car_make: "هيونداي", car_model: "النترا", year_from: 2011, year_to: 2015, placement: "أمامي", paint: "بحاجة دهان" }, variants: [{ qty: 2, min: 1 }] },
+      { name: "مرآة جانبية", category: "هيكل", price: 2900, cost: 1750, a: { part_number: "87620-1W000" }, cf: { part_section: "قطع خارجية", body_kind: "مرايا", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, placement: "يمين", paint: "دهان وكالة" }, variants: [{ qty: 1, min: 2 }] },
+      { name: "دينمو شحن", category: "كهربا", brand: "شرارة", price: 11500, cost: 8200, a: { part_number: "27060-0T010", warranty_months: 6 }, cf: { part_section: "كهربا", car_make: "تويوتا", car_model: "كورولا", year_from: 2008, year_to: 2013, voltage: "12V", amperage: "90A", grade: "أصلية" }, variants: [{ qty: 3, min: 1 }] },
+      { name: "حساس أوكسجين", category: "كهربا", price: 2400, cost: 1500, a: { part_number: "39210-2B100" }, cf: { part_section: "كهربا", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, voltage: "12V", amperage: "1A", grade: "تجارية" }, variants: [{ qty: 5, min: 6 }] },
+      { name: "مساعد أمامي", category: "تعليق", brand: "ثبات", price: 5400, cost: 3600, a: { part_number: "54650-1W200", warranty_months: 3 }, cf: { part_section: "ميكانيك", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, placement: "أمامي يمين", condition: "جديدة" }, variants: [{ qty: 6, min: 2 }] },
+      { name: "طرمبة ماء", category: "تبريد", brand: "بارد", price: 3300, cost: 2100, a: { part_number: "25100-2B700" }, cf: { part_section: "ميكانيك", car_make: "هيونداي", car_model: "النترا", year_from: 2011, year_to: 2015, engine_no: "G4FC", condition: "جديدة" }, variants: [{ qty: 4, min: 2 }] },
+      { name: "غطاء مقود جلد", category: "زينة داخلية", price: 450, cost: 230, a: { part_number: "SW-38" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "غطاء مقود", finish: "جلد أسود", trim_size: "38 سم", fit: "عام لكل السيارات" }, variants: [{ qty: 4, min: 10 }] },
+      { name: "أرضيات مطاط", category: "زينة داخلية", price: 1300, cost: 780, a: { part_number: "FM-RIO" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "أرضيات", finish: "مطاط رمادي", fit: "مخصص لسيارة", fit_car: "كيا ريو" }, variants: [{ qty: 9, min: 4 }] },
+    ],
+    reservation: { item: 2, qty: 1, customer: "ورشة الأمانة" },
+    receiving: { supplier: "مستورد قطع الشرق", inDays: 4, lines: [{ item: 1, qty: 4 }, { item: 3, qty: 10 }] },
+    rma: { item: 4, qty: 1, customer: "أبو رامي", reason: "القطعة لجهة اليسار" },
+  },
+
   "auto-parts": {
     code: "AP",
     places: [["SHOP", "المحل"], ["FRONT", "الرفوف الأمامية"], ["STORE", "المخزن الخلفي"]],

@@ -1,6 +1,7 @@
 // نسخ تطبيقات سطح المكتب على خادم كايروس: قرار مالك المنصة (تفعيل، مدة، دائمة، إيقاف)، وما يطلبه التطبيق نفسه
 // (بدء التجربة، التفعيل، التجديد). كل الاستعلامات باتصال مالك الجداول؛ دور التطبيق لا يرى الجدول أصلاً.
 import { verifyPassword } from "better-auth/crypto";
+import { ALHADI_NAME } from "../alhadi";
 import { DomainError } from "../db/errors";
 import { assertUuid, withoutTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
@@ -117,6 +118,8 @@ function assertTerm(days: Term): void {
 const endsAt = (n: string) => `CASE WHEN ${n}::int IS NULL THEN '9999-12-31T00:00:00Z'::timestamptz
   ELSE (CASE WHEN expires_at > now() AND expires_at < '9000-01-01' THEN expires_at ELSE now() END) + make_interval(days => ${n}::int) END`;
 
+/** نسخة لزبون واحد: سطر واحد في غرفة التحكم يُجدَّد كل شهر (يفرضه أيضاً فهرس في الترحيل 0075). */
+const ONE_ONLY = `نسخة ${ALHADI_NAME} موجودة من قبل: جدّدها من بطاقتها، أو أصدر لها كلمة مرور جديدة إن تغيّر الهاتف.`;
 const taken = (app: AppId) => new DomainError("VALIDATION", `لهذا البريد نسخة من ${APP_NAMES[app]} من قبل. أعطه منها كلمة مرور جديدة، أو استعمل بريداً آخر.`);
 
 export interface NewAppLicense { app: AppId; name: string; storeName: string; email: string; password: string; days: Term; whatsapp: string | null; actor: string }
@@ -125,9 +128,13 @@ export async function createAppLicense(admin: Database, input: NewAppLicense): P
   assertTerm(input.days);
   const email = cleanEmail(input.email);
   const name = cleanName(input.name, "اسم الزبون");
-  const store = cleanName(input.storeName, "اسم المتجر");
+  const store = input.app === "alhadi" ? ALHADI_NAME : cleanName(input.storeName, "اسم المتجر");
   const hash = await hashNewPassword(input.password);
   await withoutTenant(admin, async (tx) => {
+    if (input.app === "alhadi") {
+      await tx.query("SELECT pg_advisory_xact_lock(hashtext('app-one:alhadi'))");
+      if ((await tx.query("SELECT 1 FROM app_licenses WHERE app = 'alhadi'")).rows.length) throw new DomainError("VALIDATION", ONE_ONLY);
+    }
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO app_licenses (app, email, customer_name, store_name, whatsapp, password_hash, plan, days, actor)
        VALUES ($1, $2, $3, $4, $5, $6, 'pro', $7, $8) ON CONFLICT (app, email) DO NOTHING RETURNING id`,
@@ -215,7 +222,7 @@ export async function resetAppPassword(admin: Database, id: string, password: st
 
 // ═══════════════ التطبيق نفسه ═══════════════
 
-export type AppRefusal = "credentials" | "used" | "suspended" | "moved" | "deleted" | "has_login" | "trial_used" | "old_app";
+export type AppRefusal = "credentials" | "used" | "suspended" | "moved" | "deleted" | "has_login" | "trial_used" | "old_app" | "no_trial";
 export const APP_REFUSAL_TEXT: Readonly<Record<AppRefusal, string>> = {
   credentials: "البريد أو كلمة المرور غير صحيحة",
   used: "هذه النسخة مفعّلة على جهاز آخر. لتعمل عليها من هنا افتح رابط «هواتف المحل» من ذلك الجهاز، أو اطلب من كايروس نقلها إلى هذا الجهاز.",
@@ -224,6 +231,7 @@ export const APP_REFUSAL_TEXT: Readonly<Record<AppRefusal, string>> = {
   deleted: "أُلغيت هذه النسخة. تواصل مع كايروس.",
   trial_used: "أخذ هذا الهاتف أو هذا الرقم تجربته المجانية من قبل. تواصل مع كايروس لتفتح لك النسخة.",
   old_app: "هذا إصدار قديم من التطبيق. اطلب من كايروس آخر إصدار ثم ابدأ تجربتك.",
+  no_trial: "هذه النسخة خاصة بصاحبها. ادخل بالبريد وكلمة المرور اللذين أرسلتهما لك كايروس.",
   has_login: "لهذا الجهاز نسخة مفعّلة من قبل. ادخل بالبريد وكلمة المرور اللذين أرسلتهما لك كايروس.",
 };
 export type AppGrant = { ok: true; cert: AppCertificate; control: AppControl } | { ok: false; reason: AppRefusal };
@@ -257,6 +265,7 @@ export async function startAppTrial(
   input: { app: AppId; device: string; deviceName: string; name: string; storeName: string; whatsapp: string } & AppClient,
   now = Date.now(),
 ): Promise<AppGrant> {
+  if (input.app === "alhadi") return { ok: false, reason: "no_trial" };
   const name = cleanName(input.name, "اسمك");
   const store = cleanName(input.storeName, "اسم المحل");
   // الإصدارات التي لا تعرّف بنفسها أقدم من إصلاحات انتهاء المدة: لا تبدأ تجربة جديدة

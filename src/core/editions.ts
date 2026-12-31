@@ -1,10 +1,14 @@
 // سجل الإصدارات التجارية. النواة واحدة (قاعدة البيانات، الدفتر، RLS)، وكل إصدار يُباع كموقع مستقل:
 // اسمه وهويته ومصطلحاته وميزاته المسموحة. يُختار الإصدار عند البناء بالمتغير NEXT_PUBLIC_APP_EDITION
 // (يُضمَّن في حزمة المتصفح أيضاً)، ولكل إصدار نشر وقاعدة بيانات منفصلان — فلا يرى زبون إصدارٍ أي أثر لغيره.
+import { ALHADI_NAME } from "./alhadi";
 import type { FeatureId } from "./features";
 import type { SectorId } from "./presets/types";
 
-export type EditionId = "warehouse" | "homeware" | "accounting";
+export type EditionId = "warehouse" | "homeware" | "accounting" | "alhadi";
+
+/** ما يُنشر مواقعَ لعدة زبائن. «مركز الهادي» تطبيق لزبون واحد: لا موقع له ولا متاجر في غرفة التحكم. */
+export const SITE_IDS: readonly EditionId[] = ["warehouse", "homeware", "accounting"];
 
 /** كلمات المكان في الواجهة (مستودع / متجر) — كل نص يراه الزبون يأخذ كلمته من هنا. */
 export interface EditionTerms {
@@ -176,6 +180,44 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
       sites: "فروع",
       theSites: "الفروع",
       namePlaceholder: "مؤسسة النور التجارية",
+    },
+  },
+  // «مركز الهادي»: تطبيق أندرويد لزبون واحد، على أساس كايروس للمحاسبة وبأقسام قطع السيارات الأربعة (parts-sections.ts).
+  alhadi: {
+    id: "alhadi",
+    sector: "warehouse",
+    name: ALHADI_NAME,
+    fullName: ALHADI_NAME,
+    tagline: "كهربا وميكانيك وإكسسوارات وقطع خارجية",
+    shareTitle: ALHADI_NAME,
+    shareDescription: "بيع ومخزون وحسابات مركز الهادي لقطع السيارات.",
+    ogImage: "/brand/alhadi/og.jpg",
+    ogAlt: ALHADI_NAME,
+    themeColor: "#08132d",
+    icons: {
+      svg: "/brand/alhadi/icon.svg",
+      apple: "/brand/alhadi/apple-icon.png",
+      png192: "/brand/alhadi/icon-192.png",
+      png512: "/brand/alhadi/icon-512.png",
+      maskable: "/brand/alhadi/icon-maskable-512.png",
+    },
+    cookiePrefix: "alhadi",
+    localDbDir: "pglite-alhadi",
+    features: ["accounting", "returns", "transfers", "cycle_counts", "uom", "labels", "voice", "offline", "analytics", "audit_log", "export"],
+    defaultOn: ["accounting"],
+    homePath: "/accounting",
+    showSectorSetup: false,
+    terms: {
+      place: "مركز",
+      placeAcc: "مركزاً",
+      thePlace: "المركز",
+      yourPlace: "مركزك",
+      places: "المراكز",
+      myPlaces: "مركزي",
+      siteKind: "فرع أو مخزن",
+      sites: "فروع",
+      theSites: "الفروع",
+      namePlaceholder: ALHADI_NAME,
     },
   },
 };

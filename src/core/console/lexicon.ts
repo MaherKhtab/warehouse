@@ -136,6 +136,7 @@ export const SITE_WORDS: Readonly<Record<EditionId, readonly string[]>> = {
   warehouse: ["موقع المستودع", "نظام المستودع", "بالمستودع"],
   homeware: ["منزلي", "موقع منزلي", "نظام منزلي"],
   accounting: ["موقع المحاسبة", "كايروس للمحاسبة", "نظام المحاسبة"],
+  alhadi: ["تطبيق مركز الهادي"],
 };
 
 // ── كلمات وظيفية ──

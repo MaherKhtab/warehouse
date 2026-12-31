@@ -9,20 +9,22 @@ import { fileURLToPath } from "node:url";
 import { buildApk, signerDigest } from "../apk.mjs";
 import { buildEngine } from "./engine.mjs";
 
-const VERSION = "1.0.9";
-const CODE = 10; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
+const SHARED = { version: "1.0.9", code: 10 }; // يزيد واحداً مع كل إصدار، وإلا رفض أندرويد التحديث
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 const APPS = {
   accounting: { id: "com.kairos.accounting", file: "Kairos-Accounting-Phone", icon: "public/brand/accounting/icon-maskable-512.png" },
   warehouse: { id: "com.kairos.warehouse", file: "Kairos-Warehouse-Phone", icon: "public/icon-maskable-512.png" },
+  // لزبون واحد، بإصداره المستقل
+  alhadi: { id: "com.kairos.alhadi", file: "AlHadi-Center", icon: "public/brand/alhadi/icon-maskable-512.png", version: "1.0.0", code: 1, loading: { mark: "public/brand/alhadi/icon.svg", texts: [["<title>كايروس</title>", "<title>مركز الهادي</title>"], ["نفتح محلك", "نفتح مركز الهادي"]] } },
 };
 const id = process.argv[2];
 const spec = Object.hasOwn(APPS, id ?? "") ? APPS[id] : null;
 if (!spec) {
-  console.error("usage: node mobile/offline/build.mjs <accounting|warehouse>");
+  console.error("usage: node mobile/offline/build.mjs <accounting|warehouse|alhadi>");
   process.exit(1);
 }
+const { version: VERSION, code: CODE } = { ...SHARED, ...spec };
 const packed = path.join(ROOT, "desktop", "app");
 const config = JSON.parse(readFileSync(path.join(packed, "config.json"), "utf8"));
 if (config.id !== id) throw new Error(`شغّل أولاً: node desktop/build.mjs ${id} --site-only`);
@@ -55,7 +57,15 @@ cpSync(path.join(HERE, "assets", "phone.cjs"), path.join(pack, "phone.cjs"));
 const app = path.join(build, "app");
 for (const d of ["src", "res"]) cpSync(path.join(HERE, d), path.join(app, d), { recursive: true });
 mkdirSync(path.join(app, "assets"), { recursive: true });
-cpSync(path.join(HERE, "assets", "loading.html"), path.join(app, "assets", "loading.html"));
+let loading = readFileSync(path.join(HERE, "assets", "loading.html"), "utf8");
+if (spec.loading) {
+  for (const [from, to] of spec.loading.texts) {
+    if (!loading.includes(from)) throw new Error(`شاشة البدء تغيّرت: ${from}`);
+    loading = loading.replaceAll(from, to);
+  }
+  loading = loading.replace(/<svg[\s\S]*?<\/svg>/, readFileSync(path.join(ROOT, spec.loading.mark), "utf8").trim());
+}
+writeFileSync(path.join(app, "assets", "loading.html"), loading);
 for (const [f, from, to] of [["AndroidManifest.xml", "__ID__", spec.id], ["res/values/values.xml", "__NAME__", config.name]]) writeFileSync(path.join(app, f), readFileSync(path.join(HERE, f), "utf8").replaceAll(`"${from}"`, `"${to}"`).replaceAll(`>${from}<`, `>${to}<`));
 mkdirSync(path.join(app, "res", "drawable-nodpi"), { recursive: true });
 cpSync(path.join(ROOT, spec.icon), path.join(app, "res", "drawable-nodpi", "mark.png"));

@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { parseAmount, type PriceFx } from "@/core/usd-pricing";
 import type { FreshItem } from "@/lib/offline/types";
 import { PriceFields } from "@/components/pricing/PriceFields";
+import { ALHADI } from "@/core/edition";
+import { PartFields, partOf } from "./PartFields";
 import { Icon } from "@/components/shell/icons";
 import { Field } from "@/components/ui/form";
 import { btn, inputClass } from "@/components/ui/styles";
@@ -35,7 +37,7 @@ export function QuickItem({
     const price = parseAmount(read("price"));
     if (!read("name")) return setError("اكتب اسم الصنف");
     if (!price) return setError("اكتب سعر البيع");
-    onAdd({ name: read("name"), barcode: barcode || undefined, priceUsd: read("priceUsd") || undefined, usdRate: read("usdRate") || undefined }, price);
+    onAdd({ name: read("name"), barcode: barcode || undefined, priceUsd: read("priceUsd") || undefined, usdRate: read("usdRate") || undefined, ...(ALHADI ? partOf(fd) : {}) }, price);
   }
   return (
     <form onSubmit={submit} aria-label="صنف جديد" className="space-y-3 rounded-2xl bg-paper p-4 shadow-card ring-1 ring-gold/40">
@@ -60,6 +62,7 @@ export function QuickItem({
           <input name="price" required inputMode="decimal" autoComplete="off" className={`${inputClass} ltr-value`} />
         </Field>
       )}
+      {ALHADI ? <PartFields /> : null}
       {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
       <button type="submit" className={`${btn("primary", "md")} w-full`}>أضف إلى السلة</button>
     </form>

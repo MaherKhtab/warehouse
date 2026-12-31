@@ -4,7 +4,8 @@
 import { connection } from "next/server";
 import { DomainError } from "@/core/db/errors";
 import type { Database, SqlClient } from "@/core/db/types";
-import { DESKTOP, EDITION } from "@/core/edition";
+import { ALHADI, DESKTOP, EDITION } from "@/core/edition";
+import { setupAlhadi } from "@/core/services/alhadi-setup";
 import { APP_CLOCK_SKEW_MS, evaluateAppLicense, type AppLicenseRecord, type AppVerdict } from "@/core/license/app-certificate";
 import { parseControl, type AppControl } from "@/core/license/app-control";
 import { hashNewPassword, insertStoreTx, insertUserTx } from "@/core/services/accounts";
@@ -70,7 +71,9 @@ async function applyControl(tx: SqlClient, control: AppControl | null | undefine
 
 /** يُستدعى عند فتح قاعدة الجهاز: يفرض الحالة فوراً، ثم يعيد الفحص كل دقائق ويجدد حين يوجد إنترنت. */
 export async function startDesktop(admin: Database): Promise<void> {
-  await admin.transaction(async (tx) => enforce(tx, await read(tx)));
+  const verdict = await admin.transaction(async (tx) => enforce(tx, await read(tx)));
+  // خانات جديدة وصلت مع تحديث التطبيق، أو تجهيز انقطع في منتصفه (متجر مقفل لا يقبل الكتابة: ينتظر التجديد)
+  if (ALHADI && verdict.ok) await setupAlhadi(admin).catch((error: unknown) => console.error("alhadi setup", error));
   if (await lanEnabled(admin)) await open().catch((error: unknown) => console.error("lan", error));
   const refresh = () => void refreshLicense(admin).catch(() => undefined);
   setTimeout(refresh, 3_000).unref();
@@ -213,7 +216,7 @@ async function open_(path: string, body: Record<string, string>, password: strin
   if (reply.status === "refused") return { ok: false, message: reply.message };
   const record = recordFrom(reply, old);
   const passwordHash = await hashNewPassword(password);
-  return admin.transaction(async (tx) => {
+  const opened = await admin.transaction(async (tx) => {
     const verdict = await evaluateAppLicense(record, expected(), Date.now());
     const cert = verdict.cert;
     if (!cert || cert.device !== device()) return { ok: false as const, message: "شهادة التفعيل غير صالحة. حاول مجدداً." };
@@ -234,4 +237,6 @@ async function open_(path: string, body: Record<string, string>, password: strin
     // تجربة هذا الجهاز انتهت من قبل (ثُبّت البرنامج من جديد): الموعد القديم نفسه، والشاشة التالية تشرح
     return { ok: true as const, email, tenantId: tenantId! };
   });
+  if (ALHADI && opened.ok) await setupAlhadi(admin).catch((error: unknown) => console.error("alhadi setup", error)); // يُعاد عند التشغيل التالي
+  return opened;
 }

@@ -1,6 +1,7 @@
 // ما يميّز الصنف في مهنته (رقم القطعة، السيارة، سنواتها، حالتها…): سطر يُعرض تحت اسمه، وكلمات يُبحث بها عنه.
 // وحدة نقية: من تخصيص المتجر نفسه، فمتجر بلا خانات خاصة لا يتغير عنده شيء إلا البحث برقم القطعة.
 import type { ResolvedField } from "./customization";
+import { ALHADI } from "./edition";
 
 export interface ItemFacts {
   /** «04465-0K240»، «تويوتا هايلوكس»، «2016–2023»، «جديدة». */
@@ -15,7 +16,7 @@ export const NO_FACTS: ItemFacts = { line: [], words: "", codes: [] };
 
 /** نص واحد لخيار في قائمة: الرمز وما يميّز الصنف، وكل قيمة معزولة الاتجاه. */
 export const factsHint = (sku: string, facts: ItemFacts | undefined): string => [sku, ...(facts?.line ?? [])].map((x) => `\u2068${x}\u2069`).join(" · ");
-const SHOWN = 4;
+const SHOWN = ALHADI ? 6 : 4;
 const isCode = (s: string) => /^(?=.*\d)[A-Za-z0-9][A-Za-z0-9\-./]{3,39}$/.test(s);
 const year = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 1900 && v <= 2100 ? v : null);
 

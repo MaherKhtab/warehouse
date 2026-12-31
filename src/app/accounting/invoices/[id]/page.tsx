@@ -16,6 +16,7 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
+import { PrintBrand } from "@/components/ui/PrintBrand";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
 import { PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice, WhatsAppLink } from "@/components/accounting/shared";
@@ -93,6 +94,7 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="space-y-6">
+      <PrintBrand />
       <div className="no-print">
         <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/invoices" />
       </div>

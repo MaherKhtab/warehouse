@@ -4,7 +4,7 @@ import { DomainError } from "@/core/db/errors";
 import { count } from "@/lib/arabic";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { EDITION, TERMS } from "@/core/edition";
+import { EDITION, PLAIN, TERMS } from "@/core/edition";
 import { isSectorId } from "@/core/presets";
 import { seedDemoWarehouse } from "@/core/services/demo-seed";
 import { seedDemoHomeware } from "@/core/services/demo-seed-homeware";
@@ -19,7 +19,7 @@ import { fail, ok, text, toErrorState } from "../action-utils";
 import { requireStore, setActiveStore } from "../auth/session";
 
 /** البيانات التجريبية بحسب الإصدار: مستودع متكامل، أو متجر أدوات منزلية وكهربائيات صغيرة. */
-const seedDemo = EDITION.id === "homeware" ? seedDemoHomeware : EDITION.id === "accounting" ? seedDemoAccounting : seedDemoWarehouse;
+const seedDemo = EDITION.id === "homeware" ? seedDemoHomeware : PLAIN ? seedDemoAccounting : seedDemoWarehouse;
 
 /** يملأ المستودع النشط (الفارغ) ببيانات تجريبية. للمالك والمدير. */
 export async function seedDemoAction(): Promise<ActionState> {

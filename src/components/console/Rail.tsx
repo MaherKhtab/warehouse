@@ -1,6 +1,7 @@
 "use client";
 // شريط غرفة التحكم: الزبائن بأرقامهم كقائمة محادثات، والبحث، والمواقع حين تتعدد، وصفحات الغرفة في الأسفل.
 import Link from "next/link";
+import { ALHADI_NAME } from "@/core/alhadi";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { EditionId } from "@/core/editions";
@@ -35,7 +36,7 @@ const NAV: readonly { href: string; label: string; icon: KxIconName }[] = [
 ];
 
 /** اسم الموقع في التبويب: كلمة واحدة تكفي. */
-const SHORT: Readonly<Record<EditionId, string>> = { warehouse: "المستودع", homeware: "منزلي", accounting: "المحاسبة" };
+const SHORT: Readonly<Record<EditionId, string>> = { warehouse: "المستودع", homeware: "منزلي", accounting: "المحاسبة", alhadi: ALHADI_NAME };
 
 export function Rail({ customers, sites, store }: { customers: readonly RailCustomer[]; sites: readonly SiteState[]; store: string | null }) {
   const path = usePathname();

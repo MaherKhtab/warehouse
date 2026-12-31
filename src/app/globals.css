@@ -117,6 +117,18 @@ html[data-edition="accounting"] {
   --brand-ring-rgb: 127 220 176;
 }
 
+/* «مركز الهادي»: فولاذي */
+html[data-edition="alhadi"] {
+  --color-brand-200: #dfe8f2;
+  --color-brand-300: #c8d7e6;
+  --color-brand-400: #a9c1db;
+  --color-brand-500: #83a3c4;
+  --color-brand-600: #a9c1db;
+  --color-brand-700: #c3d5e8;
+  --brand-glow-rgb: 169 193 219;
+  --brand-ring-rgb: 169 193 219;
+}
+
 @theme inline {
   --font-sans: var(--font-plex-latin), var(--font-plex-arabic), "Segoe UI", Tahoma, system-ui, sans-serif;
   --font-display: var(--font-display-latin), var(--font-display-arabic), var(--font-plex-arabic), system-ui, sans-serif;

@@ -3,7 +3,8 @@
 // وسلة بكميات وأسعار قابلة للتعديل، والباقي للزبون، والدفع نقداً أو آجلاً.
 // البيع يُحفظ على الجهاز أولاً ثم يُرحَّل فاتورة (طابور outbox بمفتاح ثابت): اتصال ضعيف لا يوقف الكاشير، ولا بيع يضيع أو يتكرر.
 import Link from "next/link";
-import { DESKTOP } from "@/core/edition";
+import { ALHADI, DESKTOP } from "@/core/edition";
+import type { PartSection } from "@/core/parts-sections";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { invoiceMessage, whatsappLink } from "@/core/accounting/whatsapp";
@@ -26,6 +27,7 @@ import { NumberInput } from "@/components/ui/NumberInput";
 import { btn } from "@/components/ui/styles";
 import { MicToggle, VoiceFailureNote } from "@/components/voice/SearchBox";
 import type { PriceFx } from "@/core/usd-pricing";
+import { SectionChips } from "./PartFields";
 import { QuickItem } from "./QuickItem";
 import { WhatsAppLink } from "./shared";
 
@@ -90,6 +92,7 @@ export function PosTerminal({
 }) {
   const router = useRouter();
   const { snapshot: queue, manager } = useOutbox(userId, tenantId);
+  const [part, setPart] = useState<PartSection | null>(null);
   const [cart, setCart] = useState<Line[]>([]);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"cash" | "credit">("cash");
@@ -121,7 +124,10 @@ export function PosTerminal({
   const stockOf = (i: PosItem) => Number(i.onHand) - (reserved.get(i.id) ?? 0);
 
   const q = useDeferredValue(query);
-  const results = useMemo(() => (q.trim() ? index.search(q, SHOWN).map((h) => h.item) : items.slice(0, SHOWN)), [index, items, q]);
+  const results = useMemo(() => {
+    const inPart = (i: PosItem) => part === null || Boolean(i.facts?.line.includes(part));
+    return (q.trim() ? index.search(q, part ? items.length : SHOWN).map((h) => h.item) : items).filter(inPart).slice(0, SHOWN);
+  }, [index, items, q, part]);
 
   const subtotal = cart.reduce((s, l) => s + l.qty * l.price, 0);
   const wantedDiscount = parseNumber(discount) ?? 0;
@@ -376,7 +382,7 @@ export function PosTerminal({
             value={listening && voice.interim ? voice.interim : query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onSearchKey}
-            placeholder={listening ? "قل: تنين طقم كاسات وتلات صحون…" : "ابحث بالاسم أو امسح الباركود"}
+            placeholder={listening ? "قل: تنين طقم كاسات وتلات صحون…" : ALHADI ? "الاسم أو رقم القطعة أو الباركود" : "ابحث بالاسم أو امسح الباركود"}
             aria-label="بحث عن صنف أو باركود"
             className="no-search-x h-12 min-w-0 flex-1 bg-transparent px-1 text-base text-ink-900 outline-none placeholder:text-ink-400 focus-visible:outline-none"
           />
@@ -400,6 +406,8 @@ export function PosTerminal({
             </span>
           ) : null}
         </p>
+
+        {ALHADI ? <SectionChips value={part} onChange={setPart} /> : null}
 
         {choices.map((c) => (
           <div key={c.heard} role="group" aria-label={`أي ${c.heard}؟`} className="feedback-in rounded-2xl bg-paper p-3 ring-1 ring-gold/40">
@@ -459,7 +467,7 @@ export function PosTerminal({
           })}
         </ul>
         {results.length === 0 && query.trim() ? <p className="py-6 text-center text-sm text-ink-500">لا صنف يطابق «{query}».</p> : null}
-        {!q.trim() && items.length > SHOWN ? <p className="text-center text-xs text-ink-500">يظهر أول {SHOWN} من {count(items.length, "item")}. ابحث للوصول إلى البقية.</p> : null}
+        {!q.trim() && !part && items.length > SHOWN ? <p className="text-center text-xs text-ink-500">يظهر أول {SHOWN} من {count(items.length, "item")}. ابحث للوصول إلى البقية.</p> : null}
       </section>
 
       <aside ref={cartRef} className="scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="السلة">

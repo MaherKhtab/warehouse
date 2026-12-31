@@ -137,7 +137,7 @@ export function Cover({ trade, logo }: { trade: string | null; logo: string }) {
         <img src={logo} alt="" className="absolute top-[44px] h-[74px] w-auto self-start" />
         {t ? <Emblem id={t.id} className="mt-[70px] size-[124px]" /> : null}
         <p className={`mt-4 font-[family-name:var(--font-display)] font-bold text-balance text-ink-900 ${t && t.name.length <= 14 ? "text-[76px] leading-[1.2]" : t ? "text-[56px] leading-[1.3]" : "mt-[110px] max-w-[420px] text-[60px] leading-[1.28]"}`}>{t?.name ?? "نظامك جاهز لمهنتك"}</p>
-        <p className="mt-4 text-[29px] leading-[1.5] text-ink-700">{t ? t.about.slice(t.about.indexOf(":") + 1).trim() : "عشر مهن، ولكل مهنة خاناتها."}</p>
+        <p className="mt-4 text-[29px] leading-[1.5] text-ink-700">{t ? t.about.slice(t.about.indexOf(":") + 1).trim() : "قوالب جاهزة، ولكل مهنة خاناتها."}</p>
         {t ? null : <ul className="mt-8 grid w-fit grid-cols-5 gap-x-6 gap-y-4">{GALLERY.map((x) => <li key={x.id}><Emblem id={x.id} className="size-[62px]" /></li>)}</ul>}
       </div>
       <div className="absolute end-[96px] top-[52px] origin-top scale-[1.18]"><Phone still scene={t ? scene(t.id, t.id === "distribution" ? 2 : 0) : scene("auto-parts", 1)} /></div>

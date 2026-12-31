@@ -3,7 +3,7 @@
 // على غرار تطبيقات الهاتف: أهم ما يحتاجه العامل على بعد لمسة واحدة، بنص وأيقونة معاً.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { EDITION } from "@/core/edition";
+import { PLAIN } from "@/core/edition";
 import { Icon, type IconName } from "./icons";
 
 // «كايروس للمحاسبة»: أهم أربع شاشات لصاحب المحل في متناول الإبهام
@@ -21,7 +21,7 @@ const WMS_TABS: readonly { href: string; label: string; icon: IconName }[] = [
   { href: "/reports", label: "التقارير", icon: "report" },
 ];
 
-const TABS = EDITION.id === "accounting" ? ACC_TABS : WMS_TABS;
+const TABS = PLAIN ? ACC_TABS : WMS_TABS;
 
 function active(pathname: string, href: string) {
   if (href === "/" || href === "/accounting") return pathname === href;

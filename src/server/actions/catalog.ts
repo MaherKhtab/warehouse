@@ -134,6 +134,7 @@ export async function createTemplateAction(_prev: ActionState, fd: FormData): Pr
             await createProduct(ctx.db, ctx.tenant.id, input, {
               sku: optionalText(fd, "sku"),
               barcode: optionalText(fd, "barcode"),
+              reorderPoint: optionalText(fd, "reorderPoint"),
               ...usdFields(fd),
               attributes: Object.fromEntries((["color", "capacity"] as const).flatMap((k) => (optionalText(fd, `first.${k}`) ? [[k, text(fd, `first.${k}`)]] : []))),
             })

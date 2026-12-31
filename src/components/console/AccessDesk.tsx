@@ -2,7 +2,9 @@
 // مكتب الدخول: نموذج «زبون جديد»، ثم بطاقة التسليم (تظهر مرة واحدة)، ثم نسخ التطبيقات وإدارتها.
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
+import { ALHADI_NAME } from "@/core/alhadi";
 import type { EditionId } from "@/core/editions";
+import { isAppId, type AppId } from "@/core/license/app-certificate";
 import type { AppLicenseOp, Term } from "@/core/services/app-licenses";
 import { suggestPassword } from "@/core/suggest-password";
 import { appLicenseOpAction, approveTrialAction, createAccessAction, newAppPasswordAction, renewAppAction, type AppsResult, type Handover } from "@/server/actions/apps";
@@ -14,16 +16,16 @@ export interface LicenseRow {
   /** null: تطبيق بلا قوالب. */
   templates: boolean | null;
 }
-interface Links { site: string | null; shared: boolean; warehouse: string | null; accounting: string | null }
+interface Links { site: string | null; shared: boolean; apps: Readonly<Record<AppId, string | null>> }
 interface Props { firstPassword: string; sites: readonly { id: EditionId; name: string; trades: readonly { id: string; name: string }[] }[]; links: Links; licenses: readonly LicenseRow[] }
 
-const APPS = [{ id: "app:warehouse", name: "تطبيق المستودع" }, { id: "app:accounting", name: "تطبيق المحاسبة" }] as const;
-const SECTION_PATH: Readonly<Record<EditionId, string>> = { warehouse: "/almustawda", homeware: "/manzili", accounting: "/kairos-accounting" };
+const APPS = [{ id: "app:warehouse", name: "تطبيق المستودع" }, { id: "app:accounting", name: "تطبيق المحاسبة" }, { id: "app:alhadi", name: ALHADI_NAME }] as const;
+const SECTION_PATH: Readonly<Partial<Record<EditionId, string>>> = { warehouse: "/almustawda", homeware: "/manzili", accounting: "/kairos-accounting" };
 
 /** رابط ما يفتحه الزبون: تنزيل التطبيق، أو موقع قسمه. رابط المواقع المنفصلة الأخرى غير معروف هنا. */
 function linkFor(target: string, links: Links, home: EditionId | undefined): string | null {
   const [kind, id] = target.split(":") as [string, EditionId];
-  if (kind === "app") return id === "warehouse" ? links.warehouse : links.accounting;
+  if (kind === "app") return isAppId(id) ? links.apps[id] : null;
   if (!links.site) return null;
   return links.shared ? `${links.site}${SECTION_PATH[id]}` : id === home ? links.site : null;
 }
@@ -184,6 +186,8 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
   const [pending, start] = useTransition();
   const site = target.startsWith("site:");
   const noStore = site && employee;
+  // نسخة لزبون واحد: اسم محله ثابت، والمدة شهر يتجدد
+  const alhadi = target === "app:alhadi";
   const trades = sites.find((s) => target === `site:${s.id}`)?.trades ?? [];
   const label = (id: string) => targets.find((t) => t.id === id)?.name ?? "";
 
@@ -193,7 +197,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
     const fd = new FormData(form);
     const get = (k: string) => String(fd.get(k) ?? "");
     start(async () => {
-      const r = await createAccessAction({ target, name: get("name"), storeName: get("storeName"), email: get("email"), password, whatsapp: get("whatsapp"), employee: noStore, days, trade: get("trade") });
+      const r = await createAccessAction({ target, name: get("name"), storeName: alhadi ? ALHADI_NAME : get("storeName"), email: get("email"), password, whatsapp: get("whatsapp"), employee: noStore, days, trade: get("trade") });
       if (!r.ok) return setError(r.message);
       setError(null);
       setHandover(r.handover ?? null);
@@ -216,7 +220,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
           </div>
           <div className="kx-access">
             <label>اسم الزبون<input name="name" required maxLength={120} className="kx-input" autoComplete="off" /></label>
-            {noStore ? null : <label>اسم متجره<input name="storeName" required maxLength={120} className="kx-input" autoComplete="off" /></label>}
+            {noStore || alhadi ? null : <label>اسم متجره<input name="storeName" required maxLength={120} className="kx-input" autoComplete="off" /></label>}
             <label>البريد الإلكتروني<input name="email" type="email" required dir="ltr" className="kx-input" autoComplete="off" /></label>
             <label>واتساب (اختياري)<input name="whatsapp" inputMode="tel" dir="ltr" placeholder="9639XXXXXXXX" className="kx-input" autoComplete="off" /></label>
             <div className="wide">
@@ -242,6 +246,7 @@ export function AccessDesk({ firstPassword, sites, links, licenses }: Props) {
           {site ? (
             <label className="kx-check"><input type="checkbox" checked={employee} onChange={(e) => setEmployee(e.target.checked)} />حساب موظف فقط، يضيفه صاحب المتجر إلى فريقه</label>
           ) : null}
+          {alhadi ? <p className="kx-dim">تطبيق أندرويد خاص به وحده، بلا تجربة مجانية: يُنشأ مرة واحدة، ثم تجدده كل شهر من بطاقته في الأسفل.</p> : null}
           {error ? <p className="kx-bad" role="alert">{error}</p> : null}
           <div className="kx-picks">
             <button className="kx-btn gold" disabled={pending}>{pending ? "يُنشأ…" : noStore ? "أنشئ الحساب" : site ? "أنشئ الحساب (7 أيام مجاناً)" : "أنشئ الدخول"}</button>

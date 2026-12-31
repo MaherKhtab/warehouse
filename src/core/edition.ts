@@ -26,8 +26,11 @@ export function inThisSection(section: EditionId, combined = COMBINED, current: 
   return !combined || section === current;
 }
 
+/** «مركز الهادي»: زبون واحد، واسمه ثابت، وأصنافه بأربعة أقسام. */
+export const ALHADI = EDITION.id === "alhadi";
+
 /** «كايروس للمحاسبة»: واجهة لصاحب محل لا لمحاسب. الأساسي ظاهر، والباقي مطوي أو في المستوى المتقدم. */
-export const PLAIN = EDITION.id === "accounting";
+export const PLAIN = EDITION.id === "accounting" || ALHADI;
 
 /** كلمات المكان للإصدار الجاري (مستودع / متجر). */
 export const TERMS = EDITION.terms;

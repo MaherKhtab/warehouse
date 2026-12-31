@@ -11,7 +11,10 @@ import { getRuntime } from "@/server/db";
 import { desktopState } from "@/server/desktop";
 import { lanEnabled, lanUrls } from "@/server/desktop-lan";
 import { supportLink } from "@/server/support";
-import { ActivateForm, BackupTools, CheckLicense, LanSwitch } from "./DesktopForms";
+import { ALHADI_NAME, KAIROS_SITE, KAIROS_WHATSAPP } from "@/core/alhadi";
+import { ALHADI } from "@/core/edition";
+import { btn } from "@/components/ui/styles";
+import { ActivateForm, BackupTools, CheckLicense, LanSwitch, SealedBackup } from "./DesktopForms";
 
 /** التطبيق كله على هاتف (mobile/offline): لا هواتف تتصل به، والنسخة تُحفظ خارج الهاتف. */
 const onPhone = () => process.env.DESKTOP_PHONE === "1";
@@ -21,7 +24,8 @@ export async function DesktopLock() {
   const reason = verdict.ok ? "expired" : verdict.reason;
   const trialOver = reason === "expired" && verdict.cert?.email === "";
   const copy = trialOver ? TRIAL_OVER_TEXT : APP_LOCK_TEXT[reason];
-  const contact = supportLink(trialOver ? `مرحباً، انتهت تجربتي (${verdict.cert?.store ?? ""}) وأريد النسخة.` : `مرحباً، أريد تجديد نسختي (${verdict.cert?.email || (verdict.cert?.store ?? "")}).`, support ?? "");
+  const phone = support ?? (ALHADI ? KAIROS_WHATSAPP.international : "");
+  const contact = supportLink(trialOver ? `مرحباً، انتهت تجربتي (${verdict.cert?.store ?? ""}) وأريد النسخة.` : `مرحباً، أريد تجديد نسختي (${ALHADI ? ALHADI_NAME : verdict.cert?.email || (verdict.cert?.store ?? "")}).`, phone);
   return (
     <section aria-labelledby="desktop-lock" className="mx-auto flex max-w-lg flex-col items-center gap-5 py-10 text-center sm:py-16">
       <span className="flex size-16 items-center justify-center rounded-3xl bg-amber-100 text-amber-700 ring-1 ring-amber-300/60">
@@ -92,7 +96,15 @@ export async function DesktopSettings({ owner }: { owner: boolean }) {
       ) : null}
       {owner ? (
         <Card title="النسخ الاحتياطي" icon="history" description={onPhone() ? "بياناتك على هذا الهاتف وحده: حذف التطبيق أو ضياع الهاتف يحذفها. احفظ نسخة كل أسبوع خارج الهاتف (Google Drive مثلاً)، فتعود بها على أي هاتف." : "يحفظ التطبيق نسخة كل يوم على هذا الجهاز ويبقي آخر سبع. احفظ أيضاً نسخة على فلاشة: إن تعطل الجهاز تعود بها على غيره."}>
-          <BackupTools />
+          {ALHADI ? <SealedBackup /> : <BackupTools />}
+        </Card>
+      ) : null}
+      {ALHADI ? (
+        <Card title="الدعم" icon="members" description="كايروس صمّمت هذا النظام لمركز الهادي وتتابعه.">
+          <div className="flex flex-wrap gap-3">
+            <a href={supportLink(`مرحباً، من ${ALHADI_NAME}: `, KAIROS_WHATSAPP.international)!} target="_blank" rel="noreferrer" className={btn("primary")}>واتساب <bdi className="ltr-value">{KAIROS_WHATSAPP.local}</bdi></a>
+            <a href={KAIROS_SITE} target="_blank" rel="noreferrer" className={btn("secondary")}>موقع كايروس</a>
+          </div>
         </Card>
       ) : null}
     </div>

@@ -3,7 +3,7 @@
 // وحسب تخصيص المتجر (ترتيب الخانات وتسمياتها وإلزامها وإخفاؤها، والخانات المخصصة).
 import { useState } from "react";
 import { EMPTY_CUSTOMIZATION, type TenantCustomization } from "@/core/customization";
-import { PLAIN } from "@/core/edition";
+import { ALHADI, PLAIN } from "@/core/edition";
 import { PRESETS, type SectorId } from "@/core/presets";
 import type { PriceFx } from "@/core/usd-pricing";
 import { PriceFields } from "@/components/pricing/PriceFields";
@@ -137,7 +137,7 @@ export function TemplateForm({
 
       {/* key: إعادة بناء الحقول عند تبديل القطاع، وبعد كل إنشاء ناجح */}
       <div key={`${sector}-${state.status === "ok" ? state.at : "form"}`} className="space-y-4">
-        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} basic={PLAIN ? ["name", "base_price", "base_cost"] : undefined} after={PLAIN && !later ? <>{firstFields}{barcode}</> : undefined} extra={PLAIN ? <>{later ? null : sku}{flags}{laterChoice}</> : undefined} />
+        <CustomizedFields form="template" preset={preset} customization={customization} core={core} wide={["base_price"]} basic={PLAIN ? ["name", "base_price", "base_cost", ...(ALHADI ? ["attr:part_number"] : [])] : undefined} after={PLAIN && !later ? <>{firstFields}{barcode}{ALHADI ? <Field label="نبّهني حين تبقى" hint="تنبيه نقص المخزون: عدد القطع"><input name="reorderPoint" inputMode="decimal" className={`${inputClass} ltr-value`} /></Field> : null}</> : undefined} extra={PLAIN ? <>{later ? null : sku}{flags}{laterChoice}</> : undefined} />
 
         {PLAIN ? null : flags}
 

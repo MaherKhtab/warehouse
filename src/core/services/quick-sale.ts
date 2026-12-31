@@ -4,7 +4,10 @@ import { DomainError } from "../db/errors";
 import { withTenant } from "../db/tenant-context";
 import type { Database, SqlClient } from "../db/types";
 import { getPreset, isSectorId } from "../presets";
+import { validateCustomValues } from "../customization";
+import type { SectorPreset } from "../presets/types";
 import { nextSku } from "./catalog";
+import { loadCustomization, writeCustomValues } from "./customization";
 import { priceFromUsd } from "./usd-pricing";
 
 export interface QuickItem {
@@ -15,6 +18,9 @@ export interface QuickItem {
   /** سعر دولاري يتبع سعر الصرف (يغني عن price في الصنف المحفوظ). */
   priceUsd?: number;
   usdRate?: number;
+  partNumber?: string;
+  /** خانات المتجر كما كُتبت وقت البيع. */
+  custom?: Readonly<Record<string, string>>;
 }
 
 export const DEFAULT_PLACE = "المحل";
@@ -68,9 +74,10 @@ async function ensureItem(tx: SqlClient, tenantId: string, item: QuickItem): Pro
   const price = item.priceUsd === undefined ? item.price : String(await priceFromUsd(tx, tenantId, item.priceUsd, item.usdRate));
   // خصائص القطاع الإلزامية (مادة، لون…) لا تُطلب وسط البيع: تُكمَل من صفحة الصنف إن أرادها
   const { rows: tpl } = await tx.query<{ id: string }>(
-    "INSERT INTO product_templates (tenant_id, sector, name, unit, base_price) VALUES ($1, $2, $3, $4, $5::numeric) RETURNING id",
-    [tenantId, sector, name, preset.defaultUnit, price],
+    "INSERT INTO product_templates (tenant_id, sector, name, unit, base_price, attributes) VALUES ($1, $2, $3, $4, $5::numeric, $6::jsonb) RETURNING id",
+    [tenantId, sector, name, preset.defaultUnit, price, JSON.stringify(partAttributes(preset, item.partNumber))],
   );
+  if (item.custom) await keepCustom(tx, tenantId, tpl[0]!.id, item.custom);
   // باركود محفوظ لصنف موقوف: لا يُكرَّر ولا يوقف البيع
   const taken = barcode ? (await tx.query("SELECT 1 FROM product_variants WHERE barcode = $1", [barcode])).rows.length > 0 : false;
   const { rows } = await tx.query<{ id: string }>(
@@ -78,6 +85,23 @@ async function ensureItem(tx: SqlClient, tenantId: string, item: QuickItem): Pro
     [tenantId, tpl[0]!.id, await nextSku(tx), taken ? null : barcode, price, item.priceUsd === undefined ? null : String(item.priceUsd)],
   );
   return rows[0]!.id;
+}
+
+/** رقم القطعة إن قبله القطاع؛ وإلا يُترك، فلا يوقف البيع. */
+function partAttributes(preset: SectorPreset, partNumber: string | undefined): Record<string, unknown> {
+  if (!partNumber) return {};
+  const max = preset.fields.find((f) => f.level === "template" && f.key === "part_number")?.maxLength;
+  return preset.fields.some((f) => f.level === "template" && f.key === "part_number") && partNumber.length <= (max ?? 200) ? { part_number: partNumber } : {};
+}
+
+/** يحفظ ما صحّ من خانات القطعة. خانة غير معروفة أو قيمة لا تناسبها تُترك وحدها، وتُكمَل من صفحة الصنف. */
+async function keepCustom(tx: SqlClient, tenantId: string, templateId: string, raw: Readonly<Record<string, string>>): Promise<void> {
+  const c = await loadCustomization(tx, tenantId);
+  const values: Record<string, unknown> = { ...raw };
+  const first = validateCustomValues("template", c, values, { partial: true });
+  if (!first.ok) for (const i of first.issues) delete values[i.key];
+  const checked = first.ok ? first : validateCustomValues("template", c, values, { partial: true });
+  if (checked.ok) await writeCustomValues(tx, tenantId, "template", templateId, Object.fromEntries(Object.entries(checked.value).filter(([, v]) => v !== null)), c);
 }
 
 /** صنف محفوظ بلا سعر بيع الآن بسعر: يُحفظ سعره للمرة القادمة. */

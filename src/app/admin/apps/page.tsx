@@ -25,8 +25,11 @@ async function Apps() {
         links={{
           site: SITE_URL ?? null,
           shared: access.sites.some((s) => s.shared),
-          warehouse: process.env.APP_DOWNLOAD_WAREHOUSE?.trim() || null,
-          accounting: process.env.APP_DOWNLOAD_ACCOUNTING?.trim() || null,
+          apps: {
+            warehouse: process.env.APP_DOWNLOAD_WAREHOUSE?.trim() || null,
+            accounting: process.env.APP_DOWNLOAD_ACCOUNTING?.trim() || null,
+            alhadi: process.env.APP_DOWNLOAD_ALHADI?.trim() || null,
+          },
         }}
         licenses={licenses.map((l) => licenseRow(l, now))}
       />

@@ -1,11 +1,12 @@
 // شهادة تطبيق سطح المكتب: يوقّعها خادم كايروس عند التفعيل والتجديد، ويتحقق منها الجهاز بلا إنترنت.
 // التوقيع نفسه (ES256) المستعمل في شهادة المتصفح، بحمولة مختلفة لا تُقبل إحداهما مكان الأخرى.
+import { ALHADI_NAME } from "../alhadi";
 import type { AppControl } from "./app-control";
 import { fromBase64Url, toBase64Url, verifySignedSegment } from "./certificate";
 
-export const APP_IDS = ["warehouse", "accounting"] as const;
+export const APP_IDS = ["warehouse", "accounting", "alhadi"] as const;
 export type AppId = (typeof APP_IDS)[number];
-export const APP_NAMES: Readonly<Record<AppId, string>> = { warehouse: "تطبيق المستودع", accounting: "تطبيق كايروس للمحاسبة" };
+export const APP_NAMES: Readonly<Record<AppId, string>> = { warehouse: "تطبيق المستودع", accounting: "تطبيق كايروس للمحاسبة", alhadi: ALHADI_NAME };
 /** مدة النسخة المجانية، من أول تفعيل. */
 export const APP_TRIAL_DAYS = 7;
 /** فرق مسموح بين ساعة الجهاز وساعة الخادم، وبين تشغيلين. */

@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
 
     @JavascriptInterface
     public void print() {
-      runOnUiThread(() -> ((PrintManager) getSystemService(PRINT_SERVICE)).print("كايروس", web.createPrintDocumentAdapter("كايروس"), new PrintAttributes.Builder().build()));
+      runOnUiThread(() -> ((PrintManager) getSystemService(PRINT_SERVICE)).print(getString(R.string.app_name), web.createPrintDocumentAdapter(getString(R.string.app_name)), new PrintAttributes.Builder().build()));
     }
   }
 

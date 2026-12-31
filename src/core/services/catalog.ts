@@ -168,6 +168,7 @@ export interface FirstVariantInput {
   priceUsd?: number;
   /** أول سعر صرف، إن لم يُحفظ في المتجر سعر بعد. */
   usdRate?: number;
+  reorderPoint?: string;
   attributes?: Record<string, unknown>;
 }
 
@@ -189,7 +190,7 @@ export async function createProduct(
     await tx.query("SAVEPOINT first_variant");
     try {
       const sku = first.sku?.trim() || (await nextSku(tx));
-      const variant = await insertVariant(tx, tenantId, template, { templateId: template.id, sku, barcode: first.barcode, priceUsd: first.priceUsd, attributes: first.attributes }, customization);
+      const variant = await insertVariant(tx, tenantId, template, { templateId: template.id, sku, barcode: first.barcode, priceUsd: first.priceUsd, reorderPoint: first.reorderPoint, attributes: first.attributes }, customization);
       return { template, variant };
     } catch (error) {
       const e = translateDbError(error);

@@ -4,7 +4,8 @@ import { FactsLine } from "@/components/ui/FactsLine";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EDITION, PLAIN, visibleSectors } from "@/core/edition";
+import { ALHADI, EDITION, PLAIN, visibleSectors } from "@/core/edition";
+import { isPartSection, PART_SECTIONS } from "@/core/parts-sections";
 import { PRESETS, isSectorId } from "@/core/presets";
 import { listTemplates } from "@/core/services/catalog";
 import { getTenantCustomization } from "@/core/services/customization";
@@ -22,25 +23,39 @@ import { hasRole } from "@/core/services/memberships";
 
 export const metadata: Metadata = { title: "الكتالوج" };
 
-async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector?: string; q?: string }> }) {
+async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector?: string; q?: string; part?: string }> }) {
   const ctx = await requireStore();
   const tenant = ctx.tenant;
   const canManage = hasRole(ctx.role, "manager");
   const sectors = visibleSectors(tenant.sectors);
-  const { sector: raw, q: rawQ } = await searchParams;
+  const { sector: raw, q: rawQ, part: rawPart } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.slice(0, 80) : "";
   const sector = isSectorId(raw) && sectors.includes(raw) ? raw : EDITION.showSectorSetup ? undefined : sectors[0];
-  const [templates, customization, fx] = await Promise.all([
+  const part = ALHADI && isPartSection(rawPart) ? rawPart : null;
+  const [all, customization, fx] = await Promise.all([
     listTemplates(ctx.db, tenant.id, { sector, q: q || undefined }),
     getTenantCustomization(ctx.db, tenant.id),
     canManage ? getPriceFx(ctx.db, tenant.id) : null,
   ]);
+  const templates = part ? all.filter((t) => t.facts.includes(part)) : all;
   const showSector = sectors.length > 1;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
       <Card>
         <CatalogSearch q={q} sector={sector} />
+        {ALHADI ? (
+          <nav aria-label="أقسام القطع" className="flex flex-wrap gap-2 text-sm">
+            {[null, ...PART_SECTIONS].map((s) => {
+              const query = new URLSearchParams({ ...(q ? { q } : {}), ...(s ? { part: s } : {}) }).toString();
+              return (
+                <Link key={s ?? "all"} href={query ? `/catalog?${query}` : "/catalog"} aria-current={s === part ? "page" : undefined} className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 ring-1 ring-ink-900/10 ${s === part ? "bg-gold font-semibold text-night" : "text-ink-700"}`}>
+                  {s ?? "الكل"} <span className="ltr-value text-xs opacity-70">{s ? all.filter((t) => t.facts.includes(s)).length : all.length}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
         {showSector && (
           <nav className="flex gap-2 text-sm">
             <Link href="/catalog" className={!sector ? "font-semibold" : "text-ink-500"}>
@@ -54,7 +69,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
           </nav>
         )}
         {templates.length === 0 ? (
-          <EmptyState icon="catalog">{q ? `لا نتائج لـ «${q}».` : "لا توجد أصناف بعد. أضف أول صنف من النموذج."}</EmptyState>
+          <EmptyState icon="catalog">{part && !q ? `لا أصناف في قسم «${part}» بعد.` : q ? `لا نتائج لـ «${q}».` : "لا توجد أصناف بعد. أضف أول صنف من النموذج."}</EmptyState>
         ) : (
           <>
             <p className="text-xs text-ink-500">

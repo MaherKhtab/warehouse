@@ -84,11 +84,18 @@ function rejected(code: string, message: string): SyncResult {
   return { status: "rejected", error: { code, message } };
 }
 
+/** خانات قسم القطعة كما كُتبت وقت البيع: نصوص قصيرة، ويتحقق منها حفظ الصنف. */
+function parseCustom(v: unknown): Record<string, string> | undefined {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return undefined;
+  const pairs = Object.entries(v as Record<string, unknown>).slice(0, 40).filter((p): p is [string, string] => /^[a-z][a-z0-9_]{1,40}$/.test(p[0]) && typeof p[1] === "string" && p[1].trim() !== "" && p[1].length <= MAX_FIELD);
+  return pairs.length ? Object.fromEntries(pairs.map(([k, x]) => [k, x.trim()])) : undefined;
+}
+
 function parseFresh(v: unknown): FreshItem | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const o = v as Record<string, unknown>;
   const str = (x: unknown) => (typeof x === "string" && x.length <= MAX_FIELD ? x.trim() : "");
-  return str(o.name) ? { name: str(o.name), barcode: str(o.barcode) || undefined, priceUsd: numberText(str(o.priceUsd)) || undefined, usdRate: numberText(str(o.usdRate)) || undefined } : undefined;
+  return str(o.name) ? { name: str(o.name), barcode: str(o.barcode) || undefined, priceUsd: numberText(str(o.priceUsd)) || undefined, usdRate: numberText(str(o.usdRate)) || undefined, partNumber: str(o.partNumber) || undefined, custom: parseCustom(o.custom) } : undefined;
 }
 
 /** سلة بيع كما حفظها الجهاز، أو null إن كان شكلها غير صالح. المبالغ والأصناف يتحقق منها ترحيل الفاتورة نفسه. */
@@ -127,6 +134,8 @@ async function executeSale(ctx: SyncContext, key: string, p: SalePayload): Promi
     ? await ensureQuickItems(ctx.db, ctx.tenantId, fresh.map((l) => ({
         name: l.fresh!.name,
         barcode: l.fresh!.barcode,
+        partNumber: l.fresh!.partNumber,
+        custom: l.fresh!.custom,
         price: l.unitPrice,
         priceUsd: l.fresh!.priceUsd === undefined ? undefined : (parseNumber(l.fresh!.priceUsd) ?? NaN),
         usdRate: l.fresh!.usdRate === undefined ? undefined : (parseNumber(l.fresh!.usdRate) ?? NaN),
