@@ -1,7 +1,7 @@
 // غلاف صفحات الدخول والتسجيل: النموذج في جهة، ولوحة العلامة الداكنة في الأخرى (ثابتة، بلا ادعاء أرقام).
 import type { ReactNode } from "react";
 import { BrandMark, Icon, type IconName } from "@/components/shell/icons";
-import { DESKTOP, EDITION, TERMS } from "@/core/edition";
+import { ALHADI, DESKTOP, EDITION, TERMS } from "@/core/edition";
 
 const POINTS: readonly { icon: IconName; title: string; text: string }[] = [
   DESKTOP ? { icon: "scan", title: "مسح الباركود", text: "قارئ USB أو كاميرا الجهاز، أو اكتب أول حروف الصنف." } : { icon: "scan", title: "مسح وصوت", text: "قارئ USB أو كاميرا الهاتف، أو جملة عربية واحدة." },
@@ -10,7 +10,7 @@ const POINTS: readonly { icon: IconName; title: string; text: string }[] = [
 ];
 
 const TRUST: readonly { icon: IconName; text: string }[] = [
-  { icon: "shield", text: `بيانات كل ${TERMS.place} معزولة` },
+  { icon: "shield", text: ALHADI ? "بياناتك على جهازك وحده" : `بيانات كل ${TERMS.place} معزولة` },
   { icon: "history", text: "يعمل دون اتصال" },
   { icon: "scan", text: "عربي بالكامل" },
 ];

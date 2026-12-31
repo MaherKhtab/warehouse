@@ -1,4 +1,4 @@
-import { DESKTOP, PLAIN } from "@/core/edition";
+import { ALHADI, DESKTOP, PLAIN } from "@/core/edition";
 import { More } from "@/components/ui/More";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -127,7 +127,7 @@ async function SettingsContent() {
               </Field>
               <Field label={PLAIN ? "عملة المحل" : "العملة الأساسية"} hint={PLAIN ? "لا تتغير بعد أول فاتورة" : "تُثبَّت بعد أول فاتورة أو قيد يدوي"}>
                 <select name="baseCurrency" defaultValue={settings.baseCurrency} className={inputClass}>
-                  {currencies.map((c) => (
+                  {currencies.filter((c) => !ALHADI || c.code === settings.baseCurrency).map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.name} ({c.code})
                     </option>

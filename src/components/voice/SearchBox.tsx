@@ -1,6 +1,7 @@
 "use client";
 // خانة البحث الموحّدة: كتابة أو صوت في المكان نفسه. ما يُقال يظهر فيها كلمة بكلمة فتتحدث النتائج أثناء الكلام،
 // وعند الانتهاء يُختار من احتمالات المتعرّف ما يطابق أصناف هذا المتجر (best).
+import { typedHint } from "@/lib/voice/hint";
 import { useId, useImperativeHandle, useRef, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { useVoiceButtons } from "@/lib/voice/speech";
 import { Icon } from "@/components/shell/icons";
@@ -127,7 +128,7 @@ export function SearchBox({
               onChange("");
             }
           }}
-          placeholder={listening ? (voice.state === "starting" ? "لحظة…" : "تكلّم الآن…") : placeholder}
+          placeholder={typedHint(listening ? (voice.state === "starting" ? "لحظة…" : "تكلّم الآن…") : placeholder)}
           className={`no-search-x min-w-0 flex-1 bg-transparent px-1 text-ink-900 outline-none placeholder:text-ink-400 focus-visible:outline-none ${tall ? "h-12 text-base" : "h-10 text-sm"}`}
         />
         {value && !listening ? (

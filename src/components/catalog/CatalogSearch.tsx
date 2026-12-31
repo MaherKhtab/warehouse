@@ -1,6 +1,7 @@
 "use client";
 // بحث الأصناف في الصفحة: النتائج تتحدث أثناء الكتابة أو الكلام (الرابط يحمل البحث فيُشارك ويُحفظ).
 // قارئ الباركود يكتب الرمز ثم Enter فتظهر النتيجة فوراً.
+import { ALHADI } from "@/core/edition";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type Ref } from "react";
 import { SearchBox } from "@/components/voice/SearchBox";
@@ -59,18 +60,19 @@ export function LiveSearch({
   );
 }
 
-export function CatalogSearch({ q, sector }: { q: string; sector?: string }) {
+export function CatalogSearch({ q, sector, part }: { q: string; sector?: string; /** قسم القطع المفتوح: البحث يبقى داخله. */ part?: string }) {
   return (
     <LiveSearch
       q={q}
       hrefFor={(term) => {
         const p = new URLSearchParams();
         if (sector) p.set("sector", sector);
+        if (part) p.set("part", part);
         if (term) p.set("q", term);
         return p.size ? `/catalog?${p}` : "/catalog";
       }}
       label="ابحث في الأصناف"
-      placeholder="ابحث بالاسم أو الباركود، أو قله"
+      placeholder={ALHADI ? "الاسم أو رقم القطعة أو الباركود" : "ابحث بالاسم أو الباركود، أو قله"}
     />
   );
 }

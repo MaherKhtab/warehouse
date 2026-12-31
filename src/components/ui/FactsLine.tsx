@@ -5,7 +5,7 @@ export function FactsLine({ line, className = "mt-1 block text-xs leading-relaxe
   if (!line?.length) return null;
   return (
     <span className={className}>
-      {line.map((x, i) => <Fragment key={x}>{i ? " · " : null}<bdi>{x}</bdi></Fragment>)}
+      {line.map((x, i) => <Fragment key={x}>{i ? " · " : null}<bdi className={/^\d{4}–\d{4}$/.test(x) ? "whitespace-nowrap" : undefined}>{x}</bdi></Fragment>)}
     </span>
   );
 }

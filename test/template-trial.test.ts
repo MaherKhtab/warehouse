@@ -47,8 +47,20 @@ describe.each(GALLERY.flatMap((t) => t.sites.map((s) => [`${t.name} في ${EDITI
 
     const { template } = await createProduct(db.app, id, { sector: t.sector, name: "صنف تجربة", brand: "ماركة", attributes: values("template", "attr"), custom: values("template", "custom") }, {});
     const v = await createProductVariant(db.app, id, { templateId: template.id, sku: "T-1", price: "100", cost: "60", attributes: values("variant", "attr"), custom: values("variant", "custom") });
-    const saved = (await getCustomValues(db.app, id, "template", [template.id])).get(template.id) ?? {};
-    expect(Object.keys(saved).sort()).toEqual(c.customFields.filter((f) => f.form === "template").map((f) => f.key).sort());
+    const savedKeys = new Set(Object.keys((await getCustomValues(db.app, id, "template", [template.id])).get(template.id) ?? {}));
+    // قالب بأقسام: لا صنف واحد يفتح كل الخانات، فصنف لكل قسم، ولكلٍّ خانات قسمه وحدها
+    const own = c.customFields.filter((f) => f.form === "template");
+    for (const gate of own.filter((g) => g.type === "select")) {
+      const under = own.filter((f) => f.rules?.when?.field === `cf:${gate.key}`);
+      if (!under.length || gate.options.some((o) => under.every((f) => f.rules!.when!.in.includes(o.value)))) continue;
+      for (const o of gate.options) {
+        const part = await createProduct(db.app, id, { sector: t.sector, name: `صنف ${o.value}`, attributes: values("template", "attr"), custom: { ...values("template", "custom"), [gate.key]: o.value } }, {});
+        const keys = Object.keys((await getCustomValues(db.app, id, "template", [part.template.id])).get(part.template.id) ?? {});
+        expect(keys.sort()).toEqual(own.filter((f) => !f.rules?.when || f.rules.when.in.includes(o.value)).map((f) => f.key).sort());
+        keys.forEach((k) => savedKeys.add(k));
+      }
+    }
+    expect([...savedKeys].sort()).toEqual(c.customFields.filter((f) => f.form === "template").map((f) => f.key).sort());
 
     const place = await createLocation(db.app, id, { code: "W", name: "المحل", kind: "warehouse" });
     const po = await createReceivingOrder(db.app, id, { reference: "PO-1", supplier: "مورد", expectedOn: "2027-01-10", lines: [{ variantId: v.id, expectedQty: 5 }], custom: values("receiving", "custom") });

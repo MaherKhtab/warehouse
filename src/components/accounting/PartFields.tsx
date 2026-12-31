@@ -25,7 +25,7 @@ export function PartFields() {
   const all = Object.fromEntries(Object.entries(values).map(([k, v]) => [`cf:${k}`, v]));
   return (
     <div className="space-y-3">
-      <Field label="رقم القطعة (اختياري)"><input name="partNumber" maxLength={60} autoComplete="off" className={`${inputClass} ltr-value`} /></Field>
+      <Field label="رقم القطعة (اختياري)"><input name="partNumber" maxLength={40} autoComplete="off" className={`${inputClass} ltr-value`} /></Field>
       <div className="space-y-2">
         <p className="text-sm font-medium text-ink-700">القسم (اختياري)</p>
         <SectionChips label="قسم الصنف الجديد" all={false} value={section} onChange={(s) => setValues(s ? { [SECTION_KEY]: s } : {})} />

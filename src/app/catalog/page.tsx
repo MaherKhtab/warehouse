@@ -43,7 +43,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_24rem] [&>*]:min-w-0">
       <Card>
-        <CatalogSearch q={q} sector={sector} />
+        <CatalogSearch q={q} sector={sector} part={part ?? undefined} />
         {ALHADI ? (
           <nav aria-label="أقسام القطع" className="flex flex-wrap gap-2 text-sm">
             {[null, ...PART_SECTIONS].map((s) => {

@@ -1,6 +1,7 @@
 "use client";
 // خانة اختيار من قائمة طويلة (صنف، موقع، حساب، زبون): تكتب جزءاً من الاسم، أو تقوله، أو تمسح الباركود، وتختار من المطابقات.
 // تُرسَل القيمة في النموذج كأي قائمة منسدلة (خانة مخفية بالاسم نفسه)، والقوائم القصيرة تبقى قائمة المتصفح المعتادة.
+import { typedHint } from "@/lib/voice/hint";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { plainCode } from "@/core/barcode/scan";
 import { SearchIndex } from "@/lib/search/engine";
@@ -74,7 +75,7 @@ function NativePick({ options, name, value, defaultValue = "", onChange, require
       }}
       className={`${inputClass} ${className}`}
     >
-      {!required || !defaultValue ? <option value="">{empty ?? placeholder ?? (required ? "اختر" : "—")}</option> : null}
+      {!required || !defaultValue ? <option value="">{empty ?? typedHint(placeholder) ?? (required ? "اختر" : "—")}</option> : null}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.hint ? `${o.label} · ${o.hint}` : o.label}
@@ -280,7 +281,7 @@ function Combo({ options, name, value, defaultValue = "", onChange, required = f
           spellCheck={false}
           enterKeyHint="done"
           value={shown}
-          placeholder={listening ? "تكلّم الآن…" : (placeholder ?? empty ?? "اكتب أو قل الاسم")}
+          placeholder={typedHint(listening ? "تكلّم الآن…" : (placeholder ?? empty ?? "اكتب أو قل الاسم"))}
           onFocus={(e) => {
             e.currentTarget.select();
             setOpen(true);

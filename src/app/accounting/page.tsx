@@ -68,7 +68,7 @@ async function Overview() {
           <p className="max-w-xl leading-relaxed text-ink-700">لا يوجد شيء تجهّزه. اكتب اسم ما تبيعه وسعره وبِعه، ويحفظ البرنامج الصنف والفاتورة والحساب وحده.</p>
           <Link href="/accounting/pos" className={`${btn("primary", "md")} min-h-14 w-full text-lg sm:w-auto sm:px-10`}>ابدأ البيع الآن</Link>
         </section>
-        {settings.activatedAt ? null : (
+        {settings.activatedAt || ALHADI ? null : (
           <More card label={`عملة المحل: ${currencyName(settings.baseCurrency)}`} hint="اضغط لتغييرها">
             <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ العملة">
               <input type="hidden" name="activate" value="1" />
