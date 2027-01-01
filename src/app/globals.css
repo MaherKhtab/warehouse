@@ -480,8 +480,12 @@ main table tbody tr:hover {
     display: block !important;
     min-height: 0 !important;
   }
-  .page-enter > * {
+  /* الورقة تُلتقط لحظة طلبها: حركة ظهور تبدأ شفافة (أسطر الجداول) كانت تطبع الفاتورة بلا أصنافها على أندرويد */
+  *,
+  *::before,
+  *::after {
     animation: none !important;
+    transition: none !important;
   }
   /* الحرارية: ملصق واحد لكل صفحة بحجم الملصق، بلا صفحة فارغة بعد الأخير */
 }

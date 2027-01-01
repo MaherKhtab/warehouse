@@ -90,7 +90,7 @@ export function SealedBackup() {
       if (res.ok) {
         const { url } = (await res.json()) as { url: string };
         form.reset();
-        setStatus({ ok: true, text: "اختر مكان حفظ الملف. واكتب كلمة المرور في مكان آمن." });
+        setStatus({ ok: true, text: "اختر مكان حفظ الملف، ولا تغلق التطبيق حتى تظهر رسالة «حُفظ الملف». واكتب كلمة المرور في مكان آمن." });
         window.location.href = url;
       } else await say(res, "تعذر الحفظ");
     } catch {

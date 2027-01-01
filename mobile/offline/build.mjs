@@ -16,7 +16,7 @@ const APPS = {
   accounting: { id: "com.kairos.accounting", file: "Kairos-Accounting-Phone", icon: "public/brand/accounting/icon-maskable-512.png" },
   warehouse: { id: "com.kairos.warehouse", file: "Kairos-Warehouse-Phone", icon: "public/icon-maskable-512.png" },
   // لزبون واحد، بإصداره المستقل
-  alhadi: { id: "com.kairos.alhadi", file: "AlHadi-Center", icon: "public/brand/alhadi/icon-maskable-512.png", version: "1.1.0", code: 2, loading: { mark: "public/brand/alhadi/icon.svg", texts: [["<title>كايروس</title>", "<title>مركز الهادي</title>"], ["نفتح محلك", "نفتح مركز الهادي"]] } },
+  alhadi: { id: "com.kairos.alhadi", file: "AlHadi-Center", icon: "public/brand/alhadi/icon-maskable-512.png", version: "1.1.1", code: 3, loading: { mark: "public/brand/alhadi/icon.svg", texts: [["<title>كايروس</title>", "<title>مركز الهادي</title>"], ["نفتح محلك", "نفتح مركز الهادي"]] } },
 };
 const id = process.argv[2];
 const spec = Object.hasOwn(APPS, id ?? "") ? APPS[id] : null;
