@@ -15,8 +15,8 @@ const DRAWN: Readonly<Record<string, readonly [body: ReactNode, mark: ReactNode]
     <path key="m" d="M36 8a24 24 0 0 1 19 21h-9.500A15 15 0 0 0 36 18ZM30 32h.01M19 24l.01.01M19 40l.01.01M36 45l.01.01" />,
   ],
   "moto-parts": [
-    <path key="b" d="M15 34a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM49 34a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z" />,
-    <path key="m" d="M15 44l9-16h15l10 16M24 28l8 16h9l2-16M39 28l-4-12h7M17 24h10" />,
+    <path key="b" d="M13 34a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM51 34a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM24 36h16v9a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4ZM25 22h15c3 0 5 3 5 6l-3 5H27c-3 0-5-3-5-6Z" />,
+    <path key="m" d="M51 44 42 15h-7M42 15l6-1M22 26H7c0 5 4 7 9 7h8M13 44h.01M51 44h.01M24 49H8M28 40h8M28 44h8" />,
   ],
   phones: [
     <path key="b" d="M22 8h20a4 4 0 0 1 4 4v40a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4Z" />,

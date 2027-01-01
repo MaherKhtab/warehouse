@@ -32,7 +32,7 @@ export const PART_FIELDS: readonly SnapshotCustomField[] = [
   field("year_to", "إلى سنة", "integer", { ...inSection(ELECTRICAL, MECHANICAL, BODY), ...years }),
   field("voltage", "الفولتية", "text", inSection(ELECTRICAL)),
   field("amperage", "الأمبير", "text", inSection(ELECTRICAL)),
-  field("grade", "أصلية أم تجارية", "select", inSection(ELECTRICAL), ["أصلية", "تجارية"]),
+  field("grade", "النوعية", "select", inSection(ELECTRICAL), ["أصلية", "تجارية"]),
   field("placement", "جهة التركيب", "select", inSection(MECHANICAL, BODY), ["أمامي", "خلفي", "يمين", "يسار", "أمامي يمين", "أمامي يسار", "خلفي يمين", "خلفي يسار"]),
   field("engine_no", "رقم المحرك", "text", inSection(MECHANICAL)),
   field("chassis_no", "رقم الشاسيه", "text", inSection(MECHANICAL)),

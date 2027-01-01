@@ -75,6 +75,8 @@ function Control({ id, field, value, onChange }: Omit<Props, "error"> & { id: st
         <input
           id={id}
           type={field.type === "date" ? "date" : "text"}
+          // رقم قطعة مثل 61100-KGA يُقرأ كما كُتب، والعربي يبقى من اليمين
+          dir={field.type === "text" && typeof value === "string" && /^[\x20-\x7e]+$/.test(value) ? "ltr" : undefined}
           inputMode={field.type === "number" ? "decimal" : field.type === "integer" ? "numeric" : undefined}
           className={`${inputClass} ${field.type === "text" ? "" : "ltr-value"}`}
           value={typeof value === "string" ? value : ""}

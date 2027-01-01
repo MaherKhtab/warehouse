@@ -16,9 +16,10 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { Code, DataTable, table } from "@/components/ui/kit";
 import { Card, Loading, PageHeader } from "@/components/ui/layout";
 import { inputClass } from "@/components/ui/styles";
-import { PrintBrand } from "@/components/ui/PrintBrand";
+import { InvoicePaper } from "@/components/alhadi/InvoicePaper";
+import { getPaper } from "@/core/services/paper";
 import { PrintPageButton } from "@/components/reports/PrintPageButton";
-import { PLAIN } from "@/core/edition";
+import { ALHADI, PLAIN } from "@/core/edition";
 import { AccountingTabs, Amount, GateNotice, WhatsAppLink } from "@/components/accounting/shared";
 import { PaymentFields } from "@/components/accounting/PaymentFields";
 import { InstallmentsPanel } from "@/components/accounting/InstallmentsPanel";
@@ -92,9 +93,11 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
         </Card>
   );
 
+  const paper = ALHADI ? await getPaper(ctx.db, ctx.tenant.id) : null;
   return (
-    <div className="space-y-6">
-      <PrintBrand />
+    <>
+    {paper ? <InvoicePaper inv={inv} paper={paper} phone={party?.phone ?? null} decimals={d} currency={settings.baseCurrency} /> : null}
+    <div className={paper ? "space-y-6 print:hidden" : "space-y-6"}>
       <div className="no-print">
         <AccountingTabs level={settings.uiLevel} isOwner={isOwner} current="/accounting/invoices" />
       </div>
@@ -201,7 +204,9 @@ async function InvoiceContent({ params }: { params: Promise<{ id: string }> }) {
       ) : null}
 
       {returnable ? (PLAIN ? <div className="no-print"><More card label="إرجاع بضاعة من هذه الفاتورة">{returnForm}</More></div> : returnForm) : null}
+      {paper && isOwner && !paper.phone && !paper.address ? <p className="text-sm text-ink-600"><Link href="/accounting/settings#paper" className="font-medium text-ink-900 underline">أضف هاتف المركز وعنوانه</Link> ليظهرا على الفاتورة المطبوعة.</p> : null}
     </div>
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import { count } from "@/lib/arabic";
 import type { Metadata } from "next";
+import { PartIcon } from "@/components/alhadi/PartIcon";
 import { FactsLine } from "@/components/ui/FactsLine";
 import { SimpleGuide } from "@/components/ui/SimpleGuide";
 import Link from "next/link";
@@ -49,8 +50,8 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
             {[null, ...PART_SECTIONS].map((s) => {
               const query = new URLSearchParams({ ...(q ? { q } : {}), ...(s ? { part: s } : {}) }).toString();
               return (
-                <Link key={s ?? "all"} href={query ? `/catalog?${query}` : "/catalog"} aria-current={s === part ? "page" : undefined} className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 ring-1 ring-ink-900/10 ${s === part ? "bg-gold font-semibold text-night" : "text-ink-700"}`}>
-                  {s ?? "الكل"} <span className="ltr-value text-xs opacity-70">{s ? all.filter((t) => t.facts.includes(s)).length : all.length}</span>
+                <Link key={s ?? "all"} href={query ? `/catalog?${query}` : "/catalog"} aria-current={s === part ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-xl px-3 ring-1 ring-ink-900/10 ${s === part ? "bg-gold font-semibold text-night" : "text-ink-700"}`}>
+                  {s ? <PartIcon section={s} className="size-4.5" /> : null}{s ?? "الكل"} <span className="ltr-value text-xs opacity-70">{s ? all.filter((t) => t.facts.includes(s)).length : all.length}</span>
                 </Link>
               );
             })}
@@ -85,7 +86,7 @@ async function CatalogContent({ searchParams }: { searchParams: Promise<{ sector
                       href={`/catalog/${t.id}`}
                       className="group flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-brand-400/[0.04]"
                     >
-                      <Avatar name={t.name} />
+                      {ALHADI && PART_SECTIONS.some((s) => t.facts.includes(s)) ? <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-night text-brand-600"><PartIcon section={PART_SECTIONS.find((s) => t.facts.includes(s))!} /></span> : <Avatar name={t.name} />}
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium leading-snug text-ink-900 sm:truncate">{t.name}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-500">

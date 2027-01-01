@@ -2,7 +2,8 @@
 // الدفتر لا يقبل رصيداً سالباً، فما ينقص الفاتورة يدخل بحركة جرد ظاهرة بهذا المرجع ضمن معاملة الفاتورة نفسها.
 // وعند أول شراء أو استلام لاحق يُخصم ما بيع قبله، فيصح الرصيد وتُحسب تكلفة ما بيع على الربح.
 // يشمل فقط صنفاً لم تُدخل له كمية قط: متى دخلت (شراء أو جرد أو استلام) صار الرصيد ملزماً كالمعتاد.
-import type { SqlClient } from "../db/types";
+import { withTenant } from "../db/tenant-context";
+import type { Database, SqlClient } from "../db/types";
 import { getVirtualLocationId } from "./locations";
 
 export const OVERSALE_REF = "بيع قبل إدخال الكمية";
@@ -59,4 +60,16 @@ export async function settleOversale(tx: SqlClient, tenantId: string, locationId
     const take = Math.min(Number(r.owed), received.get(r.id) ?? 0, Number(r.have));
     if (take > 0) await move(tx, tenantId, r.id, locationId, adjust, take, "خصم ما بيع قبل إدخال البضاعة");
   }
+}
+
+/** أصناف بيعت ولم تُسجَّل لها كمية ولا تكلفة بعد: سعرها كله محسوب ربحاً حتى يُسجَّل شراؤها. */
+export async function countSoldWithoutCost(db: Database, tenantId: string): Promise<number> {
+  return withTenant(db, tenantId, async (tx) => {
+    const { rows } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM product_variants v
+        WHERE EXISTS (SELECT 1 FROM stock_movements o WHERE o.variant_id = v.id AND o.reference = $1) AND NOT ${stockedSql("$1")}`,
+      [OVERSALE_REF],
+    );
+    return Number(rows[0]?.n ?? 0);
+  });
 }

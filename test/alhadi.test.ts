@@ -12,8 +12,11 @@ import { incomeStatement } from "../src/core/services/accounting/statements";
 import { insertStoreTx } from "../src/core/services/accounts";
 import { setupAlhadi } from "../src/core/services/alhadi-setup";
 import { activateApp, createAppLicense, listAppLicenses, renewAppLicense, resetAppPassword, startAppTrial } from "../src/core/services/app-licenses";
-import { createProduct, listTemplates } from "../src/core/services/catalog";
+import { createProduct, listTemplates, updateProductTemplate } from "../src/core/services/catalog";
 import { getCustomValues, getTenantCustomization, sanitizeSnapshot } from "../src/core/services/customization";
+import { countSoldWithoutCost } from "../src/core/services/oversale";
+import { getPaper, savePaper } from "../src/core/services/paper";
+import { postInvoice } from "../src/core/services/accounting/documents";
 import { listLowStock } from "../src/core/services/inventory";
 import { setUsdRate } from "../src/core/services/usd-pricing";
 import { backupTicket, isSealed, openBackup, sealBackup, ticketPassword } from "../src/server/backup-seal";
@@ -136,6 +139,34 @@ describe("the centre's own data", () => {
     expect(Number((await listCashAccounts(d(), t)).find((b) => b.accountId === usd.accountId)!.foreignBalance)).toBe(5);
     expect(Number((await incomeStatement(d(), t, { from: "2020-01-01" })).netSales)).toBe(1000);
     expect((await listAccounts(d(), t)).length).toBeGreaterThan(5);
+  });
+
+  it("counts what was sold without a cost until its purchase is recorded", async () => {
+    const before = await countSoldWithoutCost(d(), t);
+    expect(before).toBeGreaterThan(0);
+    const item = (await listTemplates(d(), t, { q: "39100-2B" }))[0]!;
+    const { rows } = await db.owner.transaction((tx) => tx.query<{ id: string; loc: string }>("SELECT v.id, (SELECT id FROM stock_locations WHERE tenant_id = $1 AND NOT is_virtual LIMIT 1) AS loc FROM product_variants v WHERE v.template_id = $2", [t, item.id]));
+    await postInvoice(d(), t, { kind: "purchase", paymentMode: "cash", cashAccountId: cash, locationId: rows[0]!.loc, lines: [{ variantId: rows[0]!.id, quantity: "5", unitPrice: "50" }] });
+    expect(await countSoldWithoutCost(d(), t)).toBe(before - 1);
+  });
+
+  it("a part sold without its number gets one later, and it is found by it", async () => {
+    expect(await sale("hadi-sale-nopn", { name: "كبل كلتش" })).toMatchObject({ status: "synced" });
+    const item = (await listTemplates(d(), t, { q: "كبل كلتش" }))[0]!;
+    const edit = { name: item.name, basePrice: "500", baseCost: "0" };
+    await updateProductTemplate(d(), t, item.id, { ...edit, partNumber: " 22870-KGA " });
+    expect((await listTemplates(d(), t, { q: "22870-KGA" })).map((x) => x.id)).toEqual([item.id]);
+    expect((await updateProductTemplate(d(), t, item.id, edit)).attributes).toMatchObject({ part_number: "22870-KGA" });
+    expect((await updateProductTemplate(d(), t, item.id, { ...edit, partNumber: "" })).attributes).not.toHaveProperty("part_number");
+  });
+
+  it("keeps the phone and address printed on paper, for the owner only, next to the other settings", async () => {
+    expect(await getPaper(d(), t)).toEqual({ phone: "", address: "", note: "" });
+    await savePaper(d(), t, { phone: " 0944 000 000 ", address: "حمص", note: "" });
+    expect(await getPaper(d(), t)).toEqual({ phone: "0944 000 000", address: "حمص", note: "" });
+    const { rows } = await db.owner.transaction((tx) => tx.query<{ s: string }>("SELECT settings->>'section' AS s FROM tenants WHERE id = $1", [t]));
+    expect(rows[0]!.s).toBe("alhadi");
+    await expect(savePaper(d(), t, { phone: "1".repeat(61), address: "", note: "" })).rejects.toMatchObject({ code: "VALIDATION" });
   });
 
   it("reads the section fields from an Excel sheet", async () => {

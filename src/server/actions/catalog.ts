@@ -47,6 +47,7 @@ export async function updateTemplateAction(_prev: ActionState, fd: FormData): Pr
       brand: optionalText(fd, "brand") ?? null,
       basePrice: text(fd, "basePrice") || 0,
       baseCost: text(fd, "baseCost") || 0,
+      partNumber: fd.has("partNumber") ? text(fd, "partNumber") : undefined,
     });
     refreshCatalog(templateId);
     return ok(`حُفظ «${t.name}»`);

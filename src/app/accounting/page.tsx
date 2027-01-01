@@ -25,6 +25,7 @@ import { Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/l
 import { btn, inputClass } from "@/components/ui/styles";
 import { ALHADI, PLAIN } from "@/core/edition";
 import { listLowStock } from "@/core/services/inventory";
+import { AlHadiHome } from "@/components/alhadi/Home";
 import { LowStockAlert } from "@/components/stock/LowStockAlert";
 import { More } from "@/components/ui/More";
 import { AccountingTabs, Amount, GateNotice } from "@/components/accounting/shared";
@@ -58,6 +59,31 @@ async function Overview() {
   const byKey = (k: string) => accounts.find((a) => a.systemKey === k)?.balance ?? "0";
   const cash = accounts.filter((a) => a.cashKind).reduce((x, a) => x + Number(a.balance), 0);
   const d = settings.decimals;
+
+  const flow = (
+    <section aria-label="ملخص الحسابات" className="rounded-[var(--radius-4xl)] bg-night p-4 shadow-card sm:p-8">
+          <LiveFlow
+            model={moneyFlow({
+              currency: currencyShort(settings.baseCurrency),
+              decimals: d,
+              cash,
+              netSales: Number(month.netSales),
+              receivable: Number(byKey("receivable")),
+              chequesIn: Number(cheques.inPortfolio.amount),
+              costOfSales: Number(month.costOfSales),
+              expenses: Number(month.totalExpenses) - Number(month.costOfSales),
+              payable: Number(byKey("payable")) || 0,
+              months: perf.map((m) => Number(m.sales)),
+            })}
+            className="mx-auto max-w-[46rem]"
+            caption="مال المحل: ما يدخل وما يخرج وما في الصناديق"
+            stamp={[
+              `${Number(month.netProfit) < 0 ? "خسارة" : "ربح"} هذا الشهر ${isolate(`${Math.abs(Number(month.netProfit)).toLocaleString("en-US", { maximumFractionDigits: d })} ${currencyShort(settings.baseCurrency)}`)}`,
+              ...boxes.filter((b) => b.isActive && b.currency && Number(b.foreignBalance) !== 0).map((b) => `في ${b.name} ${isolate(`${Number(b.foreignBalance).toLocaleString("en-US")} ${currencyShort(b.currency!)}`)}`),
+            ].join(" · ")}
+          />
+        </section>
+  );
 
   // متجر لم يبدأ: زر واحد، لا أصفار ولا إعدادات
   if (PLAIN && isOwner && recent.length === 0 && locations.every((l) => l.isVirtual)) {
@@ -135,46 +161,31 @@ async function Overview() {
         )
       ) : null}
 
-      <section aria-label="ملخص الحسابات" className="rounded-[var(--radius-4xl)] bg-night p-4 shadow-card sm:p-8">
-        <LiveFlow
-          model={moneyFlow({
-            currency: currencyShort(settings.baseCurrency),
-            decimals: d,
-            cash,
-            netSales: Number(month.netSales),
-            receivable: Number(byKey("receivable")),
-            chequesIn: Number(cheques.inPortfolio.amount),
-            costOfSales: Number(month.costOfSales),
-            expenses: Number(month.totalExpenses) - Number(month.costOfSales),
-            payable: Number(byKey("payable")) || 0,
-            months: perf.map((m) => Number(m.sales)),
-          })}
-          className="mx-auto max-w-[46rem]"
-          caption="مال المحل: ما يدخل وما يخرج وما في الصناديق"
-          stamp={[
-            `${Number(month.netProfit) < 0 ? "خسارة" : "ربح"} هذا الشهر ${isolate(`${Math.abs(Number(month.netProfit)).toLocaleString("en-US", { maximumFractionDigits: d })} ${currencyShort(settings.baseCurrency)}`)}`,
-            ...boxes.filter((b) => b.isActive && b.currency && Number(b.foreignBalance) !== 0).map((b) => `في ${b.name} ${isolate(`${Number(b.foreignBalance).toLocaleString("en-US")} ${currencyShort(b.currency!)}`)}`),
-          ].join(" · ")}
-        />
-      </section>
+      {ALHADI ? (
+        <AlHadiHome db={ctx.db} tenantId={ctx.tenant.id} today={now} decimals={d} currency={settings.baseCurrency} boxes={boxes} receivable={Number(byKey("receivable"))} payable={Number(byKey("payable")) || 0} profit={Number(month.netProfit)} />
+      ) : null}
 
-      <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-gold text-night" },
-          { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-paper text-ink-900" },
-          { href: "/accounting/vouchers", title: "قبض أو صرف", hint: PLAIN ? "مال دخل أو خرج" : "سند للصندوق", tone: "bg-paper text-ink-900" },
-          { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-paper text-ink-900" },
-        ].map((a, i) => (
-          <Link
-            key={a.href}
-            href={a.href}
-            className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${a.tone}`}
-          >
-            <span className="block font-semibold">{a.title}</span>
-            <span className={`block text-xs ${i === 0 ? "text-night/75" : "text-ink-500"}`}>{a.hint}</span>
-          </Link>
-        ))}
-      </nav>
+      {ALHADI ? null : flow}
+
+      {ALHADI ? null : (
+        <nav aria-label="إجراءات سريعة" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            { href: "/accounting/pos", title: "بيع سريع", hint: "نقطة البيع والباركود", tone: "bg-gold text-night" },
+            { href: "/accounting/invoices", title: "فاتورة", hint: "بيع أو شراء، نقداً أو آجلاً", tone: "bg-paper text-ink-900" },
+            { href: "/accounting/vouchers", title: "قبض أو صرف", hint: PLAIN ? "مال دخل أو خرج" : "سند للصندوق", tone: "bg-paper text-ink-900" },
+            { href: "/accounting/quotes", title: "عرض سعر", hint: "يُرسل بواتساب", tone: "bg-paper text-ink-900" },
+          ].map((a, i) => (
+            <Link
+              key={a.href}
+              href={a.href}
+              className={`group rounded-2xl p-4 shadow-card ring-1 ring-ink-900/[0.05] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${a.tone}`}
+            >
+              <span className="block font-semibold">{a.title}</span>
+              <span className={`block text-xs ${i === 0 ? "text-night/75" : "text-ink-500"}`}>{a.hint}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {alerts.length ? (
         <ul className="space-y-2" aria-label="تنبيهات">
@@ -196,6 +207,8 @@ async function Overview() {
       ) : null}
 
       <LowStockAlert rows={low} compact />
+
+      {ALHADI ? flow : null}
 
       <MonthBars
         currency={settings.baseCurrency}

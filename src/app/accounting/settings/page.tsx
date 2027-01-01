@@ -8,6 +8,8 @@ import { listTaxRules } from "@/core/services/accounting/parties";
 import { getTenantCustomization } from "@/core/services/customization";
 import { TradeCard } from "@/components/desktop/TradeCard";
 import { createTaxRuleAction, saveAccountingSettingsAction, setCashierModeAction, toggleTaxRuleAction } from "@/server/actions/accounting";
+import { savePaperAction } from "@/server/actions/paper";
+import { getPaper } from "@/core/services/paper";
 import { templatesOpen } from "@/server/desktop";
 import { accountingGate } from "@/server/accounting-page";
 import { ActionButton, ActionForm } from "@/components/ui/ActionForm";
@@ -25,7 +27,7 @@ async function SettingsContent() {
   const gate = await accountingGate({ minRole: "owner" });
   if (!gate.ok) return <GateNotice gate={gate} />;
   const { ctx, settings, isOwner } = gate;
-  const [taxes, customization] = await Promise.all([listTaxRules(ctx.db, ctx.tenant.id), DESKTOP && (await templatesOpen()) ? getTenantCustomization(ctx.db, ctx.tenant.id) : null]);
+  const [taxes, customization, paper] = await Promise.all([listTaxRules(ctx.db, ctx.tenant.id), DESKTOP && (await templatesOpen()) ? getTenantCustomization(ctx.db, ctx.tenant.id) : null, ALHADI ? getPaper(ctx.db, ctx.tenant.id) : null]);
   const currencies = COMMON_CURRENCIES.some((c) => c.code === settings.baseCurrency)
     ? COMMON_CURRENCIES
     : [{ code: settings.baseCurrency, name: settings.baseCurrency }, ...COMMON_CURRENCIES];
@@ -113,6 +115,15 @@ async function SettingsContent() {
         </p>
       </Card>}
       <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
+        {paper ? (
+          <Card id="paper" title="على الورق المطبوع" icon="printer" description="تظهر مع اسم المركز أعلى الفواتير وكشوف الحساب وعروض الأسعار والتقارير.">
+            <ActionForm action={savePaperAction} submitLabel="حفظ" resetOnSuccess={false}>
+              <Field label="هاتف المركز"><input name="phone" maxLength={60} defaultValue={paper.phone} inputMode="tel" className={`${inputClass} ltr-value`} /></Field>
+              <Field label="العنوان"><input name="address" maxLength={120} defaultValue={paper.address} className={inputClass} /></Field>
+              <Field label="سطر أسفل الفاتورة" hint="مثل شروط التبديل. فارغ: «شكراً لتعاملكم معنا.»"><input name="note" maxLength={160} defaultValue={paper.note} className={inputClass} /></Field>
+            </ActionForm>
+          </Card>
+        ) : null}
         <Card title="الإعدادات العامة" icon="setup">
           <ActionForm action={saveAccountingSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
             <div className="grid gap-3 sm:grid-cols-2">

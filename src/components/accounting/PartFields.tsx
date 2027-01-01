@@ -3,17 +3,18 @@
 import { useState } from "react";
 import { isShown } from "@/core/field-rules";
 import { PART_FIELDS, PART_SECTIONS, SECTION_KEY, type PartSection } from "@/core/parts-sections";
+import { PartIcon } from "@/components/alhadi/PartIcon";
 import { Field } from "@/components/ui/form";
 import { inputClass } from "@/components/ui/styles";
 
-const chip = (on: boolean) => `min-h-10 rounded-xl px-3 text-sm ring-1 ring-ink-900/10 ${on ? "bg-gold font-semibold text-night" : "text-ink-700"}`;
+const chip = (on: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm ring-1 ring-ink-900/10 transition-colors ${on ? "bg-gold font-semibold text-night" : "text-ink-700"}`;
 
 export function SectionChips({ value, onChange, all = true, label = "قسم القطع" }: { value: PartSection | null; onChange: (v: PartSection | null) => void; all?: boolean; label?: string }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {all ? <button type="button" aria-pressed={value === null} onClick={() => onChange(null)} className={chip(value === null)}>الكل</button> : null}
       {PART_SECTIONS.map((s) => (
-        <button key={s} type="button" aria-pressed={value === s} onClick={() => onChange(value === s ? null : s)} className={chip(value === s)}>{s}</button>
+        <button key={s} type="button" aria-pressed={value === s} onClick={() => onChange(value === s ? null : s)} className={chip(value === s)}><PartIcon section={s} className="size-4.5" />{s}</button>
       ))}
     </div>
   );

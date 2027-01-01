@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { More } from "@/components/ui/More";
-import { EDITION, PLAIN } from "@/core/edition";
+import { SpecSheet } from "@/components/alhadi/SpecSheet";
+import { ALHADI, EDITION, PLAIN } from "@/core/edition";
 import { PRESETS } from "@/core/presets";
 import { getTemplateDetail } from "@/core/services/catalog";
 import { listKitCandidates, listKitComponents } from "@/core/services/kits";
@@ -125,14 +126,14 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
               {t.isKit ? <span className="rounded-full bg-brand-400/15 px-2.5 py-1 text-brand-300">طقم</span> : null}
             </div>
             <h1 className="text-2xl font-bold sm:text-3xl">{t.name}</h1>
-            {PLAIN && Object.keys(t.attributes).length === 0 ? null : (
+            {ALHADI ? <SpecSheet preset={preset} customization={customization} attributes={t.attributes} values={templateValues.get(t.id)} /> : <>{PLAIN && Object.keys(t.attributes).length === 0 ? null : (
               <div className="[&_*]:!bg-white/10 [&_*]:!text-ink-600">
                 <AttributeList preset={preset} attributes={t.attributes} level="template" />
               </div>
             )}
             {templateValues.has(t.id) ? (
               <CustomValueList form="template" fields={customization.customFields} values={templateValues.get(t.id)} className="bg-white/10 text-ink-800" />
-            ) : null}
+            ) : null}</>}
           </div>
           <dl className={`grid ${PLAIN ? "grid-cols-2" : "grid-cols-3"} gap-px overflow-hidden rounded-2xl bg-white/10 text-center ring-1 ring-white/10`}>
             {[
@@ -262,7 +263,7 @@ async function TemplateContent({ params }: { params: Promise<{ id: string }> }) 
       </Card>
 
       {canManage && hasTemplateFields ? (
-        <Card title="خانات إضافية" icon="clipboard" description={`خانات خاصة بـ${tenant.name}`}>
+        <Card id="specs" title={ALHADI ? "مواصفات القطعة" : "خانات إضافية"} icon="clipboard" description={ALHADI ? "اختر القسم فتظهر خاناته. ورقم القطعة من «تعديل الصنف»." : `خانات خاصة بـ${tenant.name}`}>
           <CustomValuesForm form="template" recordId={t.id} customization={customization} initial={templateValues.get(t.id)} record={fieldsOfRecord(t)} revalidate={`/catalog/${t.id}`} />
         </Card>
       ) : null}

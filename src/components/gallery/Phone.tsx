@@ -23,7 +23,7 @@ function FieldRow({ f, ms, first, tight }: { f: ShownField; ms: number; first?: 
       <p className="flex items-baseline gap-1 text-[10.5px] font-medium text-ink-600">{f.label}{f.required ? <span className="text-rose-600">*</span> : null}</p>
       <p className={`${tight ? "h-[28px]" : "h-[33px]"} mt-1 flex items-center gap-2 rounded-[9px] border bg-canvas/70 px-2.5 text-[12px] text-ink-900 ${f.opened ? "border-gold" : "border-ink-300/60"}`}>
         {f.checked ? <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-gold text-night"><Icon name="check" className="size-3" strokeWidth={3.2} /></span> : null}
-        <span data-clip className="g-type truncate" style={at((f.opened ? ms + 420 : ms) + 90)}>{f.value}</span>
+        <span data-clip className="g-type truncate" style={at((f.opened ? ms + 420 : ms) + 90)}><bdi>{f.value}</bdi></span>
         {f.unit ? <span className="ms-auto shrink-0 text-[10.5px] text-ink-500">{f.unit}</span> : null}
       </p>
     </div>

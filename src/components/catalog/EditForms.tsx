@@ -1,5 +1,6 @@
 "use client";
 // تعديل الصنف ونسخه بعد الإنشاء (الاسم، الباركود، السعر…)، وحذفه أو إيقافه. كل زر يفتح نافذة بنموذج واحد.
+import { ALHADI } from "@/core/edition";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ProductTemplate, ProductVariant } from "@/core/services/catalog";
 import type { PriceFx } from "@/core/usd-pricing";
@@ -47,11 +48,12 @@ export function EditTemplate({ template: t, labels }: { template: ProductTemplat
   return (
     <DialogButton label="تعديل الصنف" title={`تعديل «${t.name}»`} closeOn={state.status === "ok" ? state.at : 0}>
       {/* المفتاح: بعد الحفظ تعود الخانات بالقيم المحفوظة */}
-      <form key={`${t.name}|${t.category}|${t.brand}|${t.basePrice}|${t.baseCost}`} onSubmit={onSubmit} className="space-y-4">
+      <form key={`${String(t.attributes.part_number)}|${t.name}|${t.category}|${t.brand}|${t.basePrice}|${t.baseCost}`} onSubmit={onSubmit} className="space-y-4">
         <input type="hidden" name="templateId" value={t.id} />
         <Field label={labels.name}>
           <input name="name" required maxLength={200} defaultValue={t.name} className={inputClass} />
         </Field>
+        {ALHADI ? <Field label="رقم القطعة (OEM)"><input name="partNumber" maxLength={40} autoComplete="off" defaultValue={typeof t.attributes.part_number === "string" ? t.attributes.part_number : ""} className={`${inputClass} ltr-value`} /></Field> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="الفئة">
             <input name="category" defaultValue={t.category ?? ""} className={inputClass} />

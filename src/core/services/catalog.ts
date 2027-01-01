@@ -264,12 +264,16 @@ export interface TemplateEdit {
   brand?: string | null;
   basePrice: number | string;
   baseCost: number | string;
+  /** رقم القطعة: غير مُمرَّر = لا يُلمس، وفارغ = يُمحى. */
+  partNumber?: string;
 }
 
 /** تعديل تعريف الصنف. الوحدة وأعلام التتبع ثابتة بعد الإنشاء: الحركات المسجّلة مبنية عليها. */
 export async function updateProductTemplate(db: Database, tenantId: string, templateId: string, edit: TemplateEdit): Promise<ProductTemplate> {
   const name = edit.name.trim();
   if (!name || name.length > 200) throw new DomainError("VALIDATION", "اكتب اسم الصنف (حتى 200 حرف)", [{ key: "name", message: "مطلوب" }]);
+  const part = edit.partNumber?.trim();
+  if (part && part.length > 40) throw new DomainError("VALIDATION", "رقم القطعة حتى 40 حرفاً", [{ key: "partNumber", message: "طويل" }]);
   return withTenant(db, tenantId, async (tx) => {
     const current = await loadTemplate(tx, templateId);
     const core = enforceCoreFields(resolveForm("template", [getPreset(current.sector)], await loadCustomization(tx, tenantId)), {
@@ -279,9 +283,10 @@ export async function updateProductTemplate(db: Database, tenantId: string, temp
       base_cost: edit.baseCost,
     });
     const { rows } = await tx.query<TemplateRow>(
-      `UPDATE product_templates SET name = $2, category = $3, brand = $4, base_price = $5::numeric, base_cost = $6::numeric, updated_at = now()
+      `UPDATE product_templates SET name = $2, category = $3, brand = $4, base_price = $5::numeric, base_cost = $6::numeric, updated_at = now(),
+              attributes = CASE WHEN $7::text IS NULL THEN attributes WHEN $7 = '' THEN attributes - 'part_number' ELSE attributes || jsonb_build_object('part_number', $7::text) END
         WHERE id = $1 RETURNING ${TEMPLATE_COLUMNS}`,
-      [templateId, name, core.category ?? null, core.brand ?? null, String(core.base_price || 0), String(core.base_cost || 0)],
+      [templateId, name, core.category ?? null, core.brand ?? null, String(core.base_price || 0), String(core.base_cost || 0), part ?? null],
     );
     return toTemplate(rows[0] as TemplateRow);
   });
