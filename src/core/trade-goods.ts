@@ -92,22 +92,22 @@ const GOODS: Readonly<Record<string, TradeGoods>> = {
     rma: { item: 5, qty: 6, customer: "بقالية الحارة", reason: "أكياس مثقوبة" },
   },
 
-  "parts-center": {
-    code: "PC",
+  "moto-parts": {
+    code: "MP",
     places: [["SHOP", "المحل"], ["FRONT", "الرفوف الأمامية"], ["STORE", "المخزن"]],
     items: [
-      { name: "صدام أمامي", category: "هيكل", price: 6800, cost: 4300, a: { part_number: "86511-3X000" }, cf: { part_section: "قطع خارجية", body_kind: "صدام", car_make: "هيونداي", car_model: "النترا", year_from: 2011, year_to: 2015, placement: "أمامي", paint: "بحاجة دهان" }, variants: [{ qty: 2, min: 1 }] },
-      { name: "مرآة جانبية", category: "هيكل", price: 2900, cost: 1750, a: { part_number: "87620-1W000" }, cf: { part_section: "قطع خارجية", body_kind: "مرايا", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, placement: "يمين", paint: "دهان وكالة" }, variants: [{ qty: 1, min: 2 }] },
-      { name: "دينمو شحن", category: "كهربا", brand: "شرارة", price: 11500, cost: 8200, a: { part_number: "27060-0T010", warranty_months: 6 }, cf: { part_section: "كهربا", car_make: "تويوتا", car_model: "كورولا", year_from: 2008, year_to: 2013, voltage: "12V", amperage: "90A", grade: "أصلية" }, variants: [{ qty: 3, min: 1 }] },
-      { name: "حساس أوكسجين", category: "كهربا", price: 2400, cost: 1500, a: { part_number: "39210-2B100" }, cf: { part_section: "كهربا", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, voltage: "12V", amperage: "1A", grade: "تجارية" }, variants: [{ qty: 5, min: 6 }] },
-      { name: "مساعد أمامي", category: "تعليق", brand: "ثبات", price: 5400, cost: 3600, a: { part_number: "54650-1W200", warranty_months: 3 }, cf: { part_section: "ميكانيك", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, placement: "أمامي يمين", condition: "جديدة" }, variants: [{ qty: 6, min: 2 }] },
-      { name: "طرمبة ماء", category: "تبريد", brand: "بارد", price: 3300, cost: 2100, a: { part_number: "25100-2B700" }, cf: { part_section: "ميكانيك", car_make: "هيونداي", car_model: "النترا", year_from: 2011, year_to: 2015, engine_no: "G4FC", condition: "جديدة" }, variants: [{ qty: 4, min: 2 }] },
-      { name: "غطاء مقود جلد", category: "زينة داخلية", price: 450, cost: 230, a: { part_number: "SW-38" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "غطاء مقود", finish: "جلد أسود", trim_size: "38 سم", fit: "عام لكل السيارات" }, variants: [{ qty: 4, min: 10 }] },
-      { name: "أرضيات مطاط", category: "زينة داخلية", price: 1300, cost: 780, a: { part_number: "FM-RIO" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "أرضيات", finish: "مطاط رمادي", fit: "مخصص لسيارة", fit_car: "كيا ريو" }, variants: [{ qty: 9, min: 4 }] },
+      { name: "رفرف أمامي", category: "هيكل", price: 1450, cost: 900, a: { part_number: "61100-KGA" }, cf: { part_section: "قطع خارجية", body_kind: "رفرف", car_make: "هوندا", car_model: "CG125", engine_cc: "125", year_from: 2008, year_to: 2018, placement: "أمامي", paint: "بحاجة دهان" }, variants: [{ qty: 3, min: 1 }] },
+      { name: "مرآة يمين", category: "هيكل", price: 380, cost: 210, a: { part_number: "88110-KGA" }, cf: { part_section: "قطع خارجية", body_kind: "مرايا", car_make: "ياماها", car_model: "YBR125", engine_cc: "125", year_from: 2010, year_to: 2017, placement: "يمين", paint: "مدهونة" }, variants: [{ qty: 2, min: 6 }] },
+      { name: "سيدي إشعال", category: "كهربا", brand: "شرارة", price: 1900, cost: 1150, a: { part_number: "30410-KGA", warranty_months: 3 }, cf: { part_section: "كهربا", car_make: "هوندا", car_model: "CG125", engine_cc: "125", year_from: 2008, year_to: 2018, voltage: "12V", amperage: "2A", grade: "أصلية" }, variants: [{ qty: 5, min: 2 }] },
+      { name: "بطارية جافة", category: "كهربا", brand: "شرارة", price: 2600, cost: 1850, a: { part_number: "YTX7A-BS", warranty_months: 6 }, cf: { part_section: "كهربا", car_make: "ياماها", car_model: "YBR125", engine_cc: "125", year_from: 2010, year_to: 2017, voltage: "12V", amperage: "7A", grade: "تجارية" }, variants: [{ qty: 3, min: 5 }] },
+      { name: "طقم مسننات وجنزير", category: "نقل حركة", brand: "ثبات", price: 3200, cost: 2100, a: { part_number: "428H-132" }, cf: { part_section: "ميكانيك", car_make: "باجاج", car_model: "بوكسر", engine_cc: "150", year_from: 2014, year_to: 2022, placement: "خلفي", condition: "جديدة" }, variants: [{ qty: 6, min: 3 }] },
+      { name: "بيستون مع شنابر", category: "محرك", brand: "ثبات", price: 2400, cost: 1500, a: { part_number: "13101-5HH" }, cf: { part_section: "ميكانيك", car_make: "ياماها", car_model: "YBR125", engine_cc: "125", year_from: 2010, year_to: 2017, engine_no: "E3B8E", condition: "جديدة" }, variants: [{ qty: 4, min: 2 }] },
+      { name: "قبضات مقود", category: "زينة", price: 320, cost: 160, a: { part_number: "GR-22" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "قبضات", finish: "مطاط أسود", trim_size: "22 مم", fit: "عام لكل الدراجات" }, variants: [{ qty: 4, min: 12 }] },
+      { name: "صندوق خلفي", category: "إكسسوارات", price: 4200, cost: 2900, a: { part_number: "BX-30L" }, cf: { part_section: "إكسسوارات وزينة", trim_kind: "صندوق", finish: "بلاستيك أسود", trim_size: "30 لتر", fit: "مخصص لدراجة", fit_car: "باجاج بوكسر" }, variants: [{ qty: 3, min: 1 }] },
     ],
     reservation: { item: 2, qty: 1, customer: "ورشة الأمانة" },
-    receiving: { supplier: "مستورد قطع الشرق", inDays: 4, lines: [{ item: 1, qty: 4 }, { item: 3, qty: 10 }] },
-    rma: { item: 4, qty: 1, customer: "أبو رامي", reason: "القطعة لجهة اليسار" },
+    receiving: { supplier: "مستورد قطع الشرق", inDays: 4, lines: [{ item: 1, qty: 10 }, { item: 3, qty: 8 }] },
+    rma: { item: 1, qty: 1, customer: "أبو رامي", reason: "القطعة لجهة اليسار" },
   },
 
   "auto-parts": {

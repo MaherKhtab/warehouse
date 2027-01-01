@@ -104,11 +104,11 @@ export const GALLERY: readonly GalleryTemplate[] = [
     ),
   },
   {
-    id: "parts-center", name: "مركز قطع غيار", sector: "warehouse", sites: ["warehouse", "accounting"],
-    about: "لمركز يبيع كل قطع السيارة: كهربا وميكانيك وإكسسوارات وقطع خارجية، ولكل قسم خاناته.",
-    gains: ["أربعة أقسام، وكل قسم يسأل عن خاناته وحدها", "رقم القطعة والسيارة وسنواتها في بحث واحد", "جهة التركيب وحالة الدهان للقطع الخارجية", "الفولتية والأمبير وأصلية أم تجارية لقطع الكهربا"],
+    id: "moto-parts", name: "قطع درجات نارية", sector: "warehouse", sites: ["warehouse", "accounting"],
+    about: "لمحل قطع الدراجات النارية: كهربا وميكانيك وإكسسوارات وقطع خارجية، ولكل قسم خاناته.",
+    gains: ["أربعة أقسام، وكل قسم يسأل عن خاناته وحدها", "رقم القطعة والدراجة وسعة محركها وسنواتها في بحث واحد", "جهة التركيب وحالة الدهان للقطع الخارجية", "الفولتية والأمبير وأصلية أم تجارية لقطع الكهربا"],
     tryIt: "اختر القسم «قطع خارجية» لتظهر الجهة وحالة الدهان، ثم بدّله إلى «كهربا».",
-    sample: [["template/core:name", "صدام أمامي"], ["template/cf:part_section", "قطع خارجية"], ["template/cf:body_kind", "صدام"], ["template/cf:car_model", "النترا"], ["template/cf:placement", "أمامي"], ["template/cf:paint", "بحاجة دهان"]],
+    sample: [["template/core:name", "رفرف أمامي"], ["template/cf:part_section", "قطع خارجية"], ["template/cf:body_kind", "رفرف"], ["template/cf:car_model", "CG125"], ["template/cf:placement", "أمامي"], ["template/cf:paint", "بحاجة دهان"]],
     snapshot: canonicalSnapshot({ settings: PART_SETTINGS, customFields: PART_FIELDS, features: off(...HEAVY, "quarantine") }),
   },
   {

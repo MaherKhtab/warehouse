@@ -7,7 +7,7 @@ const E = {
   warehouse: { dir: "public", og: "public/og-cover.jpg", accent: "#85D7DF", name: "المستودع", line: "كل قطعة في مكانها الصحيح", sub: "مسح · صوت · جرد · دون إنترنت" },
   homeware: { dir: "public/brand/homeware", og: "public/brand/homeware/og.jpg", accent: "#F4998A", name: "منزلي", line: "آلاف الأصناف الصغيرة تحت السيطرة", sub: "أطقم · ألوان · أجهزة بالكفالة" },
   accounting: { dir: "public/brand/accounting", og: "public/brand/accounting/og.jpg", accent: "#7FDCB0", name: "كايروس للمحاسبة", line: "حسابات محلّك بالليرة والدولار", sub: "فواتير · شيكات · أقساط · نقطة بيع" },
-  alhadi: { dir: "public/brand/alhadi", og: "public/brand/alhadi/og.jpg", accent: "#A9C1DB", name: "مركز الهادي", line: "قطع السيارات بأقسامها الأربعة", sub: "كهربا · ميكانيك · إكسسوارات · قطع خارجية" },
+  alhadi: { dir: "public/brand/alhadi", og: "public/brand/alhadi/og.jpg", accent: "#A9C1DB", name: "مركز الهادي", line: "قطع الدراجات النارية بأقسامها الأربعة", sub: "كهربا · ميكانيك · إكسسوارات · قطع خارجية" },
 };
 const GOLD = "#F1C682";
 

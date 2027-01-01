@@ -91,10 +91,27 @@ describe("the centre's own data", () => {
       return (await getCustomValues(d(), t, "template", [template.id])).get(template.id);
     };
     expect(await save("حساس حرارة", { part_section: "كهربا", voltage: "12V", amperage: "10A", grade: "أصلية", paint: "مدهونة" })).toEqual({ part_section: "كهربا", voltage: "12V", amperage: "10A", grade: "أصلية" });
-    expect(await save("مساعد", { part_section: "ميكانيك", car_make: "كيا", car_model: "ريو", year_from: 2012, year_to: 2017, placement: "أمامي يمين", engine_no: "G4FC", condition: "جديدة" })).toMatchObject({ placement: "أمامي يمين", engine_no: "G4FC" });
-    expect(await save("غطاء مقود", { part_section: "إكسسوارات وزينة", finish: "جلد أسود", fit: "مخصص لسيارة", fit_car: "ريو" })).toMatchObject({ fit_car: "ريو" });
-    expect(await save("صدام خلفي", { part_section: "قطع خارجية", body_kind: "صدام", placement: "خلفي", paint: "بحاجة دهان" })).toMatchObject({ paint: "بحاجة دهان" });
-    expect((await listTemplates(d(), t, { q: "ريو 2015" })).map((x) => x.name)).toContain("مساعد");
+    expect(await save("مساعد", { part_section: "ميكانيك", car_make: "ياماها", car_model: "YBR125", engine_cc: "125", year_from: 2010, year_to: 2017, placement: "أمامي يمين", engine_no: "G4FC", condition: "جديدة" })).toMatchObject({ placement: "أمامي يمين", engine_no: "G4FC" });
+    expect(await save("غطاء مقود", { part_section: "إكسسوارات وزينة", finish: "جلد أسود", fit: "مخصص لدراجة", fit_car: "YBR125" })).toMatchObject({ fit_car: "YBR125" });
+    expect(await save("رفرف خلفي", { part_section: "قطع خارجية", body_kind: "رفرف", placement: "خلفي", paint: "بحاجة دهان" })).toMatchObject({ paint: "بحاجة دهان" });
+    expect((await listTemplates(d(), t, { q: "YBR125 2015" })).map((x) => x.name)).toContain("مساعد");
+  });
+
+  it("speaks about motorcycles only", () => {
+    expect(JSON.stringify([PART_FIELDS, PART_SETTINGS, EDITIONS.alhadi])).not.toMatch(/سيار|صدام|"باب"/);
+  });
+
+  it("an update from 1.0.0 moves what was chosen in the car lists, and keeps everything else", async () => {
+    const { template } = await createProduct(d(), t, { sector: "warehouse", name: "قطعة قديمة", custom: { part_section: "قطع خارجية", car_make: "هوندا", paint: "مدهونة" } }, {});
+    const put = (key: string, value: string) => db.owner.transaction((tx) => tx.query("INSERT INTO custom_field_values (tenant_id, field_id, template_id, value) SELECT $1, id, $2, to_jsonb($4::text) FROM tenant_custom_fields WHERE tenant_id = $1 AND key = $3", [t, template.id, key, value]));
+    await put("body_kind", "صدام");
+    await put("fit", "عام لكل السيارات");
+    await db.owner.transaction((tx) => tx.query("UPDATE tenant_custom_fields SET label = 'ماركة السيارة' WHERE tenant_id = $1 AND key = 'car_make'", [t]));
+    await db.owner.transaction((tx) => tx.query("UPDATE platform_settings SET value = jsonb_set(value, '{version}', '1') WHERE key = 'alhadi_setup'"));
+    expect(await setupAlhadi(db.owner)).toBe(true);
+    expect((await getCustomValues(d(), t, "template", [template.id])).get(template.id)).toEqual({ part_section: "قطع خارجية", car_make: "هوندا", paint: "مدهونة", body_kind: "واقي صدمات", fit: "عام لكل الدراجات" });
+    expect((await getTenantCustomization(db.app, t)).customFields.find((f) => f.key === "car_make")!.label).toBe("ماركة الدراجة");
+    expect((await listCashAccounts(d(), t)).filter((a) => a.currency === "USD")).toHaveLength(1);
   });
 
   it("an instant sale saves the part with its section; a bad detail never stops the sale", async () => {
@@ -123,9 +140,9 @@ describe("the centre's own data", () => {
 
   it("reads the section fields from an Excel sheet", async () => {
     const c = await getTenantCustomization(db.app, t);
-    const r = buildImportRows([["الاسم", "السعر", "قسم القطعة", "نوع القطعة", "حالة الدهان"], ["باب أمامي", "900", "قطع خارجية", "باب", "دهان وكالة"], ["بلا قسم", "10", "", "", ""]], c);
+    const r = buildImportRows([["الاسم", "السعر", "قسم القطعة", "نوع القطعة", "حالة الدهان"], ["رفرف أمامي", "900", "قطع خارجية", "رفرف", "دهان وكالة"], ["بلا قسم", "10", "", "", ""]], c);
     expect(r.issues).toEqual([]);
-    expect(r.rows[0]!.custom.template).toEqual({ part_section: "قطع خارجية", body_kind: "باب", paint: "دهان وكالة" });
+    expect(r.rows[0]!.custom.template).toEqual({ part_section: "قطع خارجية", body_kind: "رفرف", paint: "دهان وكالة" });
   });
 });
 

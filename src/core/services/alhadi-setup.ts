@@ -2,7 +2,7 @@
 import { ALHADI_NAME, ALHADI_SETUP_VERSION } from "../alhadi";
 import { canonicalSnapshot } from "../customization-snapshot";
 import type { Database } from "../db/types";
-import { PART_FIELDS, PART_SETTINGS } from "../parts-sections";
+import { PART_FIELDS, PART_SETTINGS, RENAMED_VALUES } from "../parts-sections";
 import { getPreset } from "../presets";
 import { applySnapshot, readSnapshot } from "./customization";
 
@@ -19,6 +19,12 @@ export async function setupAlhadi(admin: Database): Promise<boolean> {
     if (done[0]?.value.store === tenantId && done[0].value.version >= ALHADI_SETUP_VERSION) return false;
     const live = await readSnapshot(tx, tenantId);
     await applySnapshot(tx, tenantId, canonicalSnapshot({ ...live, settings: PART_SETTINGS, customFields: PART_FIELDS }), [getPreset("warehouse")]);
+    for (const [key, from, to] of RENAMED_VALUES) {
+      await tx.query(
+        "UPDATE custom_field_values v SET value = to_jsonb($4::text) FROM tenant_custom_fields f WHERE f.tenant_id = v.tenant_id AND f.id = v.field_id AND v.tenant_id = $1 AND f.form = 'template' AND f.key = $2 AND v.value = to_jsonb($3::text)",
+        [tenantId, key, from, to],
+      );
+    }
     await tx.query("UPDATE tenants SET name = $2 WHERE id = $1 AND name <> $2", [tenantId, ALHADI_NAME]);
     const { rows: usd } = await tx.query("SELECT 1 FROM acc_accounts WHERE tenant_id = $1 AND currency = 'USD' AND cash_kind IS NOT NULL", [tenantId]);
     if (!usd.length) {

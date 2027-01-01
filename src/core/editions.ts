@@ -182,15 +182,15 @@ export const EDITIONS: Readonly<Record<EditionId, EditionDef>> = {
       namePlaceholder: "مؤسسة النور التجارية",
     },
   },
-  // «مركز الهادي»: تطبيق أندرويد لزبون واحد، على أساس كايروس للمحاسبة وبأقسام قطع السيارات الأربعة (parts-sections.ts).
+  // «مركز الهادي»: تطبيق أندرويد لزبون واحد، على أساس كايروس للمحاسبة وبأقسام قطع الدراجات النارية الأربعة (parts-sections.ts).
   alhadi: {
     id: "alhadi",
     sector: "warehouse",
     name: ALHADI_NAME,
     fullName: ALHADI_NAME,
-    tagline: "كهربا وميكانيك وإكسسوارات وقطع خارجية",
+    tagline: "قطع وإكسسوارات الدراجات النارية",
     shareTitle: ALHADI_NAME,
-    shareDescription: "بيع ومخزون وحسابات مركز الهادي لقطع السيارات.",
+    shareDescription: "بيع ومخزون وحسابات مركز الهادي لقطع الدراجات النارية.",
     ogImage: "/brand/alhadi/og.jpg",
     ogAlt: ALHADI_NAME,
     themeColor: "#08132d",
